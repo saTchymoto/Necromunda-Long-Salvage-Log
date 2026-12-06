@@ -379,10 +379,14 @@ section.block { background: var(--panel); border: 1px solid var(--line); border-
 .cs-title { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; justify-content: space-between; }
 .cs-row { display: grid; gap: 4px; }
 .cs-head { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; }
-.cs-label { font-weight: 600; min-width: 92px; }
-.cs-gang { display: inline-flex; gap: 6px; align-items: center; font-weight: 600; min-width: 92px; }
+/* Every row's label (Deployment, a side job's gang, Crew…) takes the same width, so the D6 boxes and dropdowns line up. */
+.cs-label, .cs-gang { font-weight: 600; flex: 0 0 9.5rem; min-width: 0; box-sizing: border-box; }
+.cs-gang { display: inline-flex; gap: 6px; align-items: center; padding-left: 10px; overflow-wrap: anywhere; }
+.cs-custom { width: 100%; max-width: 75ch; font-size: .9rem; }
+optgroup { font-weight: 700; }
+
 .cs-sub { font-size: .78rem; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .06em; padding-top: 2px; }
-.cs-job { padding-left: 10px; }
+.cs-job { padding-left: 0; }
 .cs-row .effect { font-size: .85rem; color: var(--muted); max-width: 75ch; }
 .cs-who { font-size: .8rem; }
 .cs-pick { width: auto; max-width: 100%; min-width: 0; }
@@ -751,17 +755,32 @@ td.total { font-weight: 600; color: var(--ok); }
 <script>
 "use strict";
 /* ---------- rules data ---------- */
-const ACTIONS = ["Shoot","Fight","Charge","Coup de Grâce","Overwatch","Run Over","Webbed","Assist","Rally","Control Objective","Fall","Crushed","Hazard","Other"];
+/* Actions, in the groups the action dropdowns show them in (Webbed and Rally only appear for battles before 24 Oct). */
+const ACTION_GROUPS = [
+  ["Melee", ["Fight", "Charge", "Coup de Grâce"]],
+  ["Shooting", ["Shoot", "Overwatch"]],
+  ["Tactical", ["Assist", "Control Objective", "Rally"]],
+  ["Desperation", ["Fall", "Crushed"]],
+  ["Vehicle", ["Run Over", "Ram"]],
+  ["Misc.", ["Webbed", "Hazard", "Other"]]
+];
+const ACTIONS = ACTION_GROUPS.flatMap(g => g[1]);
 const RESULTS = ["Seriously Injured","Out of Action","Webbed","Wrecked","Recovered","Rallied","Objective Controlled","Flesh Wound","Pinned","No effect"];
 /* Older names still stored on some events. */
 const ACTION_ALIAS = { "Run over": "Run Over", "Objective": "Control Objective" };
 const RESULT_ALIAS = { "Controlled objective": "Objective Controlled" };
 const actName = a => ACTION_ALIAS[a] || a;
 /* How actions read in the log: "Renascor · Shoots · Maximus". Stored values stay the plain names. */
-const ACTION_LABEL = { "Shoot": "Shoots", "Fight": "Fights", "Charge": "Charges", "Overwatch": "Overwatches", "Run Over": "Runs Over", "Webbed": "Webs",
+const ACTION_LABEL = { "Shoot": "Shoots", "Fight": "Fights", "Charge": "Charges", "Overwatch": "Overwatches", "Run Over": "Runs Over", "Ram": "Rams", "Webbed": "Webs",
   "Assist": "Assists", "Rally": "Rallies", "Control Objective": "Controls Objective", "Fall": "Falls On", "Crushed": "Crushes" };
 const actLabel = a => ACTION_LABEL[actName(a)] || actName(a);
 const actOpts = list => list.map(a => [a, actLabel(a)]);
+/* An action dropdown's options, grouped under bold headings (anything not in a group, such as an old stored value, goes under Misc.). */
+function actionOptions(list, sel) {
+  const groups = ACTION_GROUPS.map(([g, as]) => [g, as.filter(a => list.includes(a))]);
+  const rest = list.filter(a => !ACTIONS.includes(a)); if (rest.length) groups[groups.length - 1][1].push(...rest);
+  return groups.filter(g => g[1].length).map(([g, as]) => `<optgroup label="${esc(g)}">${opts(actOpts(as), sel)}</optgroup>`).join("");
+}
 const resName = r => RESULT_ALIAS[r] || r;
 const OBJ = "Objective Controlled";
 /* Fall: any fighter taking part can fall (or jump). The target is the floor by default, or the fighter they land on.
@@ -776,6 +795,13 @@ const injVictim = e => isFall(e) ? e.by : e.target;
 /* Results that take a model off the table and call for a Lasting Injury (or, for Crew and Vehicles, Lasting Damage) roll. */
 const isDown = e => !!e && (e.result === "Out of Action" || e.result === "Wrecked");
 const OBJECTIVES = ["Objective 1", "Objective 2", "Objective 3", "Objective 4", "Objective 5", "Objective 6"];
+/* Each battle can name its objectives (b.objNames: { "1": "Bone Shrine" }). Events keep "Objective N", so renaming an objective
+   renames it everywhere in that battle. */
+const objNum = k => (String(k || "").match(/^Objective (\d)$/) || [])[1];
+const objName = (b, k) => { const n = objNum(k); return (n && String(b?.objNames?.[n] || "").trim()) || k || "Objective 1"; };
+const OBJ_NAME_IT = "__name";
+const objOptions = (b, cur) => [...OBJECTIVES.concat(cur && !OBJECTIVES.includes(cur) ? [cur] : []).map(k => [k, objName(b, k) + (objName(b, k) !== k ? ` (${k.replace("Objective ", "Obj. ")})` : "")]),
+  ...(objNum(cur || "Objective 1") ? [[OBJ_NAME_IT, "✎ Name this objective…"]] : [])];
 const RESULT_XP = {"Seriously Injured":1,"Out of Action":2,"Webbed":1,"Wrecked":2,"Recovered":1,"Rallied":1};
 const HOSTILE = new Set(["Seriously Injured","Out of Action","Webbed","Wrecked","Flesh Wound","Pinned"]);
 const ACTION_DEFAULT_RESULT = {"Coup de Grâce":"Out of Action","Assist":"Recovered","Rally":"Rallied","Webbed":"Out of Action","Run Over":"Out of Action","Control Objective":"Objective Controlled"};
@@ -1320,7 +1346,7 @@ const ACT_LABEL = { date: "date", scenario: "scenario", kind: "battle type", loc
   visibility: "visibility", visibilityMode: "visibility", visibilitySource: "visibility imposed by", treachRoll: "Treacherous Conditions roll", treachExtra: "extra Treacherous Conditions rolls",
   treachResult: "Treacherous Conditions notes", deployD6: "deployment roll", deployPick: "deployment", objectiveD6: "objective roll", objectivePick: "objective", crewD6: "crew roll", crewPick: "crew method",
   leaderBonus: "leader bonus rule", participationXp: "participation XP", injuryTable: "injury table", report: "battle report", gainOverride: "Territory gained", noRounds: "rounds not recorded",
-  roundCount: "rounds", uneventful: "uneventful rounds", visRounds: "visibility rounds", sideJobs: "side jobs", roles: "gang roles", crews: "crews", challenger: "challenger", participants: "who took part",
+  roundCount: "rounds", uneventful: "uneventful rounds", visRounds: "visibility rounds", sideJobs: "side jobs", objNames: "objective names", deployCustom: "custom deployment", objectiveCustom: "custom objective", crewCustom: "custom crew rules", roles: "gang roles", crews: "crews", challenger: "challenger", participants: "who took part",
   credits: "credits", rep: "Rep", rating: "rating", wealth: "wealth", name: "name", short: "short name", player: "player", color: "colour", tactics: "gang tactics", type: "type", status: "status",
   role: "role", note: "note", xp: "XP", mundaXp: "Munda XP", mundaDate: "Munda date", injuries: "injuries", owner: "holder", income: "income", boon: "boon", effect: "special rule text",
   effectName: "special rule", repNow: "Rep this cycle", sheets: "post-cycle", territories: "territories", cycle: "cycle", events: "XP log", rewards: "rewards", actions: "actions", fighters: "fighters" };
@@ -2315,22 +2341,35 @@ const CONFLICT_ROLLS = [
 ];
 const d6Row = (table, v) => { const n = parseInt(v, 10); return n >= 1 && n <= 6 ? table.find(r => n >= r[0] && n <= r[1]) : null; };
 const pickKey = k => k.replace("D6", "Pick");
+/* "Custom" can be chosen for each of the five: the rules are then written in (b.deployCustom etc., or a side job's custom).
+   A D6 roll still takes precedence, as for the other choices. */
+const customKey = k => k.replace("D6", "Custom");
+const CUSTOM = "custom";
+const customRes = text => ({ r: [0, 0, "Custom", String(text || "")], how: "own rules", custom: true });
 function confResult(b, key, table) {
   const r = d6Row(table, b[key]); if (r) return { r, how: `D6 ${b[key]}` };
+  if (b[pickKey(key)] === CUSTOM) return customRes(b[customKey(key)]);
   const p = d6Row(table, b[pickKey(key)]); return p ? { r: p, how: "chosen" } : null;
 }
 function jobResult(j) {
   const r = d6Row(SIDE_JOB_TABLE, j.d6); if (r) return { r, how: `D6 ${j.d6}` };
+  if (j.pick === CUSTOM) return customRes(j.custom);
   const p = d6Row(SIDE_JOB_TABLE, j.pick); return p ? { r: p, how: "chosen" } : null;
 }
-const pickSelect = (id, bind, table, current) => `<select id="${id}" data-bind="${bind}" aria-label="Choose the result" class="cs-pick">${opts(table.map(r => [String(r[0]), r[2]]), current ? String(current[0]) : "", "or choose…")}</select>`;
+const pickSelect = (id, bind, table, res) => `<select id="${id}" data-bind="${bind}" aria-label="Choose the result" class="cs-pick">${opts([...table.map(r => [String(r[0]), r[2]]), [CUSTOM, "Custom"]], res ? (res.custom ? CUSTOM : String(res.r[0])) : "", "or choose…")}</select>`;
+/* Where the description normally goes: for Custom, a box to write the rules in. */
+const customBox = (id, bind, text, what) => `<textarea class="grow cs-custom" rows="2" id="${id}" data-bind="${bind}" aria-label="Custom ${esc(what)} rules" placeholder="Describe the custom ${esc(what)} rules…">${esc(text)}</textarea>`;
 const sideJobOf = (b, gid) => (b.sideJobs && b.sideJobs[gid]) || { d6: "", done: false };
 const conflictGangs = b => (b.gangs || []).filter(g => S.gangs[g] && !S.gangs[g].npc);
 /* What to call a battle in lists and report titles. */
 function battleTitle(b) {
   if (isPC(b)) return "Post-cycle" + (String(b.cycle || "").trim() ? " · " + String(b.cycle).trim() : "");
   if (b.scenario) return b.scenario;
-  if (usesConflictSeq(b)) { const o = confResult(b, "objectiveD6", OBJECTIVE_TABLE)?.r, d = confResult(b, "deployD6", DEPLOYMENT_TABLE)?.r; if (o || d) return [o?.[2], d?.[2]].filter(Boolean).join(" · "); }
+  if (usesConflictSeq(b)) {
+    const nm = (x, what) => !x ? "" : x.custom ? (x.r[3].trim().split("\n")[0].slice(0, 40).trim() || `Custom ${what}`) : x.r[2];
+    const o = nm(confResult(b, "objectiveD6", OBJECTIVE_TABLE), "objective"), d = nm(confResult(b, "deployD6", DEPLOYMENT_TABLE), "deployment");
+    if (o || d) return [o, d].filter(Boolean).join(" · ");
+  }
   if (isReport(b)) return KIND_LABEL[b.kind] || "Battle report";
   return isConflict(b) ? "Campaign Battle" : "Untitled battle";
 }
@@ -2371,9 +2410,9 @@ function renderConflict(b, realGangs) {
     return `<div class="cs-row">
       <div class="cs-head"><span class="cs-label">${label}</span>
         <div class="dice"><input type="text" inputmode="numeric" maxlength="1" id="b-${key}" aria-label="${label} roll (D6)" data-bind="b.${key}" value="${esc(b[key])}" placeholder="D6" style="width:44px"><button class="ghost" data-act="rollConf" data-field="${key}">Roll</button></div>
-        ${pickSelect(`b-${pickKey(key)}`, `b.${pickKey(key)}`, table, r)}
+        ${pickSelect(`b-${pickKey(key)}`, `b.${pickKey(key)}`, table, res)}
         ${r ? (res.how === "chosen" ? `<span class="muted cs-who">chosen</span>` : "") : `<span class="muted cs-who">${who}</span>`}</div>
-      ${r ? `<div class="effect">${esc(r[3])}</div>` : ""}
+      ${res?.custom ? customBox(`b-${customKey(key)}`, `b.${customKey(key)}`, b[customKey(key)], label.toLowerCase()) : r ? `<div class="effect">${esc(r[3])}</div>` : ""}
     </div>`;
   };
   const gangs = conflictGangs(b);
@@ -2382,9 +2421,9 @@ function renderConflict(b, realGangs) {
     return `<div class="cs-row cs-job">
       <div class="cs-head"><span class="cs-gang">${gdot(g)}${esc(g.short || g.name)}</span>
         <div class="dice"><input type="text" inputmode="numeric" maxlength="1" id="sj-${gid}-d6" aria-label="Side Job roll (D6) for ${esc(g.short || g.name)}" data-bind="sj.${gid}.d6" value="${esc(j.d6)}" placeholder="D6" style="width:44px"><button class="ghost" data-act="rollSideJob" data-id="${esc(gid)}">Roll</button></div>
-        ${pickSelect(`sj-${gid}-pick`, `sj.${gid}.pick`, SIDE_JOB_TABLE, r)}
+        ${pickSelect(`sj-${gid}-pick`, `sj.${gid}.pick`, SIDE_JOB_TABLE, res)}
         ${r ? `${res.how === "chosen" ? `<span class="muted cs-who">chosen</span>` : ""}<label class="check" style="font-size:.82rem"><input type="checkbox" id="sj-${gid}-done" data-bind="sj.${gid}.done"${j.done ? " checked" : ""}> Completed</label>` : ""}</div>
-      ${r ? `<div class="effect">${esc(r[3])}</div>` : ""}
+      ${res?.custom ? customBox(`sj-${gid}-custom`, `sj.${gid}.custom`, j.custom, "side job") : r ? `<div class="effect">${esc(r[3])}</div>` : ""}
     </div>`;
   }).join("");
   return `<div class="conflict">
@@ -2625,7 +2664,7 @@ const ROUND_TAGS = [
   ["Shootout", "info", es => es.some(e => ["Shoot", "Overwatch"].includes(actName(e.action)))],
   ["Brawl", "si", es => es.some(e => ["Fight", "Charge"].includes(actName(e.action)))],
   ["Fatality", "ooa", es => es.some(e => actName(e.action) === "Coup de Grâce")],
-  ["Road Rage", "si", es => es.some(e => actName(e.action) === "Run Over")],
+  ["Road Rage", "si", es => es.some(e => ["Run Over", "Ram"].includes(actName(e.action)))],
   ["Support", "ok", es => es.some(e => actName(e.action) === "Assist")],
   ["Tactical", "perm", es => es.some(e => actName(e.action) === "Control Objective")],
   ["Environment", "envt", es => es.some(e => actName(e.action) === "Hazard")],
@@ -2648,6 +2687,13 @@ function bySkip(b, action, evId) {
   if (a === "Control Objective") { const held = newXpRules(b) ? objectiveHolders(b, evId) : new Set(); return id => noObjective(id) || held.has(id); }
   return null;
 }
+/* Naming an objective for this battle: "✎ Name this objective…" at the end of the objective dropdown opens a box under the row. */
+function objRenameRow(b, k) {
+  k = k || "Objective 1"; const n = objNum(k); if (!n) return "";
+  return `<div class="note-in toolbar"><label class="check" for="on-${n}">Name of ${esc(k)} in this battle</label>
+    <input type="text" id="on-${n}" data-bind="on.${n}" value="${esc(b.objNames?.[n] || "")}" placeholder="e.g. Bone Shrine, Ammo crate" maxlength="60" style="flex:1 1 180px">
+    <button class="ghost" data-act="renameObj" data-id="">Done</button></div>`;
+}
 function renderLog(b) {
   const evRow = (e, i) => {
     const x = eventXp(e, b);
@@ -2658,8 +2704,8 @@ function renderLog(b) {
     return `<div class="row" data-ev="${e.id}">
       <button class="n ev-handle" data-id="${e.id}" aria-label="Move event ${i + 1}. Drag, or use the arrow keys" title="Drag to move, also into another round (or focus and press ↑/↓)">${i + 1}</button>
       <div class="who c-by">${gdot(S.gangs[by?.gang])}<select id="ev-${e.id}-by" data-bind="ev.${e.id}.by" aria-label="Action taker">${fighterOptions(b, e.by, { skip: bySkip(b, e.action, e.id) })}</select></div>
-      <div class="c-act"><select id="ev-${e.id}-action" data-bind="ev.${e.id}.action" aria-label="Action">${opts(actOpts(actionsFor(b, e.action)), a)}</select></div>
-      <div class="who c-tg">${obj ? `${gdot(S.gangs[by?.gang])}<select id="ev-${e.id}-objective" data-bind="ev.${e.id}.objective" aria-label="Objective">${opts(OBJECTIVES.includes(e.objective || "Objective 1") ? OBJECTIVES : [...OBJECTIVES, e.objective], e.objective || "Objective 1")}</select>` : `${gdot(S.gangs[tg?.gang])}<select id="ev-${e.id}-target" data-bind="ev.${e.id}.target" aria-label="Target">${fighterOptions(b, e.target, { placeholder: fall ? FLOOR : undefined, skip: a === "Assist" ? noAssist : null })}</select>`}</div>
+      <div class="c-act"><select id="ev-${e.id}-action" data-bind="ev.${e.id}.action" aria-label="Action">${actionOptions(actionsFor(b, e.action), a)}</select></div>
+      <div class="who c-tg">${obj ? `${gdot(S.gangs[by?.gang])}<select id="ev-${e.id}-objective" data-bind="ev.${e.id}.objective" aria-label="Objective">${opts(objOptions(b, e.objective), e.objective || "Objective 1")}</select>` : `${gdot(S.gangs[tg?.gang])}<select id="ev-${e.id}-target" data-bind="ev.${e.id}.target" aria-label="Target">${fighterOptions(b, e.target, { placeholder: fall ? FLOOR : undefined, skip: a === "Assist" ? noAssist : null })}</select>`}</div>
       <div class="c-res"><select id="ev-${e.id}-result" data-bind="ev.${e.id}.result" aria-label="Result">${opts(resultsFor(b, e.result, e.action), resName(e.result))}</select></div>
       <div class="xp c-xp">${xpTag}<button class="ghost" data-act="editXp" data-id="${e.id}" title="Override XP" aria-label="Override XP">±</button></div>
       <div class="c-del"><button class="ghost danger" data-act="delEvent" data-id="${e.id}" aria-label="Remove event">✕</button></div>
@@ -2667,6 +2713,7 @@ function renderLog(b) {
         ${e.result === "Out of Action" || (newXpRules(b) && e.result === "Wrecked") ? `<label class="check"><span>${newXpRules(b) ? "Leader/Champion/Brute/Vehicle" : "Leader/Champion"} bonus</span><select id="ev-${e.id}-bonus" data-bind="ev.${e.id}.bonus">${opts([["auto","Auto"],["yes","Yes (+1)"],["no","No"]], e.bonus === true ? "yes" : e.bonus === false ? "no" : "auto")}</select></label>` : ""}
         <textarea class="grow" rows="1" id="ev-${e.id}-note" data-bind="ev.${e.id}.note" placeholder="Note" style="flex:1 1 160px">${esc(e.note)}</textarea><button class="ghost" data-act="editXp" data-id="">Done</button></div>`
         : e.note ? `<div class="note-in muted">${esc(e.note)}</div>` : ""}
+      ${obj && S.renameObj === e.id ? objRenameRow(b, e.objective) : ""}
     </div>`;
   };
   const evs = b.events || [], idx = new Map(evs.map((e, i) => [e.id, i]));
@@ -2677,11 +2724,12 @@ function renderLog(b) {
   const composer = `<div class="row composer">
         <span class="n">+</span>
         <div class="who c-by"><span class="gdot" style="visibility:hidden" aria-hidden="true"></span><select id="c-by" data-bind="c.by" aria-label="New action taker">${fighterOptions(b, c.by, { placeholder: "Action taker", skip: bySkip(b, c.action, null) })}</select></div>
-        <div class="c-act"><select id="c-action" data-bind="c.action" aria-label="New action">${opts(actOpts(actionsFor(b)), actName(c.action))}</select></div>
-        <div class="who c-tg"><span class="gdot" style="visibility:hidden" aria-hidden="true"></span>${cObj ? `<select id="c-objective" data-bind="c.objective" aria-label="Objective">${opts(OBJECTIVES, c.objective || "Objective 1")}</select>` : `<select id="c-target" data-bind="c.target" aria-label="New target">${fighterOptions(b, c.target, { placeholder: cFall ? FLOOR : "Target", skip: actName(c.action) === "Assist" ? noAssist : null })}</select>`}</div>
+        <div class="c-act"><select id="c-action" data-bind="c.action" aria-label="New action">${actionOptions(actionsFor(b), actName(c.action))}</select></div>
+        <div class="who c-tg"><span class="gdot" style="visibility:hidden" aria-hidden="true"></span>${cObj ? `<select id="c-objective" data-bind="c.objective" aria-label="Objective">${opts(objOptions(b, c.objective), c.objective || "Objective 1")}</select>` : `<select id="c-target" data-bind="c.target" aria-label="New target">${fighterOptions(b, c.target, { placeholder: cFall ? FLOOR : "Target", skip: actName(c.action) === "Assist" ? noAssist : null })}</select>`}</div>
         <div class="c-res"><select id="c-result" data-bind="c.result" aria-label="New result">${opts(resultsFor(b, null, c.action), resName(c.result))}</select></div>
         <div class="xp c-xp"><span class="tag zero" title="XP this event will give">${c.by ? (preview.na ? "N/A" : preview.xp + " XP") : "–"}</span></div>
         <div class="c-del"><button class="primary" data-act="addEvent" aria-label="Add event" style="padding-inline:10px">Add</button></div>
+        ${cObj && S.renameObj === "c" ? objRenameRow(b, c.objective) : ""}
       </div>`;
   let body;
   if (usesRounds(b)) {
@@ -5288,6 +5336,9 @@ function setBound(el) {
   let val = el.type === "checkbox" ? el.checked : el.value;
   const b = cur();
   const scope = parts[0];
+  if ((scope === "c" && parts[1] === "objective") || (scope === "ev" && parts[2] === "objective")) {
+    if (val === OBJ_NAME_IT) { S.renameObj = scope === "c" ? "c" : parts[1]; setTimeout(() => document.querySelector("#view .note-in input[id^='on-']")?.focus(), 0); return "rerender"; }
+  }
   if (scope === "c") {
     S.composer[parts[1]] = val;
     if (parts[1] === "action") {
@@ -5309,7 +5360,7 @@ function setBound(el) {
     b.sideJobs ||= {}; b.sideJobs[gid] = { ...sideJobOf(b, gid), [fld]: val };
     if (fld === "pick") { b.sideJobs[gid].d6 = ""; touch(b); return "rerender"; }
     if (fld === "d6" && val !== "") b.sideJobs[gid].pick = "";
-    touch(b); return el.type === "checkbox" ? "rerender" : "rerender-soft";
+    touch(b); return el.type === "checkbox" ? "rerender" : fld === "custom" ? "none" : "rerender-soft";
   }
   if (scope === "crew") {
     const gid = parts[1], fld = parts[2];
@@ -5416,7 +5467,13 @@ function setBound(el) {
     if (["deployD6", "objectiveD6", "crewD6"].includes(parts[1])) { if (val !== "") b[pickKey(parts[1])] = ""; return "rerender-soft"; }
     if (parts[1] === "visibility") { const h = $("#b-vis-hint"); if (h) h.innerHTML = visHint(b); return "none"; }
     if (parts[1] === "treachRoll" || parts[1] === "treachExtra") return "rerender-soft";
-    return ["pre", "post", "crew", "treachResult", "visibilitySource"].includes(parts[1]) ? "none" : "summary";
+    return ["pre", "post", "crew", "treachResult", "visibilitySource", "deployCustom", "objectiveCustom", "crewCustom"].includes(parts[1]) ? "none" : "summary";
+  }
+  if (scope === "on") {
+    b.objNames = { ...(b.objNames || {}), [parts[1]]: val };
+    if (!String(val).trim()) delete b.objNames[parts[1]];
+    if (!Object.keys(b.objNames).length) delete b.objNames;
+    touch(b); return "rerender-soft";
   }
   if (scope === "ev") {
     const e = b.events.find(x => x.id === parts[1]); if (!e) return;
@@ -5680,6 +5737,7 @@ function act(a, el) {
     case "reloadApp": location.reload(); return;
     case "listFilter": { const f = new Set(listFilter()); if (!id) f.clear(); else if (f.has(id)) f.delete(id); else f.add(id); setListFilter(f); render();
       document.querySelector(`[data-act="listFilter"][data-id="${id}"]`)?.focus(); return; }
+    case "renameObj": S.renameObj = S.renameObj === id || !id ? null : id; render(); if (S.renameObj) document.querySelector("#view .note-in input[id^='on-']")?.focus(); return;
     case "newPick": S.newPick = !S.newPick; render(); if (S.newPick) document.querySelector('.new-pick button[data-act="newBattle"]')?.focus(); return;
     case "newBattle": {
       const nb = { kind: "conflict", phase: campaignPhase(), avail: true, injuryTable: "n26", id: uid("b-"), date: localDay(), scenario: "", gangs: [], attacker: [], defender: [], priority: "", winner: "", crews: {}, treachRoll: "", treachResult: "", leaderBonus: true, participationXp: true, pre: "", events: [], injuries: [], rewards: [], post: "", participants: [] };
@@ -6058,7 +6116,7 @@ function reportBodyInner(b) {
   if (b.treachRoll || hasText(b.treachResult)) kv.push(["Treacherous conditions", (treachConditions(b).length ? treachConditions(b).map(r => `<div><strong>${r[0]} ${esc(r[1])}</strong>${r[0] === 66 ? "" : ` <span class="muted" style="font-size:8.5pt">${esc(r[2])}</span>`}</div>`).join("") : esc(b.treachRoll ? "Roll " + b.treachRoll : "")) + (hasText(b.treachResult) ? `<div class="muted">${esc(b.treachResult.trim())}</div>` : "")]);
   if (newXpRules(b)) kv.push(["XP rules", `From ${esc(fmtDate(XP_RULES_FROM))}: +1 for taking part, +1 Seriously Injured, +2 Out of Action (+1 for a Leader, Champion, Brute or Vehicle), +1 Assist, +1 objective`]);
   else kv.push(["Leader/Champion bonus", b.leaderBonus ? "+1 XP for taking a Leader or Champion Out of Action" : "Not used in this battle"]);
-  const evTr = (e, i) => { const x = eventXp(e, b); return `<tr><td class="num">${i + 1}</td><td>${who(e.by)}</td><td>${esc(actLabel(e.action))}</td><td>${isFall(e) && !e.target ? FLOOR : e.target ? who(e.target) : actName(e.action) === "Control Objective" ? esc(e.objective || "Objective 1") : "–"}</td><td><span class="t ${eventResultKind(e.result)}">${esc(resName(e.result))}</span>${e.note ? `<div class="muted">${esc(e.note)}</div>` : ""}</td><td class="num">${x.na ? "N/A" : x.xp + (x.bonus ? "*" : "")}</td></tr>`; };
+  const evTr = (e, i) => { const x = eventXp(e, b); return `<tr><td class="num">${i + 1}</td><td>${who(e.by)}</td><td>${esc(actLabel(e.action))}</td><td>${isFall(e) && !e.target ? FLOOR : e.target ? who(e.target) : actName(e.action) === "Control Objective" ? esc(objName(b, e.objective)) : "–"}</td><td><span class="t ${eventResultKind(e.result)}">${esc(resName(e.result))}</span>${e.note ? `<div class="muted">${esc(e.note)}</div>` : ""}</td><td class="num">${x.na ? "N/A" : x.xp + (x.bonus ? "*" : "")}</td></tr>`; };
   let ev;
   if (usesRounds(b) && (b.events || []).length + (b.uneventful || []).length) {
     const unev = new Set(b.uneventful || []), idx = new Map((b.events || []).map((e, i) => [e.id, i]));
@@ -6152,8 +6210,8 @@ function reportTextInner(b) {
   const sides = (b.gangs || []).filter(g => g !== "env").map(gn).join(" vs ");
   L.push(`PRE BATTLE SEQUENCE: ${sides}`, `${fmtDate(b.date)} · ${battleTitle(b)}${b.kind ? " (" + KIND_LABEL[b.kind] + ")" : ""}`);
   if (usesConflictSeq(b)) {
-    for (const [key, label, table] of CONFLICT_ROLLS) { if (key === "crewD6") continue; const x = confResult(b, key, table); if (x) L.push(`${label}: ${x.r[2]} (${x.how})`); }
-    for (const g of conflictGangs(b)) { const j = sideJobOf(b, g), x = jobResult(j); if (x) L.push(`Side Job – ${gn(g)}: ${x.r[2]} (${x.how})${j.done ? " – completed" : ""}`); }
+    for (const [key, label, table] of CONFLICT_ROLLS) { if (key === "crewD6") continue; const x = confResult(b, key, table); if (x) L.push(`${label}: ${x.r[2]} (${x.how})${x.custom && x.r[3].trim() ? " – " + x.r[3].trim() : ""}`); }
+    for (const g of conflictGangs(b)) { const j = sideJobOf(b, g), x = jobResult(j); if (x) L.push(`Side Job – ${gn(g)}: ${x.r[2]} (${x.how})${x.custom && x.r[3].trim() ? " – " + x.r[3].trim() : ""}${j.done ? " – completed" : ""}`); }
     const cx = confResult(b, "crewD6", CREW_TABLE); if (cx) L.push(`Crew: ${cx.r[2]} (${cx.how}) – ${cx.r[3]}`);
   }
   for (const side of ["attacker", "defender"]) {
@@ -6175,7 +6233,7 @@ function reportTextInner(b) {
   let lastRound = 0;
   (b.events || []).forEach((e, i) => { const x = eventXp(e, b);
     if (roundsT && e.round !== lastRound) { for (let r = lastRound + 1; r < e.round; r++) if (unevT.has(r)) L.push(`Round ${r}: uneventful`); L.push(`Round ${e.round}:${roundTags(b, e.round).length ? " " + roundTags(b, e.round).map(t => t[0]).join(", ") : ""}`); lastRound = e.round; }
-    L.push(`${i + 1}. ${fname(e.by)} – ${actLabel(e.action)}${isFall(e) && !e.target ? " → " + FLOOR : e.target ? " → " + fname(e.target) : actName(e.action) === "Control Objective" ? " → " + (e.objective || "Objective 1") : ""} – ${resName(e.result)} – ${x.na ? "N/A" : x.xp + " XP" + (x.bonus ? (newXpRules(b) ? " (incl. +1 Leader/Champion/Brute/Vehicle)" : " (incl. +1 Leader/Champion)") : "")}${e.note ? " (" + e.note + ")" : ""}`); });
+    L.push(`${i + 1}. ${fname(e.by)} – ${actLabel(e.action)}${isFall(e) && !e.target ? " → " + FLOOR : e.target ? " → " + fname(e.target) : actName(e.action) === "Control Objective" ? " → " + objName(b, e.objective) : ""} – ${resName(e.result)} – ${x.na ? "N/A" : x.xp + " XP" + (x.bonus ? (newXpRules(b) ? " (incl. +1 Leader/Champion/Brute/Vehicle)" : " (incl. +1 Leader/Champion)") : "")}${e.note ? " (" + e.note + ")" : ""}`); });
   if (roundsT) for (let r = lastRound + 1; r <= roundCount(b); r++) if (unevT.has(r)) L.push(`Round ${r}: uneventful`);
   L.push("", `LASTING INJURIES (${INJURY_TABLES[tableOf(b)].label})`);
   for (const i of b.injuries || []) { const r = injuryResult(i, b); L.push(`${fname(i.victim)}${isVehicleVictim(i.victim) ? (injTableFor(i, b) === "veh" ? " (vehicle damage)" : " (crew injury)") : ""} – ${i.roll || "no roll"} – ${r ? r[2] : "?"}${isLesson(r?.[2]) && i.d3 ? " (+" + i.d3 + " XP)" : ""}${r?.[2] === "Multiple Injuries" && i.extra ? " (" + i.extra + ")" : ""}${r?.[2] === "Captured" && captureText(i) ? " – " + captureText(i) : ""}${r?.[2] === "Critical Injury" && medText(i, b) ? " – " + medText(i, b) : ""}${CAUSE_SPECIAL[i.cause] ? " – " + CAUSE_SPECIAL[i.cause] : ""}${i.outcome ? " – " + i.outcome : ""}`); }

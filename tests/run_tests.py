@@ -1095,6 +1095,145 @@ def t_contrast():
     return out
 
 
+def t_custom_sequence():
+    """Campaign Battle sequence: Custom can be chosen for Deployment, Objective, each gang's Side Job and Crew; a box to write
+    the rules appears where the description goes; it saves, survives a reload, shows in the battle's name and both reports;
+    a D6 roll still takes precedence. All D6 boxes and dropdowns, side jobs included, line up."""
+    out = []
+    pg = page('claude')
+    bid = pg.evaluate("Object.keys(S.battles).find(id => usesConflictSeq(S.battles[id]))")
+    pg.evaluate('id => { S.tab = "battles"; S.sel = id; render(); }', bid); pg.wait_for_timeout(200)
+    lefts = lambda sel: pg.evaluate(f"[...document.querySelectorAll('#view .conflict {sel}')].map(s => Math.round(s.getBoundingClientRect().left))")
+    for sel in ('.cs-pick', '.dice'):
+        l = lefts(sel)
+        if len(l) < 5 or len(set(l)) != 1: out.append(f'{sel} not lined up: {l}')
+    gids = pg.evaluate('id => conflictGangs(S.battles[id])', bid)
+    texts = {'b-deployPick': ('b-deployCustom', 'deployCustom', 'Deploy within 4" of the bridge'), 'b-objectivePick': ('b-objectiveCustom', 'objectiveCustom', 'Hold the reactor for two rounds'),
+             'b-crewPick': ('b-crewCustom', 'crewCustom', 'Five fighters each, chosen')}
+    for sel, (box, field, text) in texts.items():
+        if 'custom' not in pg.eval_on_selector(f'#{sel}', 'e => [...e.options].map(o => o.value)'): out.append(f'{sel}: no Custom choice'); continue
+        pg.select_option(f'#{sel}', 'custom'); pg.wait_for_timeout(150)
+        if not pg.is_visible(f'#{box}'): out.append(f'{sel}: no box for the custom rules'); continue
+        pg.fill(f'#{box}', text)
+    for gid in gids:
+        pg.select_option(f'#sj-{gid}-pick', 'custom'); pg.wait_for_timeout(150)
+        if not pg.is_visible(f'#sj-{gid}-custom'): out.append(f'side job {gid}: no box for the custom rules'); continue
+        pg.fill(f'#sj-{gid}-custom', f'Custom job for {gid}')
+    for l in (lefts('.cs-pick'),):
+        if len(set(l)) != 1: out.append(f'dropdowns not lined up with Custom chosen: {l}')
+    pg.wait_for_timeout(1500)
+    rec = pg.evaluate('id => window.__store["battles/" + id]', bid)
+    for sel, (box, field, text) in texts.items():
+        if rec.get(field) != text or rec.get(sel[2:]) != 'custom': out.append(f'{field} not saved: {rec.get(sel[2:])!r} {rec.get(field)!r}')
+    for gid in gids:
+        j = (rec.get('sideJobs') or {}).get(gid) or {}
+        if j.get('pick') != 'custom' or j.get('custom') != f'Custom job for {gid}': out.append(f'side job {gid} not saved: {j}')
+    if pg.evaluate('id => battleTitle(S.battles[id])', bid) != ('Hold the reactor for two rounds · Deploy within 4" of the bridge' if not rec.get('scenario') else rec['scenario']): out.append(f'battle name: {pg.evaluate("id => battleTitle(S.battles[id])", bid)!r}')
+    txt = pg.evaluate('id => reportText(S.battles[id])', bid) if pg.evaluate('typeof reportText === "function"') else ''
+    pg.click('#view [data-act=openPrint]'); pg.wait_for_timeout(300)
+    paper = pg.inner_text('#print-paper')
+    for t in [v[2] for v in texts.values()] + [f'Custom job for {g}' for g in gids]:
+        if t not in paper: out.append(f'print report lacks {t!r}')
+    pg.keyboard.press('Escape')
+    # opening the log afresh from what was saved: still there
+    import copy
+    d = copy.deepcopy(DATA); d['battles'][bid] = rec; close(pg); pg = page('claude', data=d)
+    pg.evaluate('id => { S.tab = "battles"; S.sel = id; render(); }', bid); pg.wait_for_timeout(200)
+    if not pg.is_visible('#b-deployCustom') or pg.input_value('#b-deployCustom') != texts['b-deployPick'][2]: out.append('custom deployment gone when the log is opened again')
+    elif pg.input_value(f'#sj-{gids[0]}-custom') != f'Custom job for {gids[0]}': out.append('custom side job gone when the log is opened again')
+    # a D6 roll takes precedence, and the written rules are kept for if Custom is chosen again
+    pg.fill('#b-deployD6', '3'); pg.wait_for_timeout(600)
+    if pg.is_visible('#b-deployCustom') or 'Stand Off' not in pg.inner_text('#view .conflict'): out.append('a D6 roll did not take precedence over Custom')
+    pg.fill('#b-deployD6', ''); pg.select_option('#b-deployPick', 'custom'); pg.wait_for_timeout(200)
+    if pg.input_value('#b-deployCustom') != texts['b-deployPick'][2]: out.append('the written rules were lost after rolling')
+    out += pg.errors; close(pg)
+    # phone width: still lined up
+    pg = page('claude', width=390, height=844); pg.evaluate('id => { S.tab = "battles"; S.sel = id; render(); }', bid); pg.wait_for_timeout(200)
+    l = lefts('.cs-pick')
+    if len(set(l)) != 1: out.append(f'phone: dropdowns not lined up: {l}')
+    out += pg.errors; close(pg)
+    return out
+
+
+def t_objective_names():
+    """Controls Objective: each battle can name its objectives ("✎ Name this objective…" in the objective dropdown); every
+    event on that objective shows the name, other battles keep their own names, the name saves and shows in reports."""
+    out = []
+    pg = page('claude')
+    bids = pg.evaluate("Object.keys(S.battles).filter(id => !isPC(S.battles[id]) && newXpRules(S.battles[id])).slice(0, 2)")
+    b1, b2 = bids
+    def add_obj(bid, obj, name=None):
+        pg.evaluate('id => { S.tab = "battles"; S.sel = id; S.composer = null; render(); }', bid); pg.wait_for_timeout(150)
+        pg.select_option('#c-action', 'Control Objective'); pg.wait_for_timeout(150)
+        pg.select_option('#c-by', pg.evaluate("[...document.querySelectorAll('#c-by option')].map(o => o.value).filter(Boolean)[0]"))
+        pg.select_option('#c-objective', obj); pg.wait_for_timeout(100)
+        if name:
+            pg.select_option('#c-objective', '__name'); pg.wait_for_timeout(250)
+            if pg.evaluate('document.activeElement.id') != 'on-' + obj[-1]: out.append(f'naming box not focused for {obj}')
+            pg.keyboard.type(name, delay=20); pg.wait_for_timeout(600)
+            if pg.evaluate('S.composer.objective') != obj: out.append('choosing "Name this objective" changed the objective')
+        pg.click('#view [data-act=addEvent]'); pg.wait_for_timeout(300)
+        return pg.evaluate('id => S.battles[id].events.slice(-1)[0].id', bid)
+    e1 = add_obj(b1, 'Objective 1', 'Bone Shrine')
+    e2 = add_obj(b1, 'Objective 1')
+    shown = lambda eid: pg.evaluate(f"document.getElementById('ev-{eid}-objective').selectedOptions[0].textContent")
+    if 'Bone Shrine' not in shown(e1) or 'Bone Shrine' not in shown(e2): out.append(f'events on the named objective show {shown(e1)!r}, {shown(e2)!r}')
+    # rename from an event row: every event on it follows
+    pg.select_option(f'#ev-{e2}-objective', '__name'); pg.wait_for_timeout(250)
+    pg.fill('#on-1', 'Ammo crate'); pg.wait_for_timeout(700)
+    if 'Ammo crate' not in shown(e1): out.append('renaming from an event row did not rename it on the other event')
+    e3 = add_obj(b2, 'Objective 1')
+    if 'Ammo crate' in shown(e3) or shown(e3) != 'Objective 1': out.append(f'another battle shows {shown(e3)!r}')
+    pg.wait_for_timeout(1500)
+    if pg.evaluate('id => window.__store["battles/" + id].objNames', b1) != {'1': 'Ammo crate'}: out.append(f'names not saved: {pg.evaluate("id => window.__store[`battles/` + id].objNames", b1)}')
+    pg.evaluate('id => { S.sel = id; render(); }', b1); pg.click('#view [data-act=openPrint]'); pg.wait_for_timeout(300)
+    if 'Ammo crate' not in pg.inner_text('#print-paper'): out.append('print report does not show the objective name')
+    pg.keyboard.press('Escape')
+    # clearing the name goes back to "Objective 1"
+    pg.select_option(f'#ev-{e1}-objective', '__name'); pg.wait_for_timeout(250); pg.fill('#on-1', ''); pg.wait_for_timeout(700)
+    if shown(e1) != 'Objective 1': out.append(f'clearing the name shows {shown(e1)!r}')
+    out += pg.errors; close(pg)
+    return out
+
+
+def t_action_groups():
+    """The action dropdowns (XP log rows and the add row) group actions under headings: Melee, Shooting, Tactical,
+    Desperation, Vehicle (with the new Rams), Misc. Rams can be logged and gives XP like other attacks."""
+    out = []
+    want = [['Melee', ['Fights', 'Charges', 'Coup de Grâce']], ['Shooting', ['Shoots', 'Overwatches']], ['Tactical', ['Assists', 'Controls Objective']],
+            ['Desperation', ['Falls On', 'Crushes']], ['Vehicle', ['Runs Over', 'Rams']], ['Misc.', ['Hazard', 'Other']]]
+    pg = page('claude')
+    bid = pg.evaluate("Object.keys(S.battles).find(id => !isPC(S.battles[id]) && newXpRules(S.battles[id]) && (S.battles[id].events || []).length)")
+    pg.evaluate('id => { S.tab = "battles"; S.sel = id; S.composer = null; render(); }', bid); pg.wait_for_timeout(200)
+    groups = lambda sel: pg.evaluate(f"[...document.querySelector('{sel}').querySelectorAll('optgroup')].map(g => [g.label, [...g.children].map(o => o.textContent)])")
+    if groups('#c-action') != want: out.append(f'add row groups: {groups("#c-action")}')
+    eid = pg.evaluate('id => S.battles[id].events[0].id', bid)
+    if groups(f'#ev-{eid}-action') != want: out.append(f'event row groups: {groups(f"#ev-{eid}-action")}')
+    if pg.evaluate("getComputedStyle(document.querySelector('#c-action optgroup')).fontWeight") not in ('700', 'bold'): out.append('group headings are not bold')
+    # an older battle still offers Webs and Rallies (under Misc. and Tactical)
+    old = pg.evaluate("Object.keys(S.battles).find(id => !isPC(S.battles[id]) && !newXpRules(S.battles[id]) && !isReport(S.battles[id]))")
+    if old:
+        pg.evaluate('id => { S.sel = id; S.composer = null; render(); }', old); pg.wait_for_timeout(150)
+        g = dict(groups('#c-action'))
+        if 'Rallies' not in g.get('Tactical', []) or 'Webs' not in g.get('Misc.', []): out.append(f'older battle groups: {g}')
+    # Rams: log one from a vehicle-free fighter at someone and check XP like a normal attack
+    pg.evaluate('id => { S.sel = id; S.composer = null; render(); }', bid); pg.wait_for_timeout(150)
+    pg.select_option('#c-action', 'Ram'); pg.wait_for_timeout(100)
+    opts = pg.evaluate("[...document.querySelectorAll('#c-by option')].map(o => o.value).filter(Boolean)")
+    pg.select_option('#c-by', opts[0])
+    tg = pg.evaluate("by => [...document.querySelectorAll('#c-target option')].map(o => o.value).filter(v => v && gangOf(v)?.id !== gangOf(by)?.id)[0]", opts[0])
+    pg.select_option('#c-target', tg); pg.select_option('#c-result', 'Seriously Injured')
+    pg.click('#view [data-act=addEvent]'); pg.wait_for_timeout(1500)
+    e = pg.evaluate('id => window.__store["battles/" + id].events.slice(-1)[0]', bid)
+    if e.get('action') != 'Ram': out.append(f'Rams not saved: {e.get("action")}')
+    if pg.evaluate('([id, eid]) => eventXp(S.battles[id].events.find(e => e.id === eid), S.battles[id]).xp', [bid, e['id']]) < 1 and pg.evaluate('by => canEarnXp(by)', opts[0]): out.append('Rams gave no XP for a Seriously Injured result')
+    pg.click('#view [data-act=openPrint]'); pg.wait_for_timeout(300)
+    if 'Rams' not in pg.inner_text('#print-paper'): out.append('print report does not show Rams')
+    pg.keyboard.press('Escape')
+    out += pg.errors; close(pg)
+    return out
+
+
 TESTS = {'syntax': t_syntax, 'equipment': t_equipment, 'every-view': t_every_view, 'injection': t_injection,
          'typing-during-save': t_typing_during_save, 'two-editors': t_two_editors, 'critical-injury': t_critical_injury,
          'map-setup': t_map_setup, 'missing-gang': t_missing_gang, 'log-record-purchases': t_log_record_purchases, 'laptop-build': t_laptop_build,
@@ -1108,7 +1247,8 @@ TESTS = {'syntax': t_syntax, 'equipment': t_equipment, 'every-view': t_every_vie
          'claude-no-db': t_claude_no_db, 'no-access': t_no_access, 'tab-keys': t_tab_keys,
          'firestore-restart': t_firestore_restart, 'old-safari-restore': t_old_safari_restore,
          'stale-browser-copy': t_stale_browser_copy, 'random-edits': t_random_edits,
-         'lease-clock': t_lease_clock, 'contrast': t_contrast}
+         'lease-clock': t_lease_clock, 'contrast': t_contrast,
+         'custom-sequence': t_custom_sequence, 'objective-names': t_objective_names, 'action-groups': t_action_groups}
 
 failed = 0
 for name, fn in TESTS.items():
