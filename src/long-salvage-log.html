@@ -354,6 +354,7 @@ section.block { background: var(--panel); border: 1px solid var(--line); border-
 #name-dlg p { margin: 6px 0 0; font-size: .82rem; }
 #name-dlg .toolbar { margin-top: 12px; }
 .thing-add { width: 100%; justify-content: flex-start; font-weight: 500; }
+.self-tg { font-size: .85rem; padding-left: 4px; }
 .wounds-btn { padding: 2px 6px; font-weight: 700; color: var(--ooa); flex: none; font-variant-numeric: tabular-nums; }
 .c-res:has(.wounds-btn) { display: flex; gap: 4px; align-items: center; min-width: 0; }
 .c-res:has(.wounds-btn) select { flex: 1 1 auto; min-width: 0; }
@@ -782,25 +783,27 @@ td.total { font-weight: 600; color: var(--ok); }
 const ACTION_GROUPS = [
   ["Melee", ["Fight", "Charge", "Coup de Grâce"]],
   ["Shooting", ["Shoot", "Overwatch"]],
-  ["Tactical", ["Assist", "Control Objective", "Interact", "Rally"]],
+  ["Tactical", ["Assist", "Control Objective", "Interact", "Medicate", "Rally"]],
   ["Desperation", ["Fall", "Crushed"]],
   ["Vehicle", ["Run Over", "Ram"]],
   ["Misc.", ["Webbed", "Hazard", "Other"]]
 ];
-const ACTIONS = ACTION_GROUPS.flatMap(g => g[1]);
+/* Attempt Recovery is the only action of a fighter who is Seriously Injured (and only theirs), so it isn't in the groups. */
+const MEDICATE = "Medicate", RECOVERY = "Attempt Recovery";
+const ACTIONS = [...ACTION_GROUPS.flatMap(g => g[1]), RECOVERY];
 const RESULTS = ["Seriously Injured","Out of Action","Webbed","Wrecked","Recovered","Rallied","Objective Controlled","Flesh Wound","Pinned","No effect"];
 /* Older names still stored on some events. */
 const ACTION_ALIAS = { "Run over": "Run Over", "Objective": "Control Objective" };
 const RESULT_ALIAS = { "Controlled objective": "Objective Controlled" };
 const actName = a => ACTION_ALIAS[a] || a;
 /* How actions read in the log: "Renascor · Shoots · Maximus". Stored values stay the plain names. */
-const ACTION_LABEL = { "Shoot": "Shoots", "Fight": "Fights", "Charge": "Charges", "Overwatch": "Overwatches", "Run Over": "Runs Over", "Ram": "Rams", "Interact": "Interacts with", "Webbed": "Webs",
+const ACTION_LABEL = { "Shoot": "Shoots", "Fight": "Fights", "Charge": "Charges", "Overwatch": "Overwatches", "Run Over": "Runs Over", "Ram": "Rams", "Interact": "Interacts with", "Medicate": "Medicates", "Attempt Recovery": "Attempts Recovery", "Webbed": "Webs",
   "Assist": "Assists", "Rally": "Rallies", "Control Objective": "Controls Objective", "Fall": "Falls On", "Crushed": "Crushes" };
 const actLabel = a => ACTION_LABEL[actName(a)] || actName(a);
 const actOpts = list => list.map(a => [a, actLabel(a)]);
 /* An action dropdown's options, grouped under bold headings (anything not in a group, such as an old stored value, goes under Misc.). */
 function actionOptions(list, sel) {
-  const groups = ACTION_GROUPS.map(([g, as]) => [g, as.filter(a => list.includes(a))]);
+  const groups = [["Seriously Injured", [RECOVERY].filter(a => list.includes(a))], ...ACTION_GROUPS.map(([g, as]) => [g, as.filter(a => list.includes(a))])];
   const rest = list.filter(a => !ACTIONS.includes(a)); if (rest.length) groups[groups.length - 1][1].push(...rest);
   return groups.filter(g => g[1].length).map(([g, as]) => `<optgroup label="${esc(g)}">${opts(actOpts(as), sel)}</optgroup>`).join("");
 }
@@ -814,7 +817,8 @@ const FALL = "Fall", CRUSHED = "Crushed", FLOOR = "Floor";
 const FALL_ACTIONS = new Set([FALL, CRUSHED]);
 const FALL_RESULTS = ["Seriously Injured", "Out of Action", "Wrecked"];
 const isFall = e => actName(e?.action) === FALL;
-const injVictim = e => isFall(e) ? e.by : e.target;
+/* A fall, or a Seriously Injured fighter's own recovery attempt, puts the action taker at risk, not a target. */
+const injVictim = e => isFall(e) || actName(e?.action) === "Attempt Recovery" ? e.by : e.target;
 /* Results that take a model off the table and call for a Lasting Injury (or, for Crew and Vehicles, Lasting Damage) roll. */
 const isDown = e => !!e && (e.result === "Out of Action" || e.result === "Wrecked");
 /* Objectives (Controls Objective) and objects (Interacts) are named per battle: b.objectives / b.objects = [{ id, name }],
@@ -842,13 +846,15 @@ function thingsInPlay(b, kind) {
 }
 const RESULT_XP = {"Seriously Injured":1,"Out of Action":2,"Webbed":1,"Wrecked":2,"Recovered":1,"Rallied":1};
 const HOSTILE = new Set(["Seriously Injured","Out of Action","Webbed","Wrecked","Flesh Wound","Pinned"]);
-const ACTION_DEFAULT_RESULT = {"Coup de Grâce":"Out of Action","Assist":"Recovered","Rally":"Rallied","Webbed":"Out of Action","Run Over":"Out of Action","Control Objective":"Objective Controlled","Interact":"Succeeded"};
+const ACTION_DEFAULT_RESULT = {"Coup de Grâce":"Out of Action","Assist":"Recovered","Rally":"Rallied","Webbed":"Out of Action","Run Over":"Out of Action","Control Objective":"Objective Controlled","Interact":"Succeeded","Medicate":"Wound Recovered","Attempt Recovery":"Recovered"};
 /* What happened when a fighter interacted with an object (an older "Interacted" still shows). None gives XP. */
 const INTERACT_RESULTS = ["Succeeded", "Failed", "Opened", "Closed", "Activated", "Deactivated"];
 /* Extra results for some actions, after the usual ones. Neither gives XP. Wounded asks how many wounds were lost (e.wounds),
    shown as a minus number beside the result. */
 const WOUNDED = "Wounded", SUPPRESSED = "Suppressed";
 const EXTRA_RESULTS = { "Shoot": [SUPPRESSED, WOUNDED], "Fight": [WOUNDED] };
+/* Actions with their own results only (none gives XP). */
+const OWN_RESULTS = { "Interact": INTERACT_RESULTS, "Medicate": ["Wound Recovered", "Failed to Heal"], "Attempt Recovery": ["Recovered", "Failed to Recover", "Out of Action"] };
 const woundsText = e => resName(e?.result) === WOUNDED && wholeNum(e.wounds) > 0 ? `−${wholeNum(e.wounds)}` : "";
 const resultText = e => resName(e.result) + (woundsText(e) ? ` ${woundsText(e)}` : "");
 /* XP rules from 24 Oct 2026 (Gaining Experience): 1 for taking part, 1 Seriously Injured/Damaged, 2 Out of Action (+1 if a Leader,
@@ -858,12 +864,14 @@ const newXpRules = b => (b?.date || "") >= XP_RULES_FROM;
 const NEW_RESULT_XP = {"Seriously Injured":1,"Out of Action":2,"Wrecked":2,"Recovered":1,"Objective Controlled":1};
 /* Action and result lists for a battle: from 24 Oct the Webbed and Rally actions are gone, and only results that give XP are listed.
    An event's current value is always kept in its own list so nothing changes silently. */
-function actionsFor(b, cur) { const l = newXpRules(b) ? ACTIONS.filter(a => a !== "Webbed" && a !== "Rally") : ACTIONS; const c = actName(cur); return c && !l.includes(c) ? [...l, c] : l; }
-function resultsFor(b, cur, action) { if (actName(action) === "Interact") return resName(cur) && !INTERACT_RESULTS.includes(resName(cur)) ? [...INTERACT_RESULTS, resName(cur)] : INTERACT_RESULTS;
+function actionsFor(b, cur, si) { const l = si ? [RECOVERY] : (newXpRules(b) ? ACTIONS.filter(a => a !== "Webbed" && a !== "Rally") : ACTIONS).filter(a => a !== RECOVERY); const c = actName(cur); return c && !l.includes(c) ? [...l, c] : l; }
+function resultsFor(b, cur, action) { const own = OWN_RESULTS[actName(action)]; if (own) return resName(cur) && !own.includes(resName(cur)) ? [...own, resName(cur)] : own;
   const l0 = FALL_ACTIONS.has(actName(action)) ? FALL_RESULTS : newXpRules(b) ? RESULTS.filter(r => NEW_RESULT_XP[r]) : RESULTS;
   const l = [...l0, ...(EXTRA_RESULTS[actName(action)] || []).filter(r => !l0.includes(r))];
   const c = resName(cur); return c && !l.includes(c) ? [...l, c] : l; }
 const noAssist = id => isVehicleRole(id);
+/* Medicate: only fighters of the action taker's own gang. */
+const ownGangOnly = by => by ? id => FIDX[id]?.gang !== FIDX[by]?.gang : null;
 /* Vehicles can neither give nor receive Assistance; pets and familiars (beasts) can't give it but can receive it. */
 const noAssistGiver = id => isVehicleRole(id) || FIDX[id]?.role === "beast";
 const noObjective = id => ["crew", "vehicle", "beast"].includes(FIDX[id]?.role);
@@ -1106,6 +1114,8 @@ function eventXp(e, b) {
   if (isFall(e)) return { xp: 0, why: "No XP for falling" };
   if (!e.by || !canEarnXp(e.by)) return { xp: 0, na: !!e.by, why: "no XP for NPCs, hired guns, vehicles and hazards" };
   if (actName(e.action) === "Interact") return { xp: 0, why: "No XP for interacting with an object" };
+  if (actName(e.action) === "Medicate") return { xp: 0, why: "No XP for medicating" };
+  if (actName(e.action) === "Attempt Recovery") return { xp: 0, why: "No XP for a recovery attempt" };
   if (HOSTILE.has(e.result) && e.target && gangOf(e.target)?.id === gangOf(e.by)?.id) return { xp: 0, why: "friendly fire" };
   const t = fighter(e.target);
   if (newXpRules(b)) {
@@ -2169,7 +2179,11 @@ const takingPart = b => (b.participants || []).length ? new Set(participants(b))
    Seriously Injured. Coup de Grâce offers those first; "Choose another fighter…" opens up everyone else taking part. */
 function seriouslyInjured(b, beforeId) {
   const last = new Map();
-  for (const e of b.events || []) { if (e.id === beforeId) break; if (e.target && e.result) last.set(e.target, resName(e.result)); }
+  for (const e of b.events || []) {
+    if (e.id === beforeId) break;
+    if (actName(e.action) === "Attempt Recovery") { if (e.by) last.set(e.by, resName(e.result) === "Failed to Recover" ? "Seriously Injured" : resName(e.result)); }
+    else if (e.target && e.result && !OWN_RESULTS[actName(e.action)]) last.set(e.target, resName(e.result));
+  }
   return new Set([...last].filter(([, r]) => r === "Seriously Injured").map(([id]) => id));
 }
 const CDG_OTHER = "__other";
@@ -2836,8 +2850,8 @@ function renderLog(b) {
     return `<div class="row" data-ev="${e.id}">
       <button class="n ev-handle" data-id="${e.id}" aria-label="Move event ${i + 1}. Drag, or use the arrow keys" title="Drag to move, also into another round (or focus and press ↑/↓)">${i + 1}</button>
       <div class="who c-by">${gdot(S.gangs[by?.gang])}<select id="ev-${e.id}-by" data-bind="ev.${e.id}.by" aria-label="Action taker">${fighterOptions(b, e.by, { skip: bySkip(b, e.action, e.id), only: tp })}</select></div>
-      <div class="c-act"><select id="ev-${e.id}-action" data-bind="ev.${e.id}.action" aria-label="Action">${actionOptions(actionsFor(b, e.action), a)}</select></div>
-      <div class="who c-tg">${thing ? `${gdot(S.gangs[by?.gang])}${thingSelect(b, thing, `ev-${e.id}-${thing}`, `ev.${e.id}.${thing}`, e[thing], e.id)}` : `${gdot(S.gangs[tg?.gang])}<select id="ev-${e.id}-target" data-bind="ev.${e.id}.target" aria-label="Target">${a === "Coup de Grâce" ? cdgOptions(b, e.target, e.id, e.id) : fighterOptions(b, e.target, { placeholder: fall ? FLOOR : undefined, skip: a === "Assist" ? noAssist : null, only: tp })}</select>`}</div>
+      <div class="c-act"><select id="ev-${e.id}-action" data-bind="ev.${e.id}.action" aria-label="Action">${actionOptions(actionsFor(b, e.action, !!e.by && seriouslyInjured(b, e.id).has(e.by)), a)}</select></div>
+      <div class="who c-tg">${thing ? `${gdot(S.gangs[by?.gang])}${thingSelect(b, thing, `ev-${e.id}-${thing}`, `ev.${e.id}.${thing}`, e[thing], e.id)}` : a === RECOVERY ? `<span class="muted self-tg">Themselves</span>` : `${gdot(S.gangs[tg?.gang])}<select id="ev-${e.id}-target" data-bind="ev.${e.id}.target" aria-label="Target">${a === "Coup de Grâce" ? cdgOptions(b, e.target, e.id, e.id) : fighterOptions(b, e.target, { placeholder: fall ? FLOOR : undefined, skip: a === "Assist" ? noAssist : a === MEDICATE ? ownGangOnly(e.by) : null, only: tp })}</select>`}</div>
       <div class="c-res"><select id="ev-${e.id}-result" data-bind="ev.${e.id}.result" aria-label="Result">${opts(resultsFor(b, e.result, e.action), resName(e.result))}</select>${woundsBtn(e, e.id)}</div>
       <div class="xp c-xp">${xpTag}<button class="ghost" data-act="editXp" data-id="${e.id}" title="Override XP" aria-label="Override XP">±</button></div>
       <div class="c-del"><button class="ghost danger" data-act="delEvent" data-id="${e.id}" aria-label="Remove event">✕</button></div>
@@ -2850,7 +2864,11 @@ function renderLog(b) {
   const tp = takingPart(b);
   const evs = b.events || [], idx = new Map(evs.map((e, i) => [e.id, i]));
   const c = S.composer || (S.composer = { action: "Shoot", by: "", target: "", result: "Seriously Injured" });
-  if (!actionsFor(b).includes(actName(c.action))) { c.action = "Shoot"; c.result = "Seriously Injured"; }
+
+  /* A Seriously Injured action taker can only attempt recovery; anyone else can't. */
+  const cSI = !!c.by && seriouslyInjured(b, null).has(c.by);
+  if (cSI && actName(c.action) !== RECOVERY) { c.action = RECOVERY; c.result = ACTION_DEFAULT_RESULT[RECOVERY]; c.target = ""; delete c.wounds; }
+  else if (!actionsFor(b, null, cSI).includes(actName(c.action))) { c.action = "Shoot"; c.result = "Seriously Injured"; }
   const cThing = thingKindOf(actName(c.action)), cFall = actName(c.action) === FALL;
   /* The add row starts on the objective/object added last. */
   if (cThing && !c[cThing]) { const l = thingsInPlay(b, cThing); if (l.length) c[cThing] = l[l.length - 1]; }
@@ -2858,8 +2876,8 @@ function renderLog(b) {
   const composer = `<div class="row composer">
         <span class="n">+</span>
         <div class="who c-by"><span class="gdot" style="visibility:hidden" aria-hidden="true"></span><select id="c-by" data-bind="c.by" aria-label="New action taker">${fighterOptions(b, c.by, { placeholder: "Action taker", skip: bySkip(b, c.action, null), only: tp })}</select></div>
-        <div class="c-act"><select id="c-action" data-bind="c.action" aria-label="New action">${actionOptions(actionsFor(b), actName(c.action))}</select></div>
-        <div class="who c-tg"><span class="gdot" style="visibility:hidden" aria-hidden="true"></span>${cThing ? thingSelect(b, cThing, `c-${cThing}`, `c.${cThing}`, c[cThing], "c") : `<select id="c-target" data-bind="c.target" aria-label="New target">${actName(c.action) === "Coup de Grâce" ? cdgOptions(b, c.target, null, "c") : fighterOptions(b, c.target, { placeholder: cFall ? FLOOR : "Target", skip: actName(c.action) === "Assist" ? noAssist : null, only: tp })}</select>`}</div>
+        <div class="c-act"><select id="c-action" data-bind="c.action" aria-label="New action">${actionOptions(actionsFor(b, null, cSI), actName(c.action))}</select></div>
+        <div class="who c-tg"><span class="gdot" style="visibility:hidden" aria-hidden="true"></span>${cThing ? thingSelect(b, cThing, `c-${cThing}`, `c.${cThing}`, c[cThing], "c") : actName(c.action) === RECOVERY ? `<span class="muted self-tg">Themselves</span>` : `<select id="c-target" data-bind="c.target" aria-label="New target">${actName(c.action) === "Coup de Grâce" ? cdgOptions(b, c.target, null, "c") : fighterOptions(b, c.target, { placeholder: cFall ? FLOOR : "Target", skip: actName(c.action) === "Assist" ? noAssist : actName(c.action) === MEDICATE ? ownGangOnly(c.by) : null, only: tp })}</select>`}</div>
         <div class="c-res"><select id="c-result" data-bind="c.result" aria-label="New result">${opts(resultsFor(b, null, c.action), resName(c.result))}</select>${woundsBtn(c, "c")}</div>
         <div class="xp c-xp"><span class="tag zero" title="XP this event will give">${c.by ? (preview.na ? "N/A" : preview.xp + " XP") : "–"}</span></div>
         <div class="c-del"><button class="primary" data-act="addEvent" aria-label="Add event" style="padding-inline:10px">Add</button></div>
@@ -5518,6 +5536,7 @@ function setBound(el) {
   if (scope === "c" && parts[1] === "result") { const prev = S.composer.result; if (val !== WOUNDED) delete S.composer.wounds; else if (resName(prev) !== WOUNDED) setTimeout(() => askWounds("c", prev), 0); }
   if (scope === "c") {
     S.composer[parts[1]] = val;
+    if (parts[1] === "by" && actName(S.composer.action) === MEDICATE && S.composer.target && ownGangOnly(val)?.(S.composer.target)) S.composer.target = "";
     if (parts[1] === "action") {
       if (ACTION_DEFAULT_RESULT[val]) S.composer.result = ACTION_DEFAULT_RESULT[val];
       else if (!resultsFor(b, null, val).includes(resName(S.composer.result))) S.composer.result = "Seriously Injured";
@@ -5527,6 +5546,8 @@ function setBound(el) {
       S.cdgAll = null;
       if (FALL_ACTIONS.has(val) && !FALL_RESULTS.includes(resName(S.composer.result))) S.composer.result = "Seriously Injured";
       if (val === "Assist" && noAssist(S.composer.target)) S.composer.target = "";
+      if (val === MEDICATE && S.composer.target && ownGangOnly(S.composer.by)?.(S.composer.target)) S.composer.target = "";
+      if (val === RECOVERY) S.composer.target = "";
     }
     return "rerender";
   }
@@ -5656,7 +5677,10 @@ function setBound(el) {
     else if (fld === "bonus") e.bonus = val === "yes" ? true : val === "no" ? false : null;
     else e[fld] = val;
     if (fld === "action" && FALL_ACTIONS.has(val)) { if (!FALL_RESULTS.includes(resName(e.result))) e.result = "Seriously Injured"; }
-    else if (fld === "action") { const tk = thingKindOf(val); if (tk) { e.target = ""; e.result = ACTION_DEFAULT_RESULT[val]; e[tk] ||= thingsInPlay(b, tk).slice(-1)[0] || ""; } else { if (INTERACT_RESULTS.includes(resName(e.result)) || resName(e.result) === "Interacted") e.result = ACTION_DEFAULT_RESULT[val] || "Seriously Injured"; else if (resName(e.result) === OBJ) e.result = ACTION_DEFAULT_RESULT[val] || "Seriously Injured"; else if (ACTION_DEFAULT_RESULT[val] && !e.result) e.result = ACTION_DEFAULT_RESULT[val]; } }
+    else if (fld === "action") { const tk = thingKindOf(val); if (tk) { e.target = ""; e.result = ACTION_DEFAULT_RESULT[val]; e[tk] ||= thingsInPlay(b, tk).slice(-1)[0] || ""; } else { if (val === RECOVERY) e.target = "";
+      /* A result the new action doesn't have (an objective's, an object's, Medicate's, a recovery's…) goes back to its usual one. */
+      if (!e.result || !resultsFor(b, null, val).includes(resName(e.result))) e.result = ACTION_DEFAULT_RESULT[val] || "Seriously Injured";
+      if (resName(e.result) !== WOUNDED) delete e.wounds; } }
     /* Keep the automatic injury roll on the right fighter (for a fall that's the action taker), as long as it hasn't been rolled. */
     if (["result", "target", "by", "action"].includes(fld)) ensureInjuryFor(b, e);
     touch(b); return el.tagName === "SELECT" ? "rerender" : fld === "note" ? "none" : "summary";
@@ -6098,7 +6122,8 @@ function act(a, el) {
       if (!c.by && !c.target) { toast("Pick an action taker or a target first"); $("#c-by")?.focus(); return; }
       const tk = thingKindOf(actName(c.action));
       if (tk && !c[tk]) { toast(`Add the ${THINGS[tk].word} first`); $(`#c-${tk}`)?.focus(); return; }
-      const e = { id: uid("e"), action: c.action, by: c.by, target: tk ? "" : c.target, result: c.result, xp: null, bonus: null, note: "" };
+      if (actName(c.action) === RECOVERY && !c.by) { toast("Pick the Seriously Injured fighter first"); $("#c-by")?.focus(); return; }
+      const e = { id: uid("e"), action: c.action, by: c.by, target: tk || actName(c.action) === RECOVERY ? "" : c.target, result: c.result, xp: null, bonus: null, note: "" };
       if (resName(c.result) === WOUNDED && wholeNum(c.wounds) > 0) e.wounds = wholeNum(c.wounds);
       if (tk) e[tk] = c[tk];
       if (usesRounds(b)) e.round = roundCount(b);

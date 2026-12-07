@@ -1283,7 +1283,7 @@ def t_coup_de_grace():
     out = []
     pg = page('claude')
     bid = new_battle(pg)
-    a = pg.evaluate("S.gangs.kyn.fighters.find(f => !isGone(f) && canEarnXp(f.id)).id")
+    a, a2 = pg.evaluate("S.gangs.kyn.fighters.filter(f => !isGone(f) && canEarnXp(f.id)).slice(0, 2).map(f => f.id)")
     v1, v2 = pg.evaluate("S.gangs.fangs.fighters.filter(f => !isGone(f) && canEarnXp(f.id)).slice(0, 2).map(f => f.id)")
     def log(by, tg, res):
         pg.select_option('#c-action', 'Shoot'); pg.select_option('#c-by', by); pg.select_option('#c-target', tg); pg.select_option('#c-result', res); pg.click('#view [data-act=addEvent]'); pg.wait_for_timeout(200)
@@ -1296,7 +1296,7 @@ def t_coup_de_grace():
     vals2 = pg.evaluate("[...document.querySelectorAll('#c-target option')].map(o => o.value)")
     if v2 not in vals2 or '__other' in vals2: out.append(f'after "Choose another fighter": {vals2}')
     # once taken Out of Action, no longer Seriously Injured
-    pg.select_option('#c-by', a); pg.select_option('#c-target', v1); pg.click('#view [data-act=addEvent]'); pg.wait_for_timeout(250)
+    pg.select_option('#c-by', a2); pg.select_option('#c-action', 'Coup de Grâce'); pg.select_option('#c-target', v1); pg.click('#view [data-act=addEvent]'); pg.wait_for_timeout(250)
     vals3 = pg.evaluate("[...document.querySelectorAll('#c-target option')].map(o => o.value)")
     if v1 in vals3 and '__other' in vals3: out.append('a fighter taken Out of Action is still offered as Seriously Injured')
     out += pg.errors; close(pg)
@@ -1307,7 +1307,7 @@ def t_action_groups():
     """The action dropdowns (XP log rows and the add row) group actions under headings: Melee, Shooting, Tactical,
     Desperation, Vehicle (with the new Rams), Misc. Rams can be logged and gives XP like other attacks."""
     out = []
-    want = [['Melee', ['Fights', 'Charges', 'Coup de Grâce']], ['Shooting', ['Shoots', 'Overwatches']], ['Tactical', ['Assists', 'Controls Objective', 'Interacts with']],
+    want = [['Melee', ['Fights', 'Charges', 'Coup de Grâce']], ['Shooting', ['Shoots', 'Overwatches']], ['Tactical', ['Assists', 'Controls Objective', 'Interacts with', 'Medicates']],
             ['Desperation', ['Falls On', 'Crushes']], ['Vehicle', ['Runs Over', 'Rams']], ['Misc.', ['Hazard', 'Other']]]
     pg = page('claude')
     bid = pg.evaluate("Object.keys(S.battles).find(id => !isPC(S.battles[id]) && newXpRules(S.battles[id]) && (S.battles[id].events || []).length)")
@@ -1516,6 +1516,60 @@ def t_wounded():
     return out
 
 
+def t_medicate_recovery():
+    """Medicates (Tactical): targets only the action taker's own gang; results Wound Recovered / Failed to Heal; no XP.
+    A Seriously Injured action taker can only Attempt Recovery (no target): Recovered / Failed to Recover / Out of Action, no
+    XP; Recovered ends Seriously Injured (no longer a Coup de Grâce target, full actions again); Out of Action adds an injury
+    roll for them. Nobody else is offered Attempts Recovery."""
+    out = []
+    pg = page('claude')
+    bid = new_battle(pg)
+    k1, k2 = pg.evaluate("S.gangs.kyn.fighters.filter(f => !isGone(f) && canEarnXp(f.id)).slice(0, 2).map(f => f.id)")
+    f1 = pg.evaluate("S.gangs.fangs.fighters.find(f => !isGone(f) && canEarnXp(f.id)).id")
+    acts = lambda: pg.evaluate("[...document.querySelectorAll('#c-action option')].map(o => o.value)")
+    res = lambda: pg.evaluate("[...document.querySelectorAll('#c-result option')].map(o => o.value)")
+    pg.select_option('#c-by', k1); pg.wait_for_timeout(100)
+    if 'Medicate' not in acts() or 'Attempt Recovery' in acts(): out.append(f'actions for a fit fighter: {acts()}')
+    pg.select_option('#c-action', 'Medicate'); pg.wait_for_timeout(100)
+    tg = pg.evaluate("[...document.querySelectorAll('#c-target option')].map(o => o.value).filter(Boolean)")
+    if not tg or any(pg.evaluate('id => FIDX[id].gang', t) != 'kyn' for t in tg): out.append(f'Medicates targets other gangs: {tg}')
+    if res() != ['Wound Recovered', 'Failed to Heal']: out.append(f'Medicates results: {res()}')
+    pg.select_option('#c-target', k2); pg.click('#view [data-act=addEvent]'); pg.wait_for_timeout(250)
+    m = pg.evaluate('id => S.battles[id].events.slice(-1)[0]', bid)
+    if m['action'] != 'Medicate' or m['result'] != 'Wound Recovered' or pg.evaluate('([id, eid]) => eventXp(S.battles[id].events.find(e => e.id === eid), S.battles[id]).xp', [bid, m['id']]) != 0: out.append(f'Medicates logged as {m}')
+    # k1 gets Seriously Injured by the Fangs
+    pg.select_option('#c-by', f1); pg.select_option('#c-action', 'Shoot'); pg.select_option('#c-target', k1); pg.select_option('#c-result', 'Seriously Injured'); pg.click('#view [data-act=addEvent]'); pg.wait_for_timeout(250)
+    pg.select_option('#c-by', k1); pg.wait_for_timeout(150)
+    if acts() != ['Attempt Recovery'] or pg.evaluate("document.getElementById('c-action').selectedOptions[0].textContent") != 'Attempts Recovery': out.append(f'a Seriously Injured action taker is offered {acts()}')
+    if res() != ['Recovered', 'Failed to Recover', 'Out of Action']: out.append(f'recovery results: {res()}')
+    if pg.query_selector('#c-target') or 'Themselves' not in pg.inner_text('#view .composer'): out.append('recovery shows a target')
+    pg.select_option('#c-result', 'Failed to Recover'); pg.click('#view [data-act=addEvent]'); pg.wait_for_timeout(250)
+    if acts() != ['Attempt Recovery']: out.append('after failing to recover, more than Attempts Recovery is offered')
+    pg.select_option('#c-by', f1); pg.select_option('#c-action', 'Coup de Grâce'); pg.wait_for_timeout(100)
+    if k1 not in pg.evaluate("[...document.querySelectorAll('#c-target option')].map(o => o.value)"): out.append('still Seriously Injured, but not offered for Coup de Grâce')
+    pg.select_option('#c-by', k1); pg.wait_for_timeout(100); pg.select_option('#c-result', 'Recovered'); pg.click('#view [data-act=addEvent]'); pg.wait_for_timeout(250)
+    ev = pg.evaluate('id => S.battles[id].events.slice(-2)', bid)
+    if [e['action'] for e in ev] != ['Attempt Recovery'] * 2 or [e['result'] for e in ev] != ['Failed to Recover', 'Recovered'] or any(e['target'] for e in ev): out.append(f'recovery events: {ev}')
+    if any(pg.evaluate('([id, eid]) => eventXp(S.battles[id].events.find(e => e.id === eid), S.battles[id]).xp', [bid, e['id']]) for e in ev): out.append('a recovery attempt gave XP')
+    if 'Attempt Recovery' in acts() or 'Shoot' not in acts(): out.append(f'after recovering: {acts()}')
+    pg.select_option('#c-by', f1); pg.select_option('#c-action', 'Coup de Grâce'); pg.wait_for_timeout(100)
+    if k1 in [v for v in pg.evaluate("[...document.querySelectorAll('#c-target option')].map(o => o.value)")][:-1] and '__other' in pg.evaluate("[...document.querySelectorAll('#c-target option')].map(o => o.value)"): out.append('after recovering, still offered as Seriously Injured for Coup de Grâce')
+    # Out of Action on a recovery attempt: an injury roll for them
+    pg.select_option('#c-action', 'Shoot'); pg.select_option('#c-target', k2); pg.select_option('#c-result', 'Seriously Injured'); pg.click('#view [data-act=addEvent]'); pg.wait_for_timeout(250)
+    pg.select_option('#c-by', k2); pg.wait_for_timeout(100); pg.select_option('#c-result', 'Out of Action'); pg.click('#view [data-act=addEvent]'); pg.wait_for_timeout(250)
+    last = pg.evaluate('id => S.battles[id].events.slice(-1)[0]', bid)
+    if not pg.evaluate('([id, eid, v]) => (S.battles[id].injuries || []).some(i => i.cause === eid && i.victim === v)', [bid, last['id'], k2]): out.append('Out of Action on a recovery attempt added no injury roll for them')
+    # the event row offers the same
+    if pg.evaluate(f"[...document.querySelectorAll('#ev-{last['id']}-action option')].map(o => o.value)") != ['Attempt Recovery']: out.append('the logged recovery row offers other actions')
+    pg.click('#view [data-act=openPrint]'); pg.wait_for_timeout(300)
+    paper = pg.inner_text('#print-paper')
+    for t in ('Medicates', 'Attempts Recovery', 'Failed to Recover'):
+        if t not in paper: out.append(f'print report lacks {t!r}')
+    pg.keyboard.press('Escape')
+    out += pg.errors; close(pg)
+    return out
+
+
 TESTS = {'syntax': t_syntax, 'equipment': t_equipment, 'every-view': t_every_view, 'injection': t_injection,
          'typing-during-save': t_typing_during_save, 'two-editors': t_two_editors, 'critical-injury': t_critical_injury,
          'map-setup': t_map_setup, 'missing-gang': t_missing_gang, 'log-record-purchases': t_log_record_purchases, 'laptop-build': t_laptop_build,
@@ -1533,7 +1587,7 @@ TESTS = {'syntax': t_syntax, 'equipment': t_equipment, 'every-view': t_every_vie
          'custom-sequence': t_custom_sequence, 'objectives-objects': t_objectives_objects, 'action-groups': t_action_groups,
          'taking-part': t_taking_part, 'coup-de-grace': t_coup_de_grace, 'log-buttons': t_log_buttons,
          'avail-note-spacing': t_avail_note_spacing, 'unavailable-chips': t_unavailable_chips,
-         'history-out': t_history_out, 'wounded': t_wounded}
+         'history-out': t_history_out, 'wounded': t_wounded, 'medicate-recovery': t_medicate_recovery}
 
 failed = 0
 for name, fn in TESTS.items():
