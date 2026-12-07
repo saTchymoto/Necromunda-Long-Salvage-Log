@@ -1354,6 +1354,19 @@ def t_log_buttons():
     return out
 
 
+def t_avail_note_spacing():
+    """"Not available for this battle": the gang's colour square sits a small gap away from the fighter's name, as elsewhere."""
+    out = []
+    for w in (1400, 390):
+        pg = page('claude', width=w, height=900)
+        pg.evaluate("() => { S.tab = 'battles'; render(); const el = document.createElement('button'); el.dataset.act = 'newBattle'; document.body.appendChild(el); el.click(); el.remove(); }"); pg.wait_for_timeout(200)
+        pg.evaluate("() => { const b = cur(); b.gangs = ['kyn', 'fangs']; touch(b); const ids = new Set([S.gangs.kyn.fighters[1].id, S.gangs.fangs.fighters[0].id]); const u = unavailIn; window.unavailIn = (bb, id) => ids.has(id) ? { s: 'captured', from: '' } : u(bb, id); render(); }"); pg.wait_for_timeout(200)
+        gaps = pg.evaluate("[...document.querySelectorAll('#view .avail-note > div')].map(d => { const g = d.querySelector('.gdot').getBoundingClientRect(), n = d.querySelector('b').getBoundingClientRect(); return Math.round(n.left - g.right); })")
+        if len(gaps) != 2 or any(g < 4 for g in gaps): out.append(f'{w}px: gaps after the squares {gaps}')
+        out += pg.errors; close(pg)
+    return out
+
+
 TESTS = {'syntax': t_syntax, 'equipment': t_equipment, 'every-view': t_every_view, 'injection': t_injection,
          'typing-during-save': t_typing_during_save, 'two-editors': t_two_editors, 'critical-injury': t_critical_injury,
          'map-setup': t_map_setup, 'missing-gang': t_missing_gang, 'log-record-purchases': t_log_record_purchases, 'laptop-build': t_laptop_build,
@@ -1369,7 +1382,8 @@ TESTS = {'syntax': t_syntax, 'equipment': t_equipment, 'every-view': t_every_vie
          'stale-browser-copy': t_stale_browser_copy, 'random-edits': t_random_edits,
          'lease-clock': t_lease_clock, 'contrast': t_contrast,
          'custom-sequence': t_custom_sequence, 'objectives-objects': t_objectives_objects, 'action-groups': t_action_groups,
-         'taking-part': t_taking_part, 'coup-de-grace': t_coup_de_grace, 'log-buttons': t_log_buttons}
+         'taking-part': t_taking_part, 'coup-de-grace': t_coup_de_grace, 'log-buttons': t_log_buttons,
+         'avail-note-spacing': t_avail_note_spacing}
 
 failed = 0
 for name, fn in TESTS.items():

@@ -7,7 +7,7 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script>window.FB_CONFIG = {"apiKey": "AIzaSyBzlJ3VWoea5h9DXxR9F1MjSQWxu5GafVA", "authDomain": "necromunda-long-salvage.firebaseapp.com", "projectId": "necromunda-long-salvage", "storageBucket": "necromunda-long-salvage.firebasestorage.app", "messagingSenderId": "130016889877", "appId": "1:130016889877:web:fa20c31d89bb5757cd121c"}; window.HOSTED_BUILD = "20261207124112";</script>
+<script>window.FB_CONFIG = {"apiKey": "AIzaSyBzlJ3VWoea5h9DXxR9F1MjSQWxu5GafVA", "authDomain": "necromunda-long-salvage.firebaseapp.com", "projectId": "necromunda-long-salvage", "storageBucket": "necromunda-long-salvage.firebasestorage.app", "messagingSenderId": "130016889877", "appId": "1:130016889877:web:fa20c31d89bb5757cd121c"}; window.HOSTED_BUILD = "20261207130033";</script>
 <title>Long Salvage Battle Log</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -267,6 +267,7 @@ body.pca-dragging, body.pca-dragging * { cursor: grabbing !important; user-selec
 .gate-card p { margin: 0; color: var(--muted); }
 .update-bar { position: sticky; top: 0; z-index: 90; display: flex; gap: 10px; align-items: center; justify-content: center; flex-wrap: wrap; padding: 8px 16px; background: var(--accent); color: var(--accent-ink); font-weight: 600; }
 .avail-note { padding: 8px 10px; border-left: 3px solid var(--si); background: var(--sunk); border-radius: var(--r); font-size: .84rem; display: grid; gap: 4px; }
+.avail-note .an-who { display: inline-flex; gap: 6px; align-items: center; }   /* the same gap after the gang's square as elsewhere */
 .avail-warn { color: var(--ooa); font-weight: 600; }
 .avail-tag { margin-top: 3px; }
 .avail-tag .tag { font-size: .66rem; }
@@ -2970,7 +2971,7 @@ function renderInjuries(b) {
 /* Fighters of the gangs in this battle who can't take part because of earlier injuries. */
 function battleAvailNote(b) {
   const out = (b.gangs || []).flatMap(gid => (S.gangs[gid]?.fighters || []).map(f => [f, unavailIn(b, f.id)])).filter(([f, x]) => x && x.s !== "dead" && !isGone(f));
-  return out.length ? `<div class="avail-note" role="note"><b>Not available for this battle:</b>${out.map(([f, x]) => `<div>${gdot(S.gangs[FIDX[f.id]?.gang])}<b>${esc(nameAt(f))}</b> – ${esc(availText(x))}</div>`).join("")}</div>` : "";
+  return out.length ? `<div class="avail-note" role="note"><b>Not available for this battle:</b>${out.map(([f, x]) => `<div><span class="an-who">${gdot(S.gangs[FIDX[f.id]?.gang])}<b>${esc(nameAt(f))}</b></span> – ${esc(availText(x))}</div>`).join("")}</div>` : "";
 }
 /* Who is taking part: the fighters of each gang in the battle. Chosen ones carry their gang's colour square. The XP log's
    fighter lists then offer only them (see takingPart). */
