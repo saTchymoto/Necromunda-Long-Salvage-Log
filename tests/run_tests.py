@@ -1173,10 +1173,10 @@ def t_objectives_objects():
     bid = new_battle(pg)
     fs = pg.evaluate("id => S.gangs.kyn.fighters.filter(f => !isGone(f) && canEarnXp(f.id)).slice(0, 2).map(f => f.id)", bid)
     other = pg.evaluate("S.gangs.fangs.fighters.find(f => !isGone(f) && canEarnXp(f.id)).id")
-    for kind, action, word, res in (('objective', 'Control Objective', 'objective', 'Objective Controlled'), ('object', 'Interact', 'object', 'Interacted')):
+    for kind, action, word, res in (('objective', 'Control Objective', 'objective', 'Objective Controlled'), ('object', 'Interact', 'object', 'Succeeded')):
         pg.select_option('#c-action', action); pg.wait_for_timeout(150)
         if pg.evaluate(f"document.getElementById('c-{kind}')?.textContent.trim()") != f'＋ Add an {word}': out.append(f'{action}: target does not start as "Add an {word}"'); continue
-        if pg.evaluate("document.getElementById('c-result').value") != res or (kind == 'object' and pg.evaluate("[...document.querySelectorAll('#c-result option')].map(o => o.value)") != [res]): out.append(f'{action}: results {pg.evaluate("[...document.querySelectorAll(`#c-result option`)].map(o => o.value)")}')
+        if pg.evaluate("document.getElementById('c-result').value") != res or (kind == 'object' and pg.evaluate("[...document.querySelectorAll('#c-result option')].map(o => o.value)") != ['Succeeded', 'Failed', 'Opened', 'Closed', 'Activated', 'Deactivated']): out.append(f'{action}: results {pg.evaluate("[...document.querySelectorAll(`#c-result option`)].map(o => o.value)")}')
         pg.click(f'#c-{kind}'); pg.wait_for_timeout(200)
         if not pg.evaluate("document.getElementById('name-dlg').open"): out.append(f'{action}: no pop-up'); continue
         if pg.evaluate('document.activeElement.id') != 'name-dlg-input': out.append(f'{action}: pop-up input not focused')
@@ -1220,7 +1220,7 @@ def t_objectives_objects():
     if [t['name'] for t in rec.get('objectives', [])] != ['Renamed objective', 'Second objective'] or [t['name'] for t in rec.get('objects', [])] != ['Renamed object', 'Second object']: out.append(f"saved: {rec.get('objectives')} {rec.get('objects')}")
     pg.click('#view [data-act=openPrint]'); pg.wait_for_timeout(300)
     paper = pg.inner_text('#print-paper')
-    for t in ('Renamed objective', 'Second object', 'Interacts'):
+    for t in ('Renamed objective', 'Second object', 'Interacts with'):
         if t not in paper: out.append(f'print report lacks {t!r}')
     pg.keyboard.press('Escape')
     # another battle has its own (none yet)
@@ -1307,7 +1307,7 @@ def t_action_groups():
     """The action dropdowns (XP log rows and the add row) group actions under headings: Melee, Shooting, Tactical,
     Desperation, Vehicle (with the new Rams), Misc. Rams can be logged and gives XP like other attacks."""
     out = []
-    want = [['Melee', ['Fights', 'Charges', 'Coup de Grâce']], ['Shooting', ['Shoots', 'Overwatches']], ['Tactical', ['Assists', 'Controls Objective', 'Interacts']],
+    want = [['Melee', ['Fights', 'Charges', 'Coup de Grâce']], ['Shooting', ['Shoots', 'Overwatches']], ['Tactical', ['Assists', 'Controls Objective', 'Interacts with']],
             ['Desperation', ['Falls On', 'Crushes']], ['Vehicle', ['Runs Over', 'Rams']], ['Misc.', ['Hazard', 'Other']]]
     pg = page('claude')
     bid = pg.evaluate("Object.keys(S.battles).find(id => !isPC(S.battles[id]) && newXpRules(S.battles[id]) && (S.battles[id].events || []).length)")
@@ -1367,6 +1367,36 @@ def t_avail_note_spacing():
     return out
 
 
+def t_unavailable_chips():
+    """Who is taking part: fighters who can't take part (In Recovery and the like) are listed with a red cross after the name,
+    can't be chosen (clicking says why), and aren't offered in the XP log. Leaving Interacts with resets the add row's result."""
+    out = []
+    pg = page('claude')
+    bid = new_battle(pg)
+    rec_id, cap_id = pg.evaluate("[S.gangs.kyn.fighters[1].id, S.gangs.fangs.fighters[0].id]")
+    pg.evaluate("([r, c]) => { const u = unavailIn; window.unavailIn = (bb, id) => id === r ? { s: 'recovery', why: 'Out Cold', from: '' } : id === c ? { s: 'captured', from: '' } : u(bb, id); render(); }", [rec_id, cap_id]); pg.wait_for_timeout(200)
+    for fid in (rec_id, cap_id):
+        st = pg.evaluate("id => { const c = document.querySelector(`#view .taking-part .part-chip[data-id='${id}']`); if (!c) return null; const x = c.querySelector('.unavail-x'); return [!!x, x && getComputedStyle(x).color, c.getAttribute('aria-disabled'), c.title, x && (x.getBoundingClientRect().left > c.querySelector('.unavail-x').previousSibling ? 1 : 1)]; }", fid)
+        if not st: out.append(f'{fid}: not listed'); continue
+        if not st[0] or st[2] != 'true' or not st[3]: out.append(f'{fid}: chip {st}')
+        r, g, bl = [int(v) for v in st[1][st[1].index('(') + 1:st[1].index(')')].split(',')[:3]]
+        if not (r > 150 and g < 120 and bl < 120): out.append(f'{fid}: cross is not red ({st[1]})')
+        pg.evaluate("id => document.querySelector(`#view .taking-part .part-chip[data-id='${id}']`).click()", fid); pg.wait_for_timeout(150)
+        if fid in (pg.evaluate('id => S.battles[id].participants || []', bid) or []): out.append(f'{fid}: could be chosen')
+        if "can't take part" not in pg.inner_text('#toast'): out.append(f'{fid}: clicking said {pg.inner_text("#toast")!r}')
+    # the cross comes after the name
+    order = pg.evaluate("id => { const c = document.querySelector(`#view .taking-part .part-chip[data-id='${id}']`); return c.lastElementChild.previousElementSibling?.className || c.children[0].className; }", rec_id)
+    if pg.evaluate("id => { const c = document.querySelector(`#view .taking-part .part-chip[data-id='${id}']`); const x = c.querySelector('.unavail-x').getBoundingClientRect(); const r = document.createRange(); r.setStart(c.firstChild, 0); r.setEnd(c.firstChild, c.firstChild.length); return r.getBoundingClientRect().right <= x.left + 1; }", rec_id) is not True: out.append('the cross is not to the right of the name')
+    offered = pg.evaluate("[...document.querySelectorAll('#c-by option, #c-target option')].map(o => o.value)")
+    if rec_id in offered or cap_id in offered: out.append('an unavailable fighter is offered in the XP log')
+    # Interacts with → Shoots: the result goes back to an attack result
+    pg.select_option('#c-action', 'Interact'); pg.wait_for_timeout(100); pg.select_option('#c-result', 'Opened'); pg.select_option('#c-action', 'Shoot'); pg.wait_for_timeout(100)
+    if pg.evaluate('S.composer.result') in ('Succeeded', 'Failed', 'Opened', 'Closed', 'Activated', 'Deactivated'): out.append(f'leaving Interacts with kept the result {pg.evaluate("S.composer.result")!r}')
+    if pg.evaluate("[...document.querySelectorAll('#c-action option')].find(o => o.value === 'Interact').textContent") != 'Interacts with': out.append('not called "Interacts with"')
+    out += pg.errors; close(pg)
+    return out
+
+
 TESTS = {'syntax': t_syntax, 'equipment': t_equipment, 'every-view': t_every_view, 'injection': t_injection,
          'typing-during-save': t_typing_during_save, 'two-editors': t_two_editors, 'critical-injury': t_critical_injury,
          'map-setup': t_map_setup, 'missing-gang': t_missing_gang, 'log-record-purchases': t_log_record_purchases, 'laptop-build': t_laptop_build,
@@ -1383,7 +1413,7 @@ TESTS = {'syntax': t_syntax, 'equipment': t_equipment, 'every-view': t_every_vie
          'lease-clock': t_lease_clock, 'contrast': t_contrast,
          'custom-sequence': t_custom_sequence, 'objectives-objects': t_objectives_objects, 'action-groups': t_action_groups,
          'taking-part': t_taking_part, 'coup-de-grace': t_coup_de_grace, 'log-buttons': t_log_buttons,
-         'avail-note-spacing': t_avail_note_spacing}
+         'avail-note-spacing': t_avail_note_spacing, 'unavailable-chips': t_unavailable_chips}
 
 failed = 0
 for name, fn in TESTS.items():

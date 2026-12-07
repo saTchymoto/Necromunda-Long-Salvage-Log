@@ -344,6 +344,8 @@ section.block { background: var(--panel); border: 1px solid var(--line); border-
 .chip[aria-pressed="true"] { border-color: var(--ink); background: var(--sunk); font-weight: 600; }
 .chip.locked { cursor: default; opacity: .9; }
 .part-chip[aria-pressed="true"] { font-weight: 500; }
+.part-chip.unavail { cursor: not-allowed; color: var(--muted); border-style: dashed; }
+.part-chip .unavail-x { color: var(--ooa); font-weight: 700; }
 #name-dlg { border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--ink); padding: 16px; width: min(380px, calc(100vw - 32px)); box-sizing: border-box; }
 #name-dlg::backdrop { background: rgba(0,0,0,.35); }
 #name-dlg h3 { margin: 0 0 10px; font-size: 1rem; }
@@ -788,7 +790,7 @@ const ACTION_ALIAS = { "Run over": "Run Over", "Objective": "Control Objective" 
 const RESULT_ALIAS = { "Controlled objective": "Objective Controlled" };
 const actName = a => ACTION_ALIAS[a] || a;
 /* How actions read in the log: "Renascor · Shoots · Maximus". Stored values stay the plain names. */
-const ACTION_LABEL = { "Shoot": "Shoots", "Fight": "Fights", "Charge": "Charges", "Overwatch": "Overwatches", "Run Over": "Runs Over", "Ram": "Rams", "Interact": "Interacts", "Webbed": "Webs",
+const ACTION_LABEL = { "Shoot": "Shoots", "Fight": "Fights", "Charge": "Charges", "Overwatch": "Overwatches", "Run Over": "Runs Over", "Ram": "Rams", "Interact": "Interacts with", "Webbed": "Webs",
   "Assist": "Assists", "Rally": "Rallies", "Control Objective": "Controls Objective", "Fall": "Falls On", "Crushed": "Crushes" };
 const actLabel = a => ACTION_LABEL[actName(a)] || actName(a);
 const actOpts = list => list.map(a => [a, actLabel(a)]);
@@ -836,7 +838,9 @@ function thingsInPlay(b, kind) {
 }
 const RESULT_XP = {"Seriously Injured":1,"Out of Action":2,"Webbed":1,"Wrecked":2,"Recovered":1,"Rallied":1};
 const HOSTILE = new Set(["Seriously Injured","Out of Action","Webbed","Wrecked","Flesh Wound","Pinned"]);
-const ACTION_DEFAULT_RESULT = {"Coup de Grâce":"Out of Action","Assist":"Recovered","Rally":"Rallied","Webbed":"Out of Action","Run Over":"Out of Action","Control Objective":"Objective Controlled","Interact":"Interacted"};
+const ACTION_DEFAULT_RESULT = {"Coup de Grâce":"Out of Action","Assist":"Recovered","Rally":"Rallied","Webbed":"Out of Action","Run Over":"Out of Action","Control Objective":"Objective Controlled","Interact":"Succeeded"};
+/* What happened when a fighter interacted with an object (an older "Interacted" still shows). None gives XP. */
+const INTERACT_RESULTS = ["Succeeded", "Failed", "Opened", "Closed", "Activated", "Deactivated"];
 /* XP rules from 24 Oct 2026 (Gaining Experience): 1 for taking part, 1 Seriously Injured/Damaged, 2 Out of Action (+1 if a Leader,
    Champion, Brute or Vehicle), 1 for a successful Assist, 1 for controlling an objective (once per battle). Earlier battles keep the old rules. */
 const XP_RULES_FROM = "2026-10-24";
@@ -845,7 +849,7 @@ const NEW_RESULT_XP = {"Seriously Injured":1,"Out of Action":2,"Wrecked":2,"Reco
 /* Action and result lists for a battle: from 24 Oct the Webbed and Rally actions are gone, and only results that give XP are listed.
    An event's current value is always kept in its own list so nothing changes silently. */
 function actionsFor(b, cur) { const l = newXpRules(b) ? ACTIONS.filter(a => a !== "Webbed" && a !== "Rally") : ACTIONS; const c = actName(cur); return c && !l.includes(c) ? [...l, c] : l; }
-function resultsFor(b, cur, action) { if (actName(action) === "Interact") return resName(cur) && resName(cur) !== "Interacted" ? ["Interacted", resName(cur)] : ["Interacted"];
+function resultsFor(b, cur, action) { if (actName(action) === "Interact") return resName(cur) && !INTERACT_RESULTS.includes(resName(cur)) ? [...INTERACT_RESULTS, resName(cur)] : INTERACT_RESULTS;
   const l = FALL_ACTIONS.has(actName(action)) ? FALL_RESULTS : newXpRules(b) ? RESULTS.filter(r => NEW_RESULT_XP[r]) : RESULTS; const c = resName(cur); return c && !l.includes(c) ? [...l, c] : l; }
 const noAssist = id => isVehicleRole(id);
 /* Vehicles can neither give nor receive Assistance; pets and familiars (beasts) can't give it but can receive it. */
@@ -2968,8 +2972,10 @@ function renderTakingPart(b, realGangs) {
   const auto = new Set([...part].filter(id => !explicit.has(id)));
   const partChips = realGangs.map(gid => {
     const g = S.gangs[gid];
-    const chips = (g.fighters || []).filter(f => (!isGone(f) && !unavailIn(b, f.id) && !(b.location === "hive" && ["crew", "vehicle"].includes(f.role))) || part.has(f.id)).map(f => {
-      const on = part.has(f.id), locked = auto.has(f.id);
+    /* Fighters who can't take part (In Recovery, Critically Injured, Captured) are listed too, with a red cross, and can't be chosen. */
+    const chips = (g.fighters || []).filter(f => (!isGone(f) && !(b.location === "hive" && ["crew", "vehicle"].includes(f.role))) || part.has(f.id)).map(f => {
+      const on = part.has(f.id), locked = auto.has(f.id), ua = !on && !isPC(b) && unavailIn(b, f.id);
+      if (ua) return `<button class="chip part-chip unavail" data-act="togglePart" data-id="${esc(f.id)}" aria-pressed="false" aria-disabled="true" title="${esc(availText(ua))}">${esc(nameAt(f))}<span class="unavail-x" aria-hidden="true">✕</span><span class="sr-only"> (can't take part: ${esc(availText(ua, true))})</span></button>`;
       return `<button class="chip part-chip${locked ? " locked" : ""}" data-act="togglePart" data-id="${esc(f.id)}" aria-pressed="${on}" ${locked ? `title="In the XP log or injuries, so they're taking part"` : ""}>${on ? gdot(g) : ""}${esc(nameAt(f))}${canEarnXp(f.id) ? "" : `<span class="x">no XP</span>`}</button>`;
     }).join("");
     return `<div style="display:grid;gap:5px"><div style="display:flex;gap:6px;align-items:center;font-weight:600;font-size:.88rem">${gdot(g)}${esc(g.name)} <span class="muted mono" style="font-weight:400;font-size:.75rem">${(g.fighters || []).filter(f => part.has(f.id)).length} taking part</span></div><div class="chips">${chips}</div></div>`;
@@ -5459,7 +5465,7 @@ function setBound(el) {
     S.composer[parts[1]] = val;
     if (parts[1] === "action") {
       if (ACTION_DEFAULT_RESULT[val]) S.composer.result = ACTION_DEFAULT_RESULT[val];
-      else if (resName(S.composer.result) === OBJ) S.composer.result = "Seriously Injured";
+      else if (resName(S.composer.result) === OBJ || INTERACT_RESULTS.includes(resName(S.composer.result))) S.composer.result = "Seriously Injured";
       const sk = bySkip(b, val, null); if (sk && sk(S.composer.by)) S.composer.by = "";
       if (thingKindOf(val)) S.composer.target = "";
       S.cdgAll = null;
@@ -5593,7 +5599,7 @@ function setBound(el) {
     else if (fld === "bonus") e.bonus = val === "yes" ? true : val === "no" ? false : null;
     else e[fld] = val;
     if (fld === "action" && FALL_ACTIONS.has(val)) { if (!FALL_RESULTS.includes(resName(e.result))) e.result = "Seriously Injured"; }
-    else if (fld === "action") { const tk = thingKindOf(val); if (tk) { e.target = ""; e.result = ACTION_DEFAULT_RESULT[val]; e[tk] ||= thingsInPlay(b, tk).slice(-1)[0] || ""; } else { if (resName(e.result) === "Interacted") e.result = ACTION_DEFAULT_RESULT[val] || "Seriously Injured"; else if (resName(e.result) === OBJ) e.result = ACTION_DEFAULT_RESULT[val] || "Seriously Injured"; else if (ACTION_DEFAULT_RESULT[val] && !e.result) e.result = ACTION_DEFAULT_RESULT[val]; } }
+    else if (fld === "action") { const tk = thingKindOf(val); if (tk) { e.target = ""; e.result = ACTION_DEFAULT_RESULT[val]; e[tk] ||= thingsInPlay(b, tk).slice(-1)[0] || ""; } else { if (INTERACT_RESULTS.includes(resName(e.result)) || resName(e.result) === "Interacted") e.result = ACTION_DEFAULT_RESULT[val] || "Seriously Injured"; else if (resName(e.result) === OBJ) e.result = ACTION_DEFAULT_RESULT[val] || "Seriously Injured"; else if (ACTION_DEFAULT_RESULT[val] && !e.result) e.result = ACTION_DEFAULT_RESULT[val]; } }
     /* Keep the automatic injury roll on the right fighter (for a fall that's the action taker), as long as it hasn't been rolled. */
     if (["result", "target", "by", "action"].includes(fld)) ensureInjuryFor(b, e);
     touch(b); return el.tagName === "SELECT" ? "rerender" : fld === "note" ? "none" : "summary";
@@ -6064,6 +6070,7 @@ function act(a, el) {
       const p = new Set(b.participants || []);
       const autoIds = new Set(participants({ ...b, participants: [] }));
       if (autoIds.has(id)) { toast("They're in the XP log or injuries, so they took part"); return; }
+      { const ua = !p.has(id) && unavailIn(b, id); if (ua) { NAME_DATE = b.date || null; const nm = fname(id); NAME_DATE = null; toast(`${nm} can't take part: ${availText(ua, true)}`); return; } }
       p.has(id) ? p.delete(id) : p.add(id); b.participants = [...p]; touch(b); render(); return;
     }
     case "addReward": { b.rewards ||= []; b.rewards.push({ id: uid("r"), gang: (b.winner !== "draw" && b.winner) || (b.gangs || []).find(g => !S.gangs[g]?.npc) || "", fighter: "", kind: el.dataset.kind, amount: el.dataset.kind === "rep" ? 1 : el.dataset.kind === "xp" ? 1 : 10, reason: "" }); touch(b); render(); const last = b.rewards[b.rewards.length - 1]; $(`#rw-${last.id}-reason`)?.focus(); return; }
