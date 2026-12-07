@@ -1397,6 +1397,70 @@ def t_unavailable_chips():
     return out
 
 
+def t_history_out():
+    """Who was out stays with each battle: a fighter set to In Recovery on the Gangs tab while a battle is logged stays out of
+    that battle after their status changes back; battles still being logged follow status changes; older battles can mark who
+    was out by hand ("Mark who was out…"), which shows the same red cross and in "Not available for this battle". Also the
+    renames: Campaign Battle Sequence, Crew Selection."""
+    out = []
+    pg = page('claude')
+    H = pg.evaluate('S.gangs.kyn.fighters[1].id'); W = pg.evaluate('S.gangs.kyn.fighters[2].id')
+    # set In Recovery on the Gangs tab, then start a battle
+    pg.evaluate('id => { S.tab = "gangs"; render(); }', H); pg.wait_for_timeout(200)
+    pg.select_option(f'#f-{H}-status', 'convalescing'); pg.wait_for_timeout(200)
+    bid = new_battle(pg)
+    if 'Campaign Battle Sequence' not in pg.inner_text('#view .conflict') or 'Crew Selection' not in pg.inner_text('#view .conflict'): out.append('renames missing')
+    crossed = lambda fid: pg.evaluate("id => !!document.querySelector(`#view .taking-part .part-chip.unavail[data-id='${id}'] .unavail-x`)", fid)
+    if not crossed(H): out.append('a fighter In Recovery on the Gangs tab is not crossed out in a new battle')
+    # while today's battle is open, a status change shows straight away
+    pg.evaluate('id => { S.tab = "gangs"; render(); }', W); pg.select_option(f'#f-{W}-status', 'captured'); pg.wait_for_timeout(200)
+    pg.evaluate('id => { S.tab = "battles"; S.sel = id; render(); }', bid); pg.wait_for_timeout(150)
+    if not crossed(W): out.append("a status change didn't reach today's battle")
+    # the battle is now in the past; statuses go back to Active: the battle keeps who was out
+    pg.evaluate('id => { const b = S.battles[id]; b.date = "2026-12-01"; touch(b); AVAIL = null; }', bid)
+    for fid in (H, W):
+        pg.evaluate('id => { S.tab = "gangs"; render(); }', fid); pg.select_option(f'#f-{fid}-status', 'active'); pg.wait_for_timeout(150)
+    pg.evaluate('id => { S.tab = "battles"; S.sel = id; render(); }', bid); pg.wait_for_timeout(150)
+    if not crossed(H) or not crossed(W): out.append('after the statuses went back to Active, the past battle forgot who was out')
+    note = pg.inner_text('#view .avail-note') if pg.query_selector('#view .avail-note') else ''
+    if 'set on the Gangs tab at the time' not in note: out.append(f'note: {note!r}')
+    # a new battle today: they are available again
+    b2 = new_battle(pg)
+    if crossed(H) or crossed(W): out.append("today's battle still shows them out")
+    pg.wait_for_timeout(1300)
+    if pg.evaluate('id => window.__store["battles/" + id].rosterOut', bid) != {H: 'convalescing', W: 'captured'}: out.append(f'not saved: {pg.evaluate("id => window.__store[`battles/` + id].rosterOut", bid)}')
+    # an older battle: mark who was out by hand
+    old = 'b-mvvjlpx2gfd3'
+    pg.evaluate('id => { S.tab = "battles"; S.sel = id; render(); }', old); pg.wait_for_timeout(150)
+    gid = pg.evaluate('id => S.battles[id].gangs[0]', old)
+    cand = pg.evaluate("([id, g]) => S.gangs[g].fighters.filter(f => !isGone(f) && !participants(S.battles[id]).includes(f.id)).map(f => f.id)", [old, gid])
+    took = pg.evaluate('id => participants(S.battles[id])[0]', old)
+    pg.click('#view .taking-part [data-act=markOut]'); pg.wait_for_timeout(150)
+    if pg.evaluate('document.activeElement.id') != 'mark-out-why': out.append('marking: the reason dropdown is not focused')
+    pg.select_option('#mark-out-why', 'captured')
+    pg.click(f"#view .taking-part .part-chip[data-id='{cand[0]}']"); pg.wait_for_timeout(150)
+    pg.click(f"#view .taking-part .part-chip[data-id='{took}']"); pg.wait_for_timeout(150)
+    if 'taking part' not in pg.inner_text('#toast'): out.append('someone taking part could be marked out')
+    pg.click('#view .taking-part [data-act=markOut]'); pg.wait_for_timeout(150)
+    if not crossed(cand[0]): out.append('a fighter marked out has no red cross')
+    note = pg.inner_text('#view .avail-note') if pg.query_selector('#view .avail-note') else ''
+    if 'Captured (marked on this battle)' not in note: out.append(f'older battle note: {note!r}')
+    offered = pg.evaluate("[...document.querySelectorAll('#c-by option, #c-target option')].map(o => o.value)")
+    if cand[0] in offered: out.append('a fighter marked out is offered in the XP log')
+    # unmarking
+    pg.click('#view .taking-part [data-act=markOut]'); pg.evaluate("id => document.querySelector(`#view .taking-part .part-chip[data-id='${id}']`).click()", cand[0]); pg.wait_for_timeout(150)
+    pg.click('#view .taking-part [data-act=markOut]'); pg.wait_for_timeout(150)
+    if crossed(cand[0]): out.append('unmarking did not work')
+    pg.click('#view .taking-part [data-act=markOut]'); pg.click(f"#view .taking-part .part-chip[data-id='{cand[0]}']"); pg.click('#view .taking-part [data-act=markOut]'); pg.wait_for_timeout(1300)
+    if pg.evaluate('id => window.__store["battles/" + id].outByHand', old) != {cand[0]: 'captured'}: out.append(f'hand marks not saved: {pg.evaluate("id => window.__store[`battles/` + id].outByHand", old)}')
+    # a post-cycle follows the statuses remembered for it, not today's
+    pg.evaluate("H => { const pc = { type: 'postcycle', avail: true, id: 'pc-test', date: '2026-12-02', cycle: '', sheets: {}, rosterOut: { [H]: 'convalescing' } }; S.battles[pc.id] = pc; AVAIL = null; }", H)
+    if not pg.evaluate("H => pcBlocked(FIDX[H], S.battles['pc-test'])", H): out.append('a post-cycle forgot the status at the time')
+    if pg.evaluate("H => pcBlocked(FIDX[H], { ...S.battles['pc-test'], id: 'pc-test2', rosterOut: {} })", H): out.append('a post-cycle used a status from another time')
+    out += pg.errors; close(pg)
+    return out
+
+
 TESTS = {'syntax': t_syntax, 'equipment': t_equipment, 'every-view': t_every_view, 'injection': t_injection,
          'typing-during-save': t_typing_during_save, 'two-editors': t_two_editors, 'critical-injury': t_critical_injury,
          'map-setup': t_map_setup, 'missing-gang': t_missing_gang, 'log-record-purchases': t_log_record_purchases, 'laptop-build': t_laptop_build,
@@ -1413,7 +1477,8 @@ TESTS = {'syntax': t_syntax, 'equipment': t_equipment, 'every-view': t_every_vie
          'lease-clock': t_lease_clock, 'contrast': t_contrast,
          'custom-sequence': t_custom_sequence, 'objectives-objects': t_objectives_objects, 'action-groups': t_action_groups,
          'taking-part': t_taking_part, 'coup-de-grace': t_coup_de_grace, 'log-buttons': t_log_buttons,
-         'avail-note-spacing': t_avail_note_spacing, 'unavailable-chips': t_unavailable_chips}
+         'avail-note-spacing': t_avail_note_spacing, 'unavailable-chips': t_unavailable_chips,
+         'history-out': t_history_out}
 
 failed = 0
 for name, fn in TESTS.items():

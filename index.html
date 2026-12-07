@@ -7,7 +7,7 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script>window.FB_CONFIG = {"apiKey": "AIzaSyBzlJ3VWoea5h9DXxR9F1MjSQWxu5GafVA", "authDomain": "necromunda-long-salvage.firebaseapp.com", "projectId": "necromunda-long-salvage", "storageBucket": "necromunda-long-salvage.firebasestorage.app", "messagingSenderId": "130016889877", "appId": "1:130016889877:web:fa20c31d89bb5757cd121c"}; window.HOSTED_BUILD = "20261207131616";</script>
+<script>window.FB_CONFIG = {"apiKey": "AIzaSyBzlJ3VWoea5h9DXxR9F1MjSQWxu5GafVA", "authDomain": "necromunda-long-salvage.firebaseapp.com", "projectId": "necromunda-long-salvage", "storageBucket": "necromunda-long-salvage.firebasestorage.app", "messagingSenderId": "130016889877", "appId": "1:130016889877:web:fa20c31d89bb5757cd121c"}; window.HOSTED_BUILD = "20261207151406";</script>
 <title>Long Salvage Battle Log</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -356,6 +356,7 @@ section.block { background: var(--panel); border: 1px solid var(--line); border-
 .part-chip[aria-pressed="true"] { font-weight: 500; }
 .part-chip.unavail { cursor: not-allowed; color: var(--muted); border-style: dashed; }
 .part-chip .unavail-x { color: var(--ooa); font-weight: 700; }
+.mark-out { padding: 6px 8px; border: 1px dashed var(--line); border-radius: var(--r); color: var(--ink); }
 #name-dlg { border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--ink); padding: 16px; width: min(380px, calc(100vw - 32px)); box-sizing: border-box; }
 #name-dlg::backdrop { background: rgba(0,0,0,.35); }
 #name-dlg h3 { margin: 0 0 10px; font-size: 1rem; }
@@ -1397,11 +1398,11 @@ const ACT_LABEL = { date: "date", scenario: "scenario", kind: "battle type", loc
   visibility: "visibility", visibilityMode: "visibility", visibilitySource: "visibility imposed by", treachRoll: "Treacherous Conditions roll", treachExtra: "extra Treacherous Conditions rolls",
   treachResult: "Treacherous Conditions notes", deployD6: "deployment roll", deployPick: "deployment", objectiveD6: "objective roll", objectivePick: "objective", crewD6: "crew roll", crewPick: "crew method",
   leaderBonus: "leader bonus rule", participationXp: "participation XP", injuryTable: "injury table", report: "battle report", gainOverride: "Territory gained", noRounds: "rounds not recorded",
-  roundCount: "rounds", uneventful: "uneventful rounds", visRounds: "visibility rounds", sideJobs: "side jobs", objNames: "objective names", objectives: "objectives", objects: "objects", deployCustom: "custom deployment", objectiveCustom: "custom objective", crewCustom: "custom crew rules", roles: "gang roles", crews: "crews", challenger: "challenger", participants: "who took part",
+  roundCount: "rounds", uneventful: "uneventful rounds", visRounds: "visibility rounds", sideJobs: "side jobs", objNames: "objective names", objectives: "objectives", objects: "objects", outByHand: "who was out", deployCustom: "custom deployment", objectiveCustom: "custom objective", crewCustom: "custom crew rules", roles: "gang roles", crews: "crews", challenger: "challenger", participants: "who took part",
   credits: "credits", rep: "Rep", rating: "rating", wealth: "wealth", name: "name", short: "short name", player: "player", color: "colour", tactics: "gang tactics", type: "type", status: "status",
   role: "role", note: "note", xp: "XP", mundaXp: "Munda XP", mundaDate: "Munda date", injuries: "injuries", owner: "holder", income: "income", boon: "boon", effect: "special rule text",
   effectName: "special rule", repNow: "Rep this cycle", sheets: "post-cycle", territories: "territories", cycle: "cycle", events: "XP log", rewards: "rewards", actions: "actions", fighters: "fighters" };
-const ACT_SKIP = new Set(["item", "updated", "id", "listOrder", "claimPick", "stakeOwner", "order", "rosterSynced", "applied", "done", "seeded", "lines", "crew", "mundaAt"]);
+const ACT_SKIP = new Set(["item", "updated", "id", "listOrder", "claimPick", "stakeOwner", "order", "rosterSynced", "applied", "done", "seeded", "lines", "crew", "mundaAt", "rosterOut"]);
 const fieldLabel = k => ACT_LABEL[k] || String(k).replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase();
 function actVal(v) {
   if (v === undefined || v === null || v === "") return "nothing";
@@ -2407,7 +2408,7 @@ const CREW_TABLE = [
 const CONFLICT_ROLLS = [
   ["deployD6", "Deployment", DEPLOYMENT_TABLE, "Rolled by the attacker"],
   ["objectiveD6", "Objective", OBJECTIVE_TABLE, "Rolled by the attacker"],
-  ["crewD6", "Crew", CREW_TABLE, "Rolled by the defender"]
+  ["crewD6", "Crew Selection", CREW_TABLE, "Rolled by the defender"]
 ];
 const d6Row = (table, v) => { const n = parseInt(v, 10); return n >= 1 && n <= 6 ? table.find(r => n >= r[0] && n <= r[1]) : null; };
 const pickKey = k => k.replace("D6", "Pick");
@@ -2497,7 +2498,7 @@ function renderConflict(b, realGangs) {
     </div>`;
   }).join("");
   return `<div class="conflict">
-    <div class="cs-title"><strong>Campaign Battle sequence</strong></div>
+    <div class="cs-title"><strong>Campaign Battle Sequence</strong></div>
     ${rollRow(CONFLICT_ROLLS[0])}
     ${rollRow(CONFLICT_ROLLS[1])}
     <div class="cs-sub">Side Jobs <span class="muted">(each player rolls)</span></div>
@@ -2980,7 +2981,7 @@ function battleAvailNote(b) {
 /* Who is taking part: the fighters of each gang in the battle. Chosen ones carry their gang's colour square. The XP log's
    fighter lists then offer only them (see takingPart). */
 function renderTakingPart(b, realGangs) {
-  const part = new Set(participants(b));
+  const part = new Set(participants(b)), marking = S.markOut === b.id;
   const explicit = new Set(b.participants || []);
   const auto = new Set([...part].filter(id => !explicit.has(id)));
   const partChips = realGangs.map(gid => {
@@ -2988,13 +2989,20 @@ function renderTakingPart(b, realGangs) {
     /* Fighters who can't take part (In Recovery, Critically Injured, Captured) are listed too, with a red cross, and can't be chosen. */
     const chips = (g.fighters || []).filter(f => (!isGone(f) && !(b.location === "hive" && ["crew", "vehicle"].includes(f.role))) || part.has(f.id)).map(f => {
       const on = part.has(f.id), locked = auto.has(f.id), ua = !on && !isPC(b) && unavailIn(b, f.id);
-      if (ua) return `<button class="chip part-chip unavail" data-act="togglePart" data-id="${esc(f.id)}" aria-pressed="false" aria-disabled="true" title="${esc(availText(ua))}">${esc(nameAt(f))}<span class="unavail-x" aria-hidden="true">✕</span><span class="sr-only"> (can't take part: ${esc(availText(ua, true))})</span></button>`;
+      if (marking && !ua) return `<button class="chip part-chip${on ? " locked" : ""}" data-act="toggleOut" data-id="${esc(f.id)}" aria-pressed="false" ${on ? `title="Taking part, so they weren't out"` : ""}>${on ? gdot(g) : ""}${esc(nameAt(f))}</button>`;
+      if (ua) return `<button class="chip part-chip unavail" data-act="${marking ? "toggleOut" : "togglePart"}" data-id="${esc(f.id)}" aria-pressed="${marking && ua.manual === "hand"}" aria-disabled="${!marking}" title="${esc(availText(ua))}">${esc(nameAt(f))}<span class="unavail-x" aria-hidden="true">✕</span><span class="sr-only"> (can't take part: ${esc(availText(ua, true))})</span></button>`;
       return `<button class="chip part-chip${locked ? " locked" : ""}" data-act="togglePart" data-id="${esc(f.id)}" aria-pressed="${on}" ${locked ? `title="In the XP log or injuries, so they're taking part"` : ""}>${on ? gdot(g) : ""}${esc(nameAt(f))}${canEarnXp(f.id) ? "" : `<span class="x">no XP</span>`}</button>`;
     }).join("");
     return `<div style="display:grid;gap:5px"><div style="display:flex;gap:6px;align-items:center;font-weight:600;font-size:.88rem">${gdot(g)}${esc(g.name)} <span class="muted mono" style="font-weight:400;font-size:.75rem">${(g.fighters || []).filter(f => part.has(f.id)).length} taking part</span></div><div class="chips">${chips}</div></div>`;
   }).join("");
+  /* Marking who was out (for battles logged before this was remembered): clicking a fighter marks them out for the reason chosen. */
+  const markBar = !realGangs.length ? "" : marking
+    ? `<div class="toolbar mark-out" style="font-size:.82rem;font-weight:400"><span>Click each fighter who couldn't take part in this battle, as</span>
+        <select id="mark-out-why" aria-label="Why they were out">${opts(Object.entries(OUT_LABEL), S.markOutWhy || "recovery")}</select>
+        <button class="primary" data-act="markOut">Done</button></div>`
+    : `<div class="toolbar" style="font-weight:400"><button data-act="markOut" title="For battles logged before the log remembered who was out">Mark who was out…</button></div>`;
   return `<div class="field taking-part" style="font-size:.78rem;color:var(--muted);font-weight:500">Who is taking part
-      <div style="display:grid;gap:10px;margin-top:6px">${partChips || `<span>Pick gangs first.</span>`}</div></div>`;
+      <div style="display:grid;gap:10px;margin-top:6px">${partChips || `<span>Pick gangs first.</span>`}</div>${markBar}</div>`;
 }
 function renderPost(b, realGangs) {
   const rws = (b.rewards || []).map(r => `<div class="rw">
@@ -4356,9 +4364,29 @@ function availability() {
   }
   return (AVAIL = { before, now: st });
 }
+/* Who was out of a battle or post-cycle besides what the injuries above work out:
+   - b.rosterOut: the fighters set to In Recovery or Captured on the Gangs tab while it was being logged (taken when it's created,
+     and again whenever a status changes while its date is today or later), so later status changes don't rewrite history.
+     A battle dated today or later without one follows the current statuses.
+   - b.outByHand: marked on the battle itself ("Mark who was out"), for battles logged before any of this was remembered. */
+const OUT_LABEL = { recovery: "In Recovery", captured: "Captured", critical: "Critically Injured" };
+const STATUS_OUT = { convalescing: "recovery", captured: "captured" };
+function rosterOutNow() { const o = {}; for (const g of Object.values(S.gangs)) for (const f of g.fighters || []) if (STATUS_OUT[f.status] && !isGone(f)) o[f.id] = f.status; return o; }
+const isOpen = b => !!b && String(b.date || "") >= localDay();
+function manualOut(raw, fid) {
+  const h = raw?.outByHand?.[fid]; if (OUT_LABEL[h]) return { s: h, manual: "hand" };
+  const r = raw?.rosterOut ? raw.rosterOut[fid] : isOpen(raw) ? (FIDX[fid] && !isGone(FIDX[fid]) ? FIDX[fid].status : "") : "";
+  return STATUS_OUT[r] ? { s: STATUS_OUT[r], manual: "roster" } : null;
+}
+/* A fighter's status changed: battles and post-cycles still being logged (dated today or later) remember the new statuses. */
+function refreshRosterOut() {
+  const now = rosterOutNow(), js = JSON.stringify(now);
+  for (const b of Object.values(S.battles)) if (isOpen(b) && JSON.stringify(b.rosterOut || null) !== js) { b.rosterOut = now; save("battles", b.id); }
+}
 /* Is this fighter kept out of this battle or post-cycle? Returns their state, or null. */
 function unavailIn(b, fid) {
-  const raw = pcRaw(b), x = availability().before[raw?.id]?.[fid]; if (!x) return null;
+  const raw = pcRaw(b), x = availability().before[raw?.id]?.[fid];
+  if (!x) { const m = manualOut(raw, fid); return m && (isPC(raw) || (raw?.gangs || []).includes(FIDX[fid]?.gang)) ? m : null; }
   if (isPC(raw) && x.s === "critical" && pcSavedToAct(raw, fid)) return null;
   if (x.s !== "recovery") return x;
   return isPC(raw) ? (x.battleOnly ? null : x) : (raw.gangs || []).includes(FIDX[fid]?.gang) ? x : null;
@@ -4373,6 +4401,7 @@ function pcSavedToAct(b, fid) {
 }
 const pcCritIn = (b, fid) => { const x = availability().before[pcRaw(b)?.id]?.[fid]; return !!x && x.s === "critical" && !x.special; };
 function availText(x, short) {
+  if (x.manual) return short ? OUT_LABEL[x.s] : `${OUT_LABEL[x.s]} (${x.manual === "hand" ? "marked on this battle" : "set on the Gangs tab at the time"})`;
   const from = S.battles[x.from], where = from ? (isPC(from) ? "the post-cycle of " + fmtDate(from.date) : `"${battleTitle(from)}" (${fmtDate(from.date)})`) : "";
   if (x.s === "recovery") return short ? "In Recovery" : `In Recovery (${x.why}${where ? ", " + where : ""}): misses ${x.battleOnly ? "their gang's next battle" : "their gang's next battle or post-cycle"}`;
   if (x.s === "critical" && x.untreated && S.battles[x.untreated]) return short ? "Critically Injured" : `Critically Injured${where ? " in " + where : ""}: needs a Medical Escort in the post-cycle of ${fmtDate(S.battles[x.untreated].date)}, or dies`;
@@ -4383,7 +4412,7 @@ function availText(x, short) {
   return short ? "Dead" : `Dead (${x.why}${where ? ", " + where : ""})`;
 }
 const availKind = x => x.s === "dead" ? "dead" : x.s === "critical" ? "ooa" : x.s === "recovery" ? "si" : "info";
-const pcBlocked = (f, b) => f && (f.status === "convalescing" || f.status === "captured" || (b && !!unavailIn(b, f.id)));
+const pcBlocked = (f, b) => f && (b ? !!unavailIn(b, f.id) : f.status === "convalescing" || f.status === "captured");
 /* Lasting injuries (or damage) a fighter carries now: from logged battles and post-cycles, plus the Munda roster, minus what bionics or the chop shop removed. */
 function lastingList(f, k, withCritical) {
   const keep = x => (PERM_NAMES.has(x.name) || (withCritical && x.name === "Critical Damage")) && x.name !== "Captured";
@@ -5310,6 +5339,7 @@ function rulesFilter() {
   root.classList.toggle("one", !!sel.value);
   for (const col of root.querySelectorAll(".rcol")) col.hidden = !!sel.value && !col.querySelector("section.block:not([hidden])");
 }
+document.addEventListener("change", ev => { if (ev.target.id === "mark-out-why") { S.markOutWhy = ev.target.value; return; } });
 document.addEventListener("change", ev => { if (ev.target.id === "rules-pick") { S.rulesView = ev.target.value; rulesFilter(); window.scrollTo({ top: document.querySelector(".rules-top")?.offsetTop - 10 || 0 }); } });
 function renderRules() {
   const rowsOf = list => list.map(r => `<tr><td class="range">${r[0] === r[1] ? r[0] : r[0] + "–" + r[1]}</td><td>${resultTag(r[2], r[3])}</td><td>${esc(r[4])}</td></tr>`).join("");
@@ -5645,7 +5675,8 @@ function setBound(el) {
   if (scope === "g") { const g = S.gangs[parts[1]]; g[parts[2]] = val; save("gangs", g.id);
     if (parts[2] === "npc") setTimeout(() => toast(`${g.name} moved to ${val ? "the NPCs tab" : "Gangs & fighters"}`), 0);
     return el.type === "checkbox" || el.type === "color" ? "rerender" : "strip"; }
-  if (scope === "f") { const g = S.gangs[parts[1]]; const f = g.fighters.find(x => x.id === parts[2]); const was = f[parts[3]]; if (parts[3] === "role") setRole(f, val); else f[parts[3]] = val; save("gangs", g.id);
+  if (scope === "f") { const g = S.gangs[parts[1]]; const f = g.fighters.find(x => x.id === parts[2]); const was = f[parts[3]]; if (parts[3] === "role") setRole(f, val); else f[parts[3]] = val;
+    if (parts[3] === "status" && was !== val) { reindex(); refreshRosterOut(); } save("gangs", g.id);
     if (parts[3] === "role" && !g.npc && (val === "champion" || val === "leader") && was !== val) setTimeout(() => toast(`New ${val === "leader" ? "Leader: roll 2 Gang Tactics" : "Champion: roll 1 Gang Tactic"} below`), 50); return el.tagName === "SELECT" ? "rerender" : "none"; }
 }
 let softTimer;
@@ -5871,11 +5902,11 @@ function act(a, el) {
     case "thingRename": thingRename(el.dataset.kind, id, el); return;
     case "newPick": S.newPick = !S.newPick; render(); if (S.newPick) document.querySelector('.new-pick button[data-act="newBattle"]')?.focus(); return;
     case "newBattle": {
-      const nb = { kind: "conflict", phase: campaignPhase(), avail: true, injuryTable: "n26", id: uid("b-"), date: localDay(), scenario: "", gangs: [], attacker: [], defender: [], priority: "", winner: "", crews: {}, treachRoll: "", treachResult: "", leaderBonus: true, participationXp: true, pre: "", events: [], injuries: [], rewards: [], post: "", participants: [] };
+      const nb = { kind: "conflict", phase: campaignPhase(), avail: true, injuryTable: "n26", rosterOut: rosterOutNow(), id: uid("b-"), date: localDay(), scenario: "", gangs: [], attacker: [], defender: [], priority: "", winner: "", crews: {}, treachRoll: "", treachResult: "", leaderBonus: true, participationXp: true, pre: "", events: [], injuries: [], rewards: [], post: "", participants: [] };
       S.battles[nb.id] = nb; S.sel = nb.id; S.composer = null; S.newPick = false; S.copyText = ""; S.tab = "battles"; touch(nb); render(); $("#b-scenario")?.focus(); return;
     }
     case "newReport": {
-      const nb = { report: true, kind: "conflict", phase: campaignPhase(), avail: true, id: uid("b-"), date: localDay(), scenario: "", gangs: [], attacker: [], defender: [], winner: "", events: [], injuries: [], rewards: [], participants: [], post: "" };
+      const nb = { report: true, kind: "conflict", phase: campaignPhase(), avail: true, rosterOut: rosterOutNow(), id: uid("b-"), date: localDay(), scenario: "", gangs: [], attacker: [], defender: [], winner: "", events: [], injuries: [], rewards: [], participants: [], post: "" };
       S.battles[nb.id] = nb; S.sel = nb.id; S.composer = null; S.newPick = false; S.copyText = ""; S.confirmDel = null; S.tab = "battles"; touch(nb); render(); $("#b-date")?.focus(); return;
     }
     case "reportToBattle": {
@@ -5884,7 +5915,7 @@ function act(a, el) {
       touch(b); render(); toast("Now a full battle: add the details below"); return;
     }
     case "newPostCycle": {
-      const pc = { type: "postcycle", avail: true, id: uid("pc-"), date: localDay(), cycle: "", sheets: {} };
+      const pc = { type: "postcycle", avail: true, id: uid("pc-"), date: localDay(), cycle: "", sheets: {}, rosterOut: rosterOutNow() };
       /* Every gang's Collect income starts with the Territories it holds on the map (Income chosen); Rep is saved with it. */
       for (const gid of pcGangIds()) { const v = pcView(pc, gid); addHeldTerritories(v); freezeRep(v); }
       S.battles[pc.id] = pc; S.sel = pc.id; S.newPick = false; S.copyText = ""; S.confirmDel = null; S.tab = "battles"; touch(pc); render(); $("#b-cycle")?.focus(); return;
@@ -5922,7 +5953,7 @@ function act(a, el) {
     }
     case "pcStatus": {
       const f = FIDX[id], g = S.gangs[f?.gang], real = g?.fighters.find(x => x.id === id); if (!real) return;
-      real.status = el.dataset.status; save("gangs", g.id); reindex(); render(); toast(`${real.name} marked as ${STATUSES.find(s => s[0] === real.status)?.[1]}`); return;
+      real.status = el.dataset.status; save("gangs", g.id); reindex(); refreshRosterOut(); render(); toast(`${real.name} marked as ${STATUSES.find(s => s[0] === real.status)?.[1]}`); return;
     }
     case "pcTrainAll": {
       const busy = pcBusy(b), targets = pcTargets(b); b.actions ||= []; let n = 0;
@@ -6079,6 +6110,17 @@ function act(a, el) {
     case "rollMed": { const i = b.injuries.find(x => x.id === id), k = el.dataset.k === "medD6b" ? "medD6b" : "medD6"; i[k] = "" + d6(); if (k === "medD6" && medResult(injMed(i))?.row?.[2] !== "Stabilised") i.medD6b = ""; touch(b); render(); return; }
     case "rollRansom": { const i = b.injuries.find(x => x.id === id); i.ransomD6 = "" + d6(); touch(b); render(); return; }
     case "rollD3": { const i = b.injuries.find(x => x.id === id); i.d3 = "" + (1 + Math.floor(Math.random() * 3)); touch(b); render(); return; }
+    case "markOut": S.markOut = S.markOut === b.id ? null : b.id; render(); $(S.markOut ? "#mark-out-why" : "#view .taking-part [data-act=markOut]")?.focus(); return;
+    case "toggleOut": {
+      NAME_DATE = b.date || null; const nm = fname(id); NAME_DATE = null;
+      if (participants(b).includes(id)) { toast(`${nm} is taking part, so they weren't out`); return; }
+      const ua = unavailIn(b, id);
+      if (ua && ua.manual !== "hand") { toast(`${nm}: ${availText(ua)}`); return; }
+      const o = { ...(b.outByHand || {}) };
+      if (o[id]) delete o[id]; else o[id] = S.markOutWhy || "recovery";
+      if (Object.keys(o).length) b.outByHand = o; else delete b.outByHand;
+      AVAIL = null; touch(b); render(); return;
+    }
     case "togglePart": {
       const p = new Set(b.participants || []);
       const autoIds = new Set(participants({ ...b, participants: [] }));
@@ -6241,7 +6283,7 @@ function reportBodyInner(b) {
     }
     const jobs = conflictGangs(b).map(g => { const j = sideJobOf(b, g), x = jobResult(j), r = x?.r; return r ? `${dot(g)}${esc(gn(g))}: <strong>${esc(r[2])}</strong> <span class="muted">(${esc(x.how)})</span>${j.done ? ` <span class="t ok">COMPLETED</span>` : ""}<div class="muted" style="font-size:8.5pt">${esc(r[3])}</div>` : ""; }).filter(Boolean);
     if (jobs.length) kv.push(["Side Jobs", jobs.join("")]);
-    const cx = confResult(b, "crewD6", CREW_TABLE); if (cx) kv.push(["Crew", `<strong>${esc(cx.r[2])}</strong> <span class="muted">(${esc(cx.how)})</span><div class="muted" style="font-size:8.5pt">${esc(cx.r[3])}</div>`]);
+    const cx = confResult(b, "crewD6", CREW_TABLE); if (cx) kv.push(["Crew Selection", `<strong>${esc(cx.r[2])}</strong> <span class="muted">(${esc(cx.how)})</span><div class="muted" style="font-size:8.5pt">${esc(cx.r[3])}</div>`]);
   }
   const crewRows = usesConflictSeq(b) ? [] : real.map(g => [g, crewText(crewOf(b, g))]).filter(r => r[1]);
   if (crewRows.length) kv.push(["Crew selection", crewRows.map(([g, t]) => `${dot(g)}${esc(gn(g))}: ${esc(t)}`).join("<br>")]);
