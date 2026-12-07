@@ -1461,6 +1461,61 @@ def t_history_out():
     return out
 
 
+def t_wounded():
+    """Shoots offers Suppressed and Wounded, Fights offers Wounded (neither gives XP). Choosing Wounded asks "How many wounds
+    were lost?" in a small pop-up; the number shows as −N beside the result (click to change) and in both reports. Cancelling
+    puts the result back. Leaving Wounded drops the number."""
+    out = []
+    pg = page('claude')
+    bid = new_battle(pg)
+    a = pg.evaluate("S.gangs.kyn.fighters.find(f => !isGone(f) && canEarnXp(f.id)).id"); v = pg.evaluate("S.gangs.fangs.fighters.find(f => !isGone(f) && canEarnXp(f.id)).id")
+    res = lambda: pg.evaluate("[...document.querySelectorAll('#c-result option')].map(o => o.value)")
+    pg.select_option('#c-action', 'Shoot'); pg.wait_for_timeout(100)
+    if res()[-2:] != ['Suppressed', 'Wounded']: out.append(f'Shoots results: {res()}')
+    pg.select_option('#c-action', 'Fight'); pg.wait_for_timeout(100)
+    if 'Wounded' not in res() or 'Suppressed' in res(): out.append(f'Fights results: {res()}')
+    pg.select_option('#c-action', 'Charge'); pg.wait_for_timeout(100)
+    if 'Wounded' in res(): out.append(f'Charges offers Wounded: {res()}')
+    # add row: Wounded asks; cancel puts it back
+    pg.select_option('#c-action', 'Shoot'); pg.select_option('#c-by', a); pg.select_option('#c-target', v); pg.wait_for_timeout(100)
+    pg.select_option('#c-result', 'Wounded'); pg.wait_for_timeout(250)
+    if not pg.evaluate("document.getElementById('name-dlg').open") or pg.inner_text('#name-dlg-title') != 'How many wounds were lost?': out.append('no "How many wounds were lost?" pop-up')
+    pg.keyboard.press('Escape'); pg.wait_for_timeout(200)
+    if pg.evaluate('S.composer.result') == 'Wounded': out.append('cancelling kept Wounded')
+    pg.select_option('#c-result', 'Wounded'); pg.wait_for_timeout(250); pg.keyboard.type('2'); pg.keyboard.press('Enter'); pg.wait_for_timeout(250)
+    if pg.evaluate("document.querySelector('#view .composer .wounds-btn')?.textContent") != '−2': out.append('add row does not show −2')
+    pg.click('#view [data-act=addEvent]'); pg.wait_for_timeout(300)
+    e = pg.evaluate('id => S.battles[id].events.slice(-1)[0]', bid)
+    if e.get('result') != 'Wounded' or e.get('wounds') != 2: out.append(f'event saved as {e}')
+    btn = lambda: pg.evaluate(f"document.querySelector('[data-ev=\"{e['id']}\"] .wounds-btn')?.textContent")
+    if btn() != '−2': out.append(f'row shows {btn()!r}')
+    if pg.evaluate('S.composer.result') == 'Wounded': out.append('the add row stayed on Wounded for the next event')
+    # change the number from the row
+    pg.click(f"[data-ev='{e['id']}'] .wounds-btn"); pg.wait_for_timeout(200)
+    if pg.input_value('#name-dlg-input') != '2': out.append('pop-up not filled in with 2')
+    pg.fill('#name-dlg-input', '3'); pg.keyboard.press('Enter'); pg.wait_for_timeout(250)
+    if btn() != '−3': out.append(f'after changing: {btn()!r}')
+    if pg.evaluate('([id, eid]) => eventXp(S.battles[id].events.find(e => e.id === eid), S.battles[id]).xp', [bid, e['id']]) != 0: out.append('Wounded gave XP')
+    pg.click('#view [data-act=openPrint]'); pg.wait_for_timeout(300)
+    if 'Wounded −3' not in pg.inner_text('#print-paper'): out.append('print report lacks "Wounded −3"')
+    pg.keyboard.press('Escape')
+    # a Fight row: picking Wounded asks; a non-number is ignored and the result goes back
+    pg.select_option('#c-action', 'Fight'); pg.select_option('#c-by', a); pg.select_option('#c-target', v); pg.select_option('#c-result', 'Seriously Injured'); pg.click('#view [data-act=addEvent]'); pg.wait_for_timeout(300)
+    e2 = pg.evaluate('id => S.battles[id].events.slice(-1)[0].id', bid)
+    pg.select_option(f'#ev-{e2}-result', 'Wounded'); pg.wait_for_timeout(250); pg.keyboard.press('Enter'); pg.wait_for_timeout(250)
+    if pg.evaluate('([id, eid]) => S.battles[id].events.find(e => e.id === eid).result', [bid, e2]) != 'Seriously Injured': out.append('an empty answer kept Wounded')
+    pg.select_option(f'#ev-{e2}-result', 'Wounded'); pg.wait_for_timeout(250); pg.keyboard.type('1'); pg.click('#name-dlg-ok'); pg.wait_for_timeout(250)
+    pg.select_option(f'#ev-{e2}-result', 'Out of Action'); pg.wait_for_timeout(250)
+    if 'wounds' in pg.evaluate('([id, eid]) => S.battles[id].events.find(e => e.id === eid)', [bid, e2]): out.append('leaving Wounded kept the wounds')
+    # Suppressed on a Shoot, then switching the add row to Charges resets the result
+    pg.select_option('#c-action', 'Shoot'); pg.select_option('#c-result', 'Suppressed'); pg.select_option('#c-action', 'Charge'); pg.wait_for_timeout(100)
+    if pg.evaluate('S.composer.result') == 'Suppressed': out.append('switching to Charges kept Suppressed')
+    pg.wait_for_timeout(1300)
+    if pg.evaluate("([id, eid]) => window.__store['battles/' + id].events.find(e => e.id === eid).wounds", [bid, e['id']]) != 3: out.append('wounds not saved')
+    out += pg.errors; close(pg)
+    return out
+
+
 TESTS = {'syntax': t_syntax, 'equipment': t_equipment, 'every-view': t_every_view, 'injection': t_injection,
          'typing-during-save': t_typing_during_save, 'two-editors': t_two_editors, 'critical-injury': t_critical_injury,
          'map-setup': t_map_setup, 'missing-gang': t_missing_gang, 'log-record-purchases': t_log_record_purchases, 'laptop-build': t_laptop_build,
@@ -1478,7 +1533,7 @@ TESTS = {'syntax': t_syntax, 'equipment': t_equipment, 'every-view': t_every_vie
          'custom-sequence': t_custom_sequence, 'objectives-objects': t_objectives_objects, 'action-groups': t_action_groups,
          'taking-part': t_taking_part, 'coup-de-grace': t_coup_de_grace, 'log-buttons': t_log_buttons,
          'avail-note-spacing': t_avail_note_spacing, 'unavailable-chips': t_unavailable_chips,
-         'history-out': t_history_out}
+         'history-out': t_history_out, 'wounded': t_wounded}
 
 failed = 0
 for name, fn in TESTS.items():

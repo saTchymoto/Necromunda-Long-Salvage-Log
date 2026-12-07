@@ -354,6 +354,9 @@ section.block { background: var(--panel); border: 1px solid var(--line); border-
 #name-dlg p { margin: 6px 0 0; font-size: .82rem; }
 #name-dlg .toolbar { margin-top: 12px; }
 .thing-add { width: 100%; justify-content: flex-start; font-weight: 500; }
+.wounds-btn { padding: 2px 6px; font-weight: 700; color: var(--ooa); flex: none; font-variant-numeric: tabular-nums; }
+.c-res:has(.wounds-btn) { display: flex; gap: 4px; align-items: center; min-width: 0; }
+.c-res:has(.wounds-btn) select { flex: 1 1 auto; min-width: 0; }
 .thing-tags { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: .82rem; }
 .thing-tag { cursor: pointer; font: inherit; font-size: .78rem; }
 .sides { display: grid; gap: 8px; }
@@ -842,6 +845,12 @@ const HOSTILE = new Set(["Seriously Injured","Out of Action","Webbed","Wrecked",
 const ACTION_DEFAULT_RESULT = {"Coup de Grâce":"Out of Action","Assist":"Recovered","Rally":"Rallied","Webbed":"Out of Action","Run Over":"Out of Action","Control Objective":"Objective Controlled","Interact":"Succeeded"};
 /* What happened when a fighter interacted with an object (an older "Interacted" still shows). None gives XP. */
 const INTERACT_RESULTS = ["Succeeded", "Failed", "Opened", "Closed", "Activated", "Deactivated"];
+/* Extra results for some actions, after the usual ones. Neither gives XP. Wounded asks how many wounds were lost (e.wounds),
+   shown as a minus number beside the result. */
+const WOUNDED = "Wounded", SUPPRESSED = "Suppressed";
+const EXTRA_RESULTS = { "Shoot": [SUPPRESSED, WOUNDED], "Fight": [WOUNDED] };
+const woundsText = e => resName(e?.result) === WOUNDED && wholeNum(e.wounds) > 0 ? `−${wholeNum(e.wounds)}` : "";
+const resultText = e => resName(e.result) + (woundsText(e) ? ` ${woundsText(e)}` : "");
 /* XP rules from 24 Oct 2026 (Gaining Experience): 1 for taking part, 1 Seriously Injured/Damaged, 2 Out of Action (+1 if a Leader,
    Champion, Brute or Vehicle), 1 for a successful Assist, 1 for controlling an objective (once per battle). Earlier battles keep the old rules. */
 const XP_RULES_FROM = "2026-10-24";
@@ -851,7 +860,9 @@ const NEW_RESULT_XP = {"Seriously Injured":1,"Out of Action":2,"Wrecked":2,"Reco
    An event's current value is always kept in its own list so nothing changes silently. */
 function actionsFor(b, cur) { const l = newXpRules(b) ? ACTIONS.filter(a => a !== "Webbed" && a !== "Rally") : ACTIONS; const c = actName(cur); return c && !l.includes(c) ? [...l, c] : l; }
 function resultsFor(b, cur, action) { if (actName(action) === "Interact") return resName(cur) && !INTERACT_RESULTS.includes(resName(cur)) ? [...INTERACT_RESULTS, resName(cur)] : INTERACT_RESULTS;
-  const l = FALL_ACTIONS.has(actName(action)) ? FALL_RESULTS : newXpRules(b) ? RESULTS.filter(r => NEW_RESULT_XP[r]) : RESULTS; const c = resName(cur); return c && !l.includes(c) ? [...l, c] : l; }
+  const l0 = FALL_ACTIONS.has(actName(action)) ? FALL_RESULTS : newXpRules(b) ? RESULTS.filter(r => NEW_RESULT_XP[r]) : RESULTS;
+  const l = [...l0, ...(EXTRA_RESULTS[actName(action)] || []).filter(r => !l0.includes(r))];
+  const c = resName(cur); return c && !l.includes(c) ? [...l, c] : l; }
 const noAssist = id => isVehicleRole(id);
 /* Vehicles can neither give nor receive Assistance; pets and familiars (beasts) can't give it but can receive it. */
 const noAssistGiver = id => isVehicleRole(id) || FIDX[id]?.role === "beast";
@@ -1113,7 +1124,7 @@ function eventXp(e, b) {
     const ooa = e.result === "Out of Action" || e.result === "Wrecked";
     const auto = !!(t && BIG_TARGET.has(t.role));
     const bonus = ooa && (e.bonus === true || (e.bonus !== false && auto)) ? 1 : 0;
-    return { xp: base + bonus, base, bonus, why: base ? "" : e.result === "Webbed" || e.result === "Rallied" ? "No XP for this under the 24 Oct rules" : "" };
+    return { xp: base + bonus, base, bonus, why: base ? "" : e.result === "Webbed" || e.result === "Rallied" ? "No XP for this under the 24 Oct rules" : [WOUNDED, SUPPRESSED].includes(resName(e.result)) ? "No XP for wounding or suppressing" : "" };
   }
   const base = RESULT_XP[e.result] || 0;
   const autoBonus = !!(b.leaderBonus && t && (t.role === "leader" || t.role === "champion"));
@@ -1385,7 +1396,7 @@ const ACT_LABEL = { date: "date", scenario: "scenario", kind: "battle type", loc
   visibility: "visibility", visibilityMode: "visibility", visibilitySource: "visibility imposed by", treachRoll: "Treacherous Conditions roll", treachExtra: "extra Treacherous Conditions rolls",
   treachResult: "Treacherous Conditions notes", deployD6: "deployment roll", deployPick: "deployment", objectiveD6: "objective roll", objectivePick: "objective", crewD6: "crew roll", crewPick: "crew method",
   leaderBonus: "leader bonus rule", participationXp: "participation XP", injuryTable: "injury table", report: "battle report", gainOverride: "Territory gained", noRounds: "rounds not recorded",
-  roundCount: "rounds", uneventful: "uneventful rounds", visRounds: "visibility rounds", sideJobs: "side jobs", objNames: "objective names", objectives: "objectives", objects: "objects", outByHand: "who was out", deployCustom: "custom deployment", objectiveCustom: "custom objective", crewCustom: "custom crew rules", roles: "gang roles", crews: "crews", challenger: "challenger", participants: "who took part",
+  roundCount: "rounds", uneventful: "uneventful rounds", visRounds: "visibility rounds", sideJobs: "side jobs", objNames: "objective names", objectives: "objectives", objects: "objects", outByHand: "who was out", wounds: "wounds lost", deployCustom: "custom deployment", objectiveCustom: "custom objective", crewCustom: "custom crew rules", roles: "gang roles", crews: "crews", challenger: "challenger", participants: "who took part",
   credits: "credits", rep: "Rep", rating: "rating", wealth: "wealth", name: "name", short: "short name", player: "player", color: "colour", tactics: "gang tactics", type: "type", status: "status",
   role: "role", note: "note", xp: "XP", mundaXp: "Munda XP", mundaDate: "Munda date", injuries: "injuries", owner: "holder", income: "income", boon: "boon", effect: "special rule text",
   effectName: "special rule", repNow: "Rep this cycle", sheets: "post-cycle", territories: "territories", cycle: "cycle", events: "XP log", rewards: "rewards", actions: "actions", fighters: "fighters" };
@@ -1410,7 +1421,7 @@ function actFighter(x) {
 }
 function actItem(listKey, x) {
   if (!x || typeof x !== "object") return actVal(x);
-  if (listKey === "events") return `${fname(x.by)} ${actName(x.action) || "?"}${x.target ? " → " + fname(x.target) : x.objective || x.object ? " " + thingNameAnywhere(x.objective ? "objective" : "object", x.objective || x.object) : ""}${x.result ? " (" + resName(x.result) + ")" : ""}`;
+  if (listKey === "events") return `${fname(x.by)} ${actName(x.action) || "?"}${x.target ? " → " + fname(x.target) : x.objective || x.object ? " " + thingNameAnywhere(x.objective ? "objective" : "object", x.objective || x.object) : ""}${x.result ? " (" + resultText(x) + ")" : ""}`;
   if (listKey === "injuries") return `injury roll for ${fname(x.victim)}${x.roll ? ": " + x.roll : ""}`;
   if (listKey === "rewards") return `${x.kind || "reward"} ${x.amount ?? ""} to ${x.fighter ? fname(x.fighter) : gName(x.gang) || "?"}${x.reason ? " " + x.reason : ""}`.replace(/\s+/g, " ");
   if (listKey === "fighters") return x.name || "a fighter";
@@ -2763,11 +2774,24 @@ function thingTags(b) {
     return `<div class="thing-tags"><span class="muted">${THINGS[kind].Words} in play</span>${list.map(v => `<button type="button" class="tag ${kind === "objective" ? "perm" : "info"} thing-tag" data-act="thingRename" data-kind="${kind}" data-id="${esc(v)}" title="${n(v)} event${n(v) === 1 ? "" : "s"} · click to rename">${esc(thingName(b, kind, v))}</button>`).join("")}</div>`;
   }).join("");
 }
-/* A small pop-up asking for a name. Resolves { action: "ok" | "remove" | "cancel", value }. */
-function askName({ title, value = "", hint = "", canRemove = false }) {
+/* The wounds lost on a Wounded result: a small button showing −N (click to change). */
+const woundsBtn = (e, forId) => resName(e.result) !== WOUNDED ? "" : `<button type="button" class="wounds-btn" data-act="setWounds" data-id="${esc(forId)}" title="Wounds lost – click to change" aria-label="${woundsText(e) ? wholeNum(e.wounds) + " wounds lost" : "How many wounds were lost?"} (change)">${woundsText(e) || "−?"}</button>`;
+/* Ask how many wounds were lost. Cancelling a newly chosen Wounded puts the result back as it was. */
+async function askWounds(forId, prevResult) {
+  const b = cur(); if (!b) return;
+  const e = forId === "c" ? S.composer : (b.events || []).find(x => x.id === forId); if (!e) return;
+  const r = await askName({ title: "How many wounds were lost?", value: wholeNum(e.wounds) > 0 ? String(wholeNum(e.wounds)) : "", type: "number" });
+  const n = wholeNum(r.value);
+  if (r.action === "ok" && n > 0) e.wounds = n;
+  else if (prevResult !== undefined && !(wholeNum(e.wounds) > 0)) { e.result = prevResult; delete e.wounds; }
+  if (forId !== "c") touch(b);
+  render(); $(forId === "c" ? "#c-result" : `#ev-${forId}-result`)?.focus();
+}
+/* A small pop-up asking for a name (or a number). Resolves { action: "ok" | "remove" | "cancel", value }. */
+function askName({ title, value = "", hint = "", canRemove = false, type = "text" }) {
   const d = $("#name-dlg"); if (!d?.showModal) { const v = prompt(title, value); return Promise.resolve(v === null ? { action: "cancel" } : { action: "ok", value: v }); }
   $("#name-dlg-title").textContent = title; $("#name-dlg-hint").textContent = hint; $("#name-dlg-hint").hidden = !hint;
-  const inp = $("#name-dlg-input"); inp.value = value; $("#name-dlg-remove").hidden = !canRemove;
+  const inp = $("#name-dlg-input"); inp.type = type; inp.inputMode = type === "number" ? "numeric" : "text"; inp.min = type === "number" ? "1" : ""; inp.value = value; $("#name-dlg-remove").hidden = !canRemove;
   return new Promise(ok => {
     const done = action => { d.onclose = null; if (d.open) d.close(); ok({ action, value: inp.value }); };
     d.onclose = () => done("cancel");
@@ -2814,7 +2838,7 @@ function renderLog(b) {
       <div class="who c-by">${gdot(S.gangs[by?.gang])}<select id="ev-${e.id}-by" data-bind="ev.${e.id}.by" aria-label="Action taker">${fighterOptions(b, e.by, { skip: bySkip(b, e.action, e.id), only: tp })}</select></div>
       <div class="c-act"><select id="ev-${e.id}-action" data-bind="ev.${e.id}.action" aria-label="Action">${actionOptions(actionsFor(b, e.action), a)}</select></div>
       <div class="who c-tg">${thing ? `${gdot(S.gangs[by?.gang])}${thingSelect(b, thing, `ev-${e.id}-${thing}`, `ev.${e.id}.${thing}`, e[thing], e.id)}` : `${gdot(S.gangs[tg?.gang])}<select id="ev-${e.id}-target" data-bind="ev.${e.id}.target" aria-label="Target">${a === "Coup de Grâce" ? cdgOptions(b, e.target, e.id, e.id) : fighterOptions(b, e.target, { placeholder: fall ? FLOOR : undefined, skip: a === "Assist" ? noAssist : null, only: tp })}</select>`}</div>
-      <div class="c-res"><select id="ev-${e.id}-result" data-bind="ev.${e.id}.result" aria-label="Result">${opts(resultsFor(b, e.result, e.action), resName(e.result))}</select></div>
+      <div class="c-res"><select id="ev-${e.id}-result" data-bind="ev.${e.id}.result" aria-label="Result">${opts(resultsFor(b, e.result, e.action), resName(e.result))}</select>${woundsBtn(e, e.id)}</div>
       <div class="xp c-xp">${xpTag}<button class="ghost" data-act="editXp" data-id="${e.id}" title="Override XP" aria-label="Override XP">±</button></div>
       <div class="c-del"><button class="ghost danger" data-act="delEvent" data-id="${e.id}" aria-label="Remove event">✕</button></div>
       ${S.editXp === e.id ? `<div class="note-in toolbar">XP for this event <input type="number" id="ev-${e.id}-xp" data-bind="ev.${e.id}.xp" value="${esc(e.xp ?? "")}" placeholder="auto" style="width:70px">
@@ -2836,7 +2860,7 @@ function renderLog(b) {
         <div class="who c-by"><span class="gdot" style="visibility:hidden" aria-hidden="true"></span><select id="c-by" data-bind="c.by" aria-label="New action taker">${fighterOptions(b, c.by, { placeholder: "Action taker", skip: bySkip(b, c.action, null), only: tp })}</select></div>
         <div class="c-act"><select id="c-action" data-bind="c.action" aria-label="New action">${actionOptions(actionsFor(b), actName(c.action))}</select></div>
         <div class="who c-tg"><span class="gdot" style="visibility:hidden" aria-hidden="true"></span>${cThing ? thingSelect(b, cThing, `c-${cThing}`, `c.${cThing}`, c[cThing], "c") : `<select id="c-target" data-bind="c.target" aria-label="New target">${actName(c.action) === "Coup de Grâce" ? cdgOptions(b, c.target, null, "c") : fighterOptions(b, c.target, { placeholder: cFall ? FLOOR : "Target", skip: actName(c.action) === "Assist" ? noAssist : null, only: tp })}</select>`}</div>
-        <div class="c-res"><select id="c-result" data-bind="c.result" aria-label="New result">${opts(resultsFor(b, null, c.action), resName(c.result))}</select></div>
+        <div class="c-res"><select id="c-result" data-bind="c.result" aria-label="New result">${opts(resultsFor(b, null, c.action), resName(c.result))}</select>${woundsBtn(c, "c")}</div>
         <div class="xp c-xp"><span class="tag zero" title="XP this event will give">${c.by ? (preview.na ? "N/A" : preview.xp + " XP") : "–"}</span></div>
         <div class="c-del"><button class="primary" data-act="addEvent" aria-label="Add event" style="padding-inline:10px">Add</button></div>
       </div>`;
@@ -5491,11 +5515,13 @@ function setBound(el) {
   if (val === CDG_OTHER && (key === "c.target" || /^ev\.[^.]+\.target$/.test(key))) {
     S.cdgAll = scope === "c" ? "c" : parts[1]; render(); setTimeout(() => { const t = $(scope === "c" ? "#c-target" : `#ev-${parts[1]}-target`); t?.focus(); try { t?.showPicker?.(); } catch (e) {} }, 0); return;
   }
+  if (scope === "c" && parts[1] === "result") { const prev = S.composer.result; if (val !== WOUNDED) delete S.composer.wounds; else if (resName(prev) !== WOUNDED) setTimeout(() => askWounds("c", prev), 0); }
   if (scope === "c") {
     S.composer[parts[1]] = val;
     if (parts[1] === "action") {
       if (ACTION_DEFAULT_RESULT[val]) S.composer.result = ACTION_DEFAULT_RESULT[val];
-      else if (resName(S.composer.result) === OBJ || INTERACT_RESULTS.includes(resName(S.composer.result))) S.composer.result = "Seriously Injured";
+      else if (!resultsFor(b, null, val).includes(resName(S.composer.result))) S.composer.result = "Seriously Injured";
+      if (resName(S.composer.result) !== WOUNDED) delete S.composer.wounds;
       const sk = bySkip(b, val, null); if (sk && sk(S.composer.by)) S.composer.by = "";
       if (thingKindOf(val)) S.composer.target = "";
       S.cdgAll = null;
@@ -5625,6 +5651,7 @@ function setBound(el) {
   if (scope === "ev") {
     const e = b.events.find(x => x.id === parts[1]); if (!e) return;
     const fld = parts[2];
+    if (fld === "result") { const prev = e.result; if (val !== WOUNDED) delete e.wounds; else if (resName(prev) !== WOUNDED) setTimeout(() => askWounds(e.id, prev), 0); }
     if (fld === "xp") e.xp = val === "" ? null : Number(val);
     else if (fld === "bonus") e.bonus = val === "yes" ? true : val === "no" ? false : null;
     else e[fld] = val;
@@ -5886,6 +5913,7 @@ function act(a, el) {
     case "listFilter": { const f = new Set(listFilter()); if (!id) f.clear(); else if (f.has(id)) f.delete(id); else f.add(id); setListFilter(f); render();
       document.querySelector(`[data-act="listFilter"][data-id="${id}"]`)?.focus(); return; }
     case "thingAdd": thingAdd(el.dataset.kind, el.dataset.for); return;
+    case "setWounds": askWounds(id); return;
     case "thingRename": thingRename(el.dataset.kind, id, el); return;
     case "newPick": S.newPick = !S.newPick; render(); if (S.newPick) document.querySelector('.new-pick button[data-act="newBattle"]')?.focus(); return;
     case "newBattle": {
@@ -6071,11 +6099,12 @@ function act(a, el) {
       const tk = thingKindOf(actName(c.action));
       if (tk && !c[tk]) { toast(`Add the ${THINGS[tk].word} first`); $(`#c-${tk}`)?.focus(); return; }
       const e = { id: uid("e"), action: c.action, by: c.by, target: tk ? "" : c.target, result: c.result, xp: null, bonus: null, note: "" };
+      if (resName(c.result) === WOUNDED && wholeNum(c.wounds) > 0) e.wounds = wholeNum(c.wounds);
       if (tk) e[tk] = c[tk];
       if (usesRounds(b)) e.round = roundCount(b);
       b.events ||= []; b.events.push(e); ensureInjuryFor(b, e); touch(b);
       const x = eventXp(e, b);
-      S.composer = { action: c.action, by: c.by, target: "", result: c.result, ...(tk ? { [tk]: c[tk] } : {}) }; S.cdgAll = null;
+      S.composer = { action: c.action, by: c.by, target: "", result: resName(c.result) === WOUNDED ? (ACTION_DEFAULT_RESULT[actName(c.action)] || "Seriously Injured") : c.result, ...(tk ? { [tk]: c[tk] } : {}) }; S.cdgAll = null;
       { const sk = bySkip(b, c.action, null); if (sk && sk(c.by)) S.composer.by = ""; }
       render(); (tk ? $(`#c-${tk}`) : $("#c-target"))?.focus();
       NAME_DATE = b.date || null; const byName = fname(e.by); NAME_DATE = null;
@@ -6279,7 +6308,7 @@ function reportBodyInner(b) {
   if (b.treachRoll || hasText(b.treachResult)) kv.push(["Treacherous conditions", (treachConditions(b).length ? treachConditions(b).map(r => `<div><strong>${r[0]} ${esc(r[1])}</strong>${r[0] === 66 ? "" : ` <span class="muted" style="font-size:8.5pt">${esc(r[2])}</span>`}</div>`).join("") : esc(b.treachRoll ? "Roll " + b.treachRoll : "")) + (hasText(b.treachResult) ? `<div class="muted">${esc(b.treachResult.trim())}</div>` : "")]);
   if (newXpRules(b)) kv.push(["XP rules", `From ${esc(fmtDate(XP_RULES_FROM))}: +1 for taking part, +1 Seriously Injured, +2 Out of Action (+1 for a Leader, Champion, Brute or Vehicle), +1 Assist, +1 objective`]);
   else kv.push(["Leader/Champion bonus", b.leaderBonus ? "+1 XP for taking a Leader or Champion Out of Action" : "Not used in this battle"]);
-  const evTr = (e, i) => { const x = eventXp(e, b); return `<tr><td class="num">${i + 1}</td><td>${who(e.by)}</td><td>${esc(actLabel(e.action))}</td><td>${isFall(e) && !e.target ? FLOOR : e.target ? who(e.target) : thingKindOf(actName(e.action)) ? esc(thingName(b, thingKindOf(actName(e.action)), e[thingKindOf(actName(e.action))])) : "–"}</td><td><span class="t ${eventResultKind(e.result)}">${esc(resName(e.result))}</span>${e.note ? `<div class="muted">${esc(e.note)}</div>` : ""}</td><td class="num">${x.na ? "N/A" : x.xp + (x.bonus ? "*" : "")}</td></tr>`; };
+  const evTr = (e, i) => { const x = eventXp(e, b); return `<tr><td class="num">${i + 1}</td><td>${who(e.by)}</td><td>${esc(actLabel(e.action))}</td><td>${isFall(e) && !e.target ? FLOOR : e.target ? who(e.target) : thingKindOf(actName(e.action)) ? esc(thingName(b, thingKindOf(actName(e.action)), e[thingKindOf(actName(e.action))])) : "–"}</td><td><span class="t ${eventResultKind(e.result)}">${esc(resultText(e))}</span>${e.note ? `<div class="muted">${esc(e.note)}</div>` : ""}</td><td class="num">${x.na ? "N/A" : x.xp + (x.bonus ? "*" : "")}</td></tr>`; };
   let ev;
   if (usesRounds(b) && (b.events || []).length + (b.uneventful || []).length) {
     const unev = new Set(b.uneventful || []), idx = new Map((b.events || []).map((e, i) => [e.id, i]));
@@ -6396,7 +6425,7 @@ function reportTextInner(b) {
   let lastRound = 0;
   (b.events || []).forEach((e, i) => { const x = eventXp(e, b);
     if (roundsT && e.round !== lastRound) { for (let r = lastRound + 1; r < e.round; r++) if (unevT.has(r)) L.push(`Round ${r}: uneventful`); L.push(`Round ${e.round}:${roundTags(b, e.round).length ? " " + roundTags(b, e.round).map(t => t[0]).join(", ") : ""}`); lastRound = e.round; }
-    L.push(`${i + 1}. ${fname(e.by)} – ${actLabel(e.action)}${isFall(e) && !e.target ? " → " + FLOOR : e.target ? " → " + fname(e.target) : thingKindOf(actName(e.action)) ? " → " + thingName(b, thingKindOf(actName(e.action)), e[thingKindOf(actName(e.action))]) : ""} – ${resName(e.result)} – ${x.na ? "N/A" : x.xp + " XP" + (x.bonus ? (newXpRules(b) ? " (incl. +1 Leader/Champion/Brute/Vehicle)" : " (incl. +1 Leader/Champion)") : "")}${e.note ? " (" + e.note + ")" : ""}`); });
+    L.push(`${i + 1}. ${fname(e.by)} – ${actLabel(e.action)}${isFall(e) && !e.target ? " → " + FLOOR : e.target ? " → " + fname(e.target) : thingKindOf(actName(e.action)) ? " → " + thingName(b, thingKindOf(actName(e.action)), e[thingKindOf(actName(e.action))]) : ""} – ${resultText(e)} – ${x.na ? "N/A" : x.xp + " XP" + (x.bonus ? (newXpRules(b) ? " (incl. +1 Leader/Champion/Brute/Vehicle)" : " (incl. +1 Leader/Champion)") : "")}${e.note ? " (" + e.note + ")" : ""}`); });
   if (roundsT) for (let r = lastRound + 1; r <= roundCount(b); r++) if (unevT.has(r)) L.push(`Round ${r}: uneventful`);
   L.push("", `LASTING INJURIES (${INJURY_TABLES[tableOf(b)].label})`);
   for (const i of b.injuries || []) { const r = injuryResult(i, b); L.push(`${fname(i.victim)}${isVehicleVictim(i.victim) ? (injTableFor(i, b) === "veh" ? " (vehicle damage)" : " (crew injury)") : ""} – ${i.roll || "no roll"} – ${r ? r[2] : "?"}${isLesson(r?.[2]) && i.d3 ? " (+" + i.d3 + " XP)" : ""}${r?.[2] === "Multiple Injuries" && i.extra ? " (" + i.extra + ")" : ""}${r?.[2] === "Captured" && captureText(i) ? " – " + captureText(i) : ""}${r?.[2] === "Critical Injury" && medText(i, b) ? " – " + medText(i, b) : ""}${CAUSE_SPECIAL[i.cause] ? " – " + CAUSE_SPECIAL[i.cause] : ""}${i.outcome ? " – " + i.outcome : ""}`); }
