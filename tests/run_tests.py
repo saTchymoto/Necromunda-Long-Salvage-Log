@@ -1155,43 +1155,150 @@ def t_custom_sequence():
     return out
 
 
-def t_objective_names():
-    """Controls Objective: each battle can name its objectives ("✎ Name this objective…" in the objective dropdown); every
-    event on that objective shows the name, other battles keep their own names, the name saves and shows in reports."""
+def new_battle(pg, gangs=('kyn', 'fangs')):
+    """Start a new campaign battle with these gangs, the way the New battle button does."""
+    pg.evaluate("() => { S.tab = 'battles'; render(); const el = document.createElement('button'); el.dataset.act = 'newBattle'; document.body.appendChild(el); el.click(); el.remove(); }")
+    pg.wait_for_timeout(200); bid = pg.evaluate('S.sel')
+    pg.evaluate('([id, g]) => { const b = S.battles[id]; b.gangs = g; b.attacker = [g[0]]; b.defender = [g[1]]; touch(b); render(); }', [bid, list(gangs)]); pg.wait_for_timeout(200)
+    return bid
+
+
+def t_objectives_objects():
+    """Controls Objective / Interacts: the target starts as "＋ Add an objective" (object), which opens a small pop-up to name
+    it; afterwards the dropdown lists this battle's objectives plus "Add…" and "Rename…". Renaming renames it on every event.
+    Objectives and objects in play show as tags under the XP log (click to rename; an unused one can be removed). Each battle
+    has its own. Interacts gives no XP. Older "Objective N" events still show, and can be renamed into a named objective."""
     out = []
     pg = page('claude')
-    bids = pg.evaluate("Object.keys(S.battles).filter(id => !isPC(S.battles[id]) && newXpRules(S.battles[id])).slice(0, 2)")
-    b1, b2 = bids
-    def add_obj(bid, obj, name=None):
-        pg.evaluate('id => { S.tab = "battles"; S.sel = id; S.composer = null; render(); }', bid); pg.wait_for_timeout(150)
-        pg.select_option('#c-action', 'Control Objective'); pg.wait_for_timeout(150)
-        pg.select_option('#c-by', pg.evaluate("[...document.querySelectorAll('#c-by option')].map(o => o.value).filter(Boolean)[0]"))
-        pg.select_option('#c-objective', obj); pg.wait_for_timeout(100)
-        if name:
-            pg.select_option('#c-objective', '__name'); pg.wait_for_timeout(250)
-            if pg.evaluate('document.activeElement.id') != 'on-' + obj[-1]: out.append(f'naming box not focused for {obj}')
-            pg.keyboard.type(name, delay=20); pg.wait_for_timeout(600)
-            if pg.evaluate('S.composer.objective') != obj: out.append('choosing "Name this objective" changed the objective')
-        pg.click('#view [data-act=addEvent]'); pg.wait_for_timeout(300)
-        return pg.evaluate('id => S.battles[id].events.slice(-1)[0].id', bid)
-    e1 = add_obj(b1, 'Objective 1', 'Bone Shrine')
-    e2 = add_obj(b1, 'Objective 1')
-    shown = lambda eid: pg.evaluate(f"document.getElementById('ev-{eid}-objective').selectedOptions[0].textContent")
-    if 'Bone Shrine' not in shown(e1) or 'Bone Shrine' not in shown(e2): out.append(f'events on the named objective show {shown(e1)!r}, {shown(e2)!r}')
-    # rename from an event row: every event on it follows
-    pg.select_option(f'#ev-{e2}-objective', '__name'); pg.wait_for_timeout(250)
-    pg.fill('#on-1', 'Ammo crate'); pg.wait_for_timeout(700)
-    if 'Ammo crate' not in shown(e1): out.append('renaming from an event row did not rename it on the other event')
-    e3 = add_obj(b2, 'Objective 1')
-    if 'Ammo crate' in shown(e3) or shown(e3) != 'Objective 1': out.append(f'another battle shows {shown(e3)!r}')
-    pg.wait_for_timeout(1500)
-    if pg.evaluate('id => window.__store["battles/" + id].objNames', b1) != {'1': 'Ammo crate'}: out.append(f'names not saved: {pg.evaluate("id => window.__store[`battles/` + id].objNames", b1)}')
-    pg.evaluate('id => { S.sel = id; render(); }', b1); pg.click('#view [data-act=openPrint]'); pg.wait_for_timeout(300)
-    if 'Ammo crate' not in pg.inner_text('#print-paper'): out.append('print report does not show the objective name')
+    bid = new_battle(pg)
+    fs = pg.evaluate("id => S.gangs.kyn.fighters.filter(f => !isGone(f) && canEarnXp(f.id)).slice(0, 2).map(f => f.id)", bid)
+    other = pg.evaluate("S.gangs.fangs.fighters.find(f => !isGone(f) && canEarnXp(f.id)).id")
+    for kind, action, word, res in (('objective', 'Control Objective', 'objective', 'Objective Controlled'), ('object', 'Interact', 'object', 'Interacted')):
+        pg.select_option('#c-action', action); pg.wait_for_timeout(150)
+        if pg.evaluate(f"document.getElementById('c-{kind}')?.textContent.trim()") != f'＋ Add an {word}': out.append(f'{action}: target does not start as "Add an {word}"'); continue
+        if pg.evaluate("document.getElementById('c-result').value") != res or (kind == 'object' and pg.evaluate("[...document.querySelectorAll('#c-result option')].map(o => o.value)") != [res]): out.append(f'{action}: results {pg.evaluate("[...document.querySelectorAll(`#c-result option`)].map(o => o.value)")}')
+        pg.click(f'#c-{kind}'); pg.wait_for_timeout(200)
+        if not pg.evaluate("document.getElementById('name-dlg').open"): out.append(f'{action}: no pop-up'); continue
+        if pg.evaluate('document.activeElement.id') != 'name-dlg-input': out.append(f'{action}: pop-up input not focused')
+        pg.keyboard.press('Escape'); pg.wait_for_timeout(150)
+        if pg.evaluate("document.getElementById('name-dlg').open") or pg.evaluate(f"(S.battles['{bid}'].{THINGS_LIST[kind]} || []).length"): out.append(f'{action}: Escape did not cancel')
+        pg.click(f'#c-{kind}'); pg.wait_for_timeout(150); pg.keyboard.type('First ' + word); pg.keyboard.press('Enter'); pg.wait_for_timeout(250)
+        opts = pg.evaluate(f"[...document.querySelectorAll('#c-{kind} option')].map(o => o.textContent)")
+        if opts != ['First ' + word, f'＋ Add an {word}…', f'✎ Rename the {word}…']: out.append(f'{action}: dropdown after adding: {opts}')
+        pg.select_option('#c-by', fs[0]); pg.click('#view [data-act=addEvent]'); pg.wait_for_timeout(250)
+        pg.select_option(f'#c-{kind}', '__add'); pg.wait_for_timeout(150); pg.keyboard.type('Second ' + word); pg.click('#name-dlg-ok'); pg.wait_for_timeout(250)
+        if pg.evaluate(f"document.getElementById('c-{kind}').selectedOptions[0].textContent") != 'Second ' + word: out.append(f'{action}: the add row did not move to the new {word}')
+        pg.select_option('#c-by', other); pg.click('#view [data-act=addEvent]'); pg.wait_for_timeout(250)
+        # a third event on the first one, picked from the dropdown
+        firstId = pg.evaluate(f"S.battles['{bid}'].{THINGS_LIST[kind]}[0].id")
+        pg.select_option(f'#c-{kind}', firstId); pg.select_option('#c-by', fs[1]); pg.click('#view [data-act=addEvent]'); pg.wait_for_timeout(250)
+        evs = pg.evaluate(f"S.battles['{bid}'].events.filter(e => e.action === '{action}').map(e => e.id)")
+        if len(evs) != 3: out.append(f'{action}: {len(evs)} events logged'); continue
+        pg.select_option(f'#ev-{evs[0]}-{kind}', '__rename'); pg.wait_for_timeout(200)
+        if pg.input_value('#name-dlg-input') != 'First ' + word: out.append(f'{action}: rename pop-up not filled in')
+        pg.fill('#name-dlg-input', 'Renamed ' + word); pg.keyboard.press('Enter'); pg.wait_for_timeout(250)
+        shown = [pg.evaluate(f"document.getElementById('ev-{e}-{kind}').selectedOptions[0].textContent") for e in evs]
+        if shown != ['Renamed ' + word, 'Second ' + word, 'Renamed ' + word]: out.append(f'{action}: events show {shown}')
+    tags = pg.evaluate("[...document.querySelectorAll('#view .thing-tags')].map(t => [...t.querySelectorAll('.thing-tag')].map(x => x.textContent))")
+    if tags != [['Renamed objective', 'Second objective'], ['Renamed object', 'Second object']]: out.append(f'tags: {tags}')
+    # a tag renames; an unused one can be removed
+    pg.click('#view .thing-tag >> nth=0'); pg.wait_for_timeout(200)
+    if not pg.evaluate("document.getElementById('name-dlg').open") or pg.is_visible('#name-dlg-remove'): out.append('tag: pop-up missing, or offered Remove for a used objective')
+    pg.keyboard.press('Escape'); pg.wait_for_timeout(100)
+    pg.select_option('#c-action', 'Control Objective'); pg.select_option('#c-objective', '__add'); pg.wait_for_timeout(150); pg.keyboard.type('Never used'); pg.keyboard.press('Enter'); pg.wait_for_timeout(250)
+    pg.click("#view .thing-tag:has-text('Never used')"); pg.wait_for_timeout(200)
+    if not pg.is_visible('#name-dlg-remove'): out.append('an unused objective cannot be removed')
+    else:
+        pg.click('#name-dlg-remove'); pg.wait_for_timeout(250)
+        if 'Never used' in pg.inner_text('#view'): out.append('removing an unused objective did not remove it')
+    # XP: objectives give it (once per fighter), objects don't
+    xp = pg.evaluate(f"S.battles['{bid}'].events.map(e => [e.action, eventXp(e, S.battles['{bid}']).xp])")
+    if [x for a, x in xp if a == 'Interact'] != [0, 0, 0]: out.append(f'Interacts gave XP: {xp}')
+    if [x for a, x in xp if a == 'Control Objective'] != [1, 1, 1]: out.append(f'Controls Objective XP: {xp}')
+    pg.wait_for_timeout(1300)
+    rec = pg.evaluate(f"window.__store['battles/{bid}']")
+    if [t['name'] for t in rec.get('objectives', [])] != ['Renamed objective', 'Second objective'] or [t['name'] for t in rec.get('objects', [])] != ['Renamed object', 'Second object']: out.append(f"saved: {rec.get('objectives')} {rec.get('objects')}")
+    pg.click('#view [data-act=openPrint]'); pg.wait_for_timeout(300)
+    paper = pg.inner_text('#print-paper')
+    for t in ('Renamed objective', 'Second object', 'Interacts'):
+        if t not in paper: out.append(f'print report lacks {t!r}')
     pg.keyboard.press('Escape')
-    # clearing the name goes back to "Objective 1"
-    pg.select_option(f'#ev-{e1}-objective', '__name'); pg.wait_for_timeout(250); pg.fill('#on-1', ''); pg.wait_for_timeout(700)
-    if shown(e1) != 'Objective 1': out.append(f'clearing the name shows {shown(e1)!r}')
+    # another battle has its own (none yet)
+    b2 = pg.evaluate("Object.keys(S.battles).find(id => !isPC(S.battles[id]) && newXpRules(S.battles[id]) && id !== arguments[0])".replace('arguments[0]', repr(bid)))
+    pg.evaluate('id => { S.sel = id; S.composer = null; render(); }', b2); pg.select_option('#c-action', 'Control Objective'); pg.wait_for_timeout(150)
+    if pg.evaluate("document.getElementById('c-objective').tagName") != 'BUTTON': out.append("another battle shows this battle's objectives")
+    out += pg.errors; close(pg)
+    # an older event on "Objective 2" still shows (by its old name) and renaming makes it a named objective
+    import copy
+    d = copy.deepcopy(DATA); ob = next(b for b in d['battles'].values() if b.get('events') and (b.get('date') or '') >= '2026-10-24' and not b.get('type'))
+    ob['events'].append({'id': 'e-old-obj', 'action': 'Control Objective', 'by': ob['events'][0]['by'], 'target': '', 'result': 'Objective Controlled', 'objective': 'Objective 2', 'round': ob['events'][-1].get('round')})
+    ob['objNames'] = {'2': 'Old shrine'}
+    pg = page('claude', data=d); pg.evaluate('id => { S.tab = "battles"; S.sel = id; render(); }', ob['id']); pg.wait_for_timeout(200)
+    if pg.evaluate("document.getElementById('ev-e-old-obj-objective').selectedOptions[0].textContent") != 'Old shrine': out.append('an older objective event does not show its name')
+    pg.select_option('#ev-e-old-obj-objective', '__rename'); pg.wait_for_timeout(200); pg.fill('#name-dlg-input', 'New shrine'); pg.keyboard.press('Enter'); pg.wait_for_timeout(250)
+    e = pg.evaluate("id => S.battles[id].events.find(e => e.id === 'e-old-obj')", ob['id'])
+    if pg.evaluate("document.getElementById('ev-e-old-obj-objective').selectedOptions[0].textContent") != 'New shrine' or e['objective'] == 'Objective 2': out.append(f'renaming an older objective: {e}')
+    out += pg.errors; close(pg)
+    return out
+
+
+THINGS_LIST = {'objective': 'objectives', 'object': 'objects'}
+
+
+def t_taking_part():
+    """Who is taking part sits in the Pre-battle sequence (under Crew in the Campaign Battle sequence, otherwise after the crew
+    fields), not in the Post-battle sequence. A chosen fighter gets their gang's colour square (not bold). The XP log then
+    offers only those fighters (action taker and target); until anyone is chosen it offers everyone."""
+    out = []
+    pg = page('claude')
+    bid = new_battle(pg)
+    if not pg.evaluate("!!document.querySelector('#view .conflict .taking-part')"): out.append('not inside the Campaign Battle sequence')
+    elif pg.evaluate("(() => { const c = document.querySelector('#view .conflict'); const tp = c.querySelector('.taking-part'); const crew = c.querySelector('#b-crewPick'); return !(crew.compareDocumentPosition(tp) & Node.DOCUMENT_POSITION_FOLLOWING); })()"): out.append('not under Crew')
+    if 'Who is taking part' not in pg.inner_text('#view .conflict'): out.append('not named "Who is taking part"')
+    if 'taking part' in pg.evaluate("document.getElementById('h-post').closest('section').innerText").lower().replace('+1 xp for every fighter who took part', ''): out.append('still in the Post-battle sequence')
+    everyone = pg.evaluate("[...document.querySelectorAll('#c-by option')].filter(o => o.value).length")
+    for i in (0, 1, -1):
+        n = pg.locator('#view .taking-part .part-chip').count(); pg.locator('#view .taking-part .part-chip').nth(i if i >= 0 else n - 1).click(); pg.wait_for_timeout(120)
+    chosen = pg.evaluate("[...document.querySelectorAll('#view .taking-part .part-chip[aria-pressed=true]')].map(c => [!!c.querySelector('.gdot'), getComputedStyle(c).fontWeight, c.querySelector('.gdot')?.style.background])")
+    if len(chosen) != 3 or not all(c[0] for c in chosen) or any(c[1] not in ('500', 'normal', '400') for c in chosen): out.append(f'chosen fighters: {chosen}')
+    if pg.evaluate("[...document.querySelectorAll('#view .taking-part .part-chip[aria-pressed=false] .gdot')].length"): out.append('unchosen fighters have colour squares')
+    by = pg.evaluate("[...document.querySelectorAll('#c-by option')].filter(o => o.value).map(o => o.value)")
+    tg = pg.evaluate("[...document.querySelectorAll('#c-target option')].filter(o => o.value).map(o => o.value)")
+    want = sorted(pg.evaluate('id => S.battles[id].participants', bid))
+    if sorted(by) != want or sorted(tg) != want: out.append(f'XP log offers {len(by)} action takers / {len(tg)} targets, not the {len(want)} taking part (everyone: {everyone})')
+    if everyone <= len(want): out.append('test needs more fighters than were chosen')
+    out += pg.errors; close(pg)
+    # a battle without the Campaign Battle sequence: after the crew fields in the Pre-battle sequence
+    pg = page('claude')
+    old = pg.evaluate("Object.keys(S.battles).find(id => !isPC(S.battles[id]) && !usesConflictSeq(S.battles[id]) && (S.battles[id].gangs || []).length)")
+    pg.evaluate('id => { S.tab = "battles"; S.sel = id; render(); }', old); pg.wait_for_timeout(200)
+    if not pg.evaluate("(() => { const tp = document.querySelector('#view .taking-part'); return !!tp && !!tp.closest('section').querySelector('#h-pre, [id^=h-pre]') || (tp && !tp.closest('section').querySelector('#h-post')); })()"): out.append('older battle: not in the Pre-battle sequence')
+    out += pg.errors; close(pg)
+    return out
+
+
+def t_coup_de_grace():
+    """Coup de Grâce offers only fighters who are Seriously Injured at that point (either gang), plus "Choose another
+    fighter…", which adds everyone else taking part who isn't."""
+    out = []
+    pg = page('claude')
+    bid = new_battle(pg)
+    a = pg.evaluate("S.gangs.kyn.fighters.find(f => !isGone(f) && canEarnXp(f.id)).id")
+    v1, v2 = pg.evaluate("S.gangs.fangs.fighters.filter(f => !isGone(f) && canEarnXp(f.id)).slice(0, 2).map(f => f.id)")
+    def log(by, tg, res):
+        pg.select_option('#c-action', 'Shoot'); pg.select_option('#c-by', by); pg.select_option('#c-target', tg); pg.select_option('#c-result', res); pg.click('#view [data-act=addEvent]'); pg.wait_for_timeout(200)
+    log(a, v1, 'Seriously Injured'); log(v2, a, 'Seriously Injured')
+    pg.select_option('#c-action', 'Coup de Grâce'); pg.wait_for_timeout(150)
+    vals = pg.evaluate("[...document.querySelectorAll('#c-target option')].map(o => o.value)")
+    if sorted(v for v in vals if v and not v.startswith('__')) != sorted([v1, a]) or vals[-1] != '__other': out.append(f'Coup de Grâce offers {vals}')
+    if pg.evaluate("[...document.querySelectorAll('#c-target optgroup')].some(g => !g.children.length)"): out.append('empty gang heading')
+    pg.select_option('#c-target', '__other'); pg.wait_for_timeout(200)
+    vals2 = pg.evaluate("[...document.querySelectorAll('#c-target option')].map(o => o.value)")
+    if v2 not in vals2 or '__other' in vals2: out.append(f'after "Choose another fighter": {vals2}')
+    # once taken Out of Action, no longer Seriously Injured
+    pg.select_option('#c-by', a); pg.select_option('#c-target', v1); pg.click('#view [data-act=addEvent]'); pg.wait_for_timeout(250)
+    vals3 = pg.evaluate("[...document.querySelectorAll('#c-target option')].map(o => o.value)")
+    if v1 in vals3 and '__other' in vals3: out.append('a fighter taken Out of Action is still offered as Seriously Injured')
     out += pg.errors; close(pg)
     return out
 
@@ -1200,7 +1307,7 @@ def t_action_groups():
     """The action dropdowns (XP log rows and the add row) group actions under headings: Melee, Shooting, Tactical,
     Desperation, Vehicle (with the new Rams), Misc. Rams can be logged and gives XP like other attacks."""
     out = []
-    want = [['Melee', ['Fights', 'Charges', 'Coup de Grâce']], ['Shooting', ['Shoots', 'Overwatches']], ['Tactical', ['Assists', 'Controls Objective']],
+    want = [['Melee', ['Fights', 'Charges', 'Coup de Grâce']], ['Shooting', ['Shoots', 'Overwatches']], ['Tactical', ['Assists', 'Controls Objective', 'Interacts']],
             ['Desperation', ['Falls On', 'Crushes']], ['Vehicle', ['Runs Over', 'Rams']], ['Misc.', ['Hazard', 'Other']]]
     pg = page('claude')
     bid = pg.evaluate("Object.keys(S.battles).find(id => !isPC(S.battles[id]) && newXpRules(S.battles[id]) && (S.battles[id].events || []).length)")
@@ -1234,6 +1341,19 @@ def t_action_groups():
     return out
 
 
+def t_log_buttons():
+    """"Fighter missing? Add one" and "Rounds not recorded" are drawn as buttons, with a border."""
+    out = []
+    pg = page('claude')
+    bid = new_battle(pg)
+    for act in ('toggleQuickFighter', 'toggleRounds'):
+        st = pg.evaluate(f"(() => {{ const b = document.querySelector('#view [data-act={act}]'); if (!b) return null; const c = getComputedStyle(b); const a = (c.borderTopColor.match(/rgba\\([^)]*,\\s*([\\d.]+)\\)/) || [])[1]; return [c.borderTopStyle, parseFloat(c.borderTopWidth), b.textContent.trim(), a === undefined ? 1 : +a, c.borderTopColor]; }})()")
+        if not st: out.append(f'{act}: not found'); continue
+        if st[0] == 'none' or st[1] < 1 or st[3] < 0.2: out.append(f'{st[2]!r} has no visible border: {st}')
+    out += pg.errors; close(pg)
+    return out
+
+
 TESTS = {'syntax': t_syntax, 'equipment': t_equipment, 'every-view': t_every_view, 'injection': t_injection,
          'typing-during-save': t_typing_during_save, 'two-editors': t_two_editors, 'critical-injury': t_critical_injury,
          'map-setup': t_map_setup, 'missing-gang': t_missing_gang, 'log-record-purchases': t_log_record_purchases, 'laptop-build': t_laptop_build,
@@ -1248,7 +1368,8 @@ TESTS = {'syntax': t_syntax, 'equipment': t_equipment, 'every-view': t_every_vie
          'firestore-restart': t_firestore_restart, 'old-safari-restore': t_old_safari_restore,
          'stale-browser-copy': t_stale_browser_copy, 'random-edits': t_random_edits,
          'lease-clock': t_lease_clock, 'contrast': t_contrast,
-         'custom-sequence': t_custom_sequence, 'objective-names': t_objective_names, 'action-groups': t_action_groups}
+         'custom-sequence': t_custom_sequence, 'objectives-objects': t_objectives_objects, 'action-groups': t_action_groups,
+         'taking-part': t_taking_part, 'coup-de-grace': t_coup_de_grace, 'log-buttons': t_log_buttons}
 
 failed = 0
 for name, fn in TESTS.items():
