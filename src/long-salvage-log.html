@@ -870,8 +870,6 @@ function resultsFor(b, cur, action) { const own = OWN_RESULTS[actName(action)]; 
   const l = [...l0, ...(EXTRA_RESULTS[actName(action)] || []).filter(r => !l0.includes(r))];
   const c = resName(cur); return c && !l.includes(c) ? [...l, c] : l; }
 const noAssist = id => isVehicleRole(id);
-/* Medicate: only fighters of the action taker's own gang. */
-const ownGangOnly = by => by ? id => FIDX[id]?.gang !== FIDX[by]?.gang : null;
 /* Vehicles can neither give nor receive Assistance; pets and familiars (beasts) can't give it but can receive it. */
 const noAssistGiver = id => isVehicleRole(id) || FIDX[id]?.role === "beast";
 const noObjective = id => ["crew", "vehicle", "beast"].includes(FIDX[id]?.role);
@@ -2177,14 +2175,21 @@ function fighterOptions(b, selected, opts = {}) {
 const takingPart = b => (b.participants || []).length ? new Set(participants(b)) : null;
 /* Who is Seriously Injured at a point in the battle: their last result logged before that event (or in the whole log) is
    Seriously Injured. Coup de Grâce offers those first; "Choose another fighter…" opens up everyone else taking part. */
-function seriouslyInjured(b, beforeId) {
+function lastStates(b, beforeId) {
   const last = new Map();
   for (const e of b.events || []) {
     if (e.id === beforeId) break;
     if (actName(e.action) === "Attempt Recovery") { if (e.by) last.set(e.by, resName(e.result) === "Failed to Recover" ? "Seriously Injured" : resName(e.result)); }
     else if (e.target && e.result && !OWN_RESULTS[actName(e.action)]) last.set(e.target, resName(e.result));
   }
-  return new Set([...last].filter(([, r]) => r === "Seriously Injured").map(([id]) => id));
+  return last;
+}
+function seriouslyInjured(b, beforeId) { return new Set([...lastStates(b, beforeId)].filter(([, r]) => r === "Seriously Injured").map(([id]) => id)); }
+/* Medicate: only fighters of the action taker's own gang who are still up (active or Suppressed): not Seriously Injured, nor
+   taken Out of Action, at that point in the battle. */
+function medicateSkip(b, by, beforeId) {
+  const st = lastStates(b, beforeId), down = new Set(["Seriously Injured", "Out of Action", "Wrecked"]);
+  return id => (!!by && FIDX[id]?.gang !== FIDX[by]?.gang) || down.has(st.get(id));
 }
 const CDG_OTHER = "__other";
 function cdgOptions(b, selected, beforeId, forId) {
@@ -2851,7 +2856,7 @@ function renderLog(b) {
       <button class="n ev-handle" data-id="${e.id}" aria-label="Move event ${i + 1}. Drag, or use the arrow keys" title="Drag to move, also into another round (or focus and press ↑/↓)">${i + 1}</button>
       <div class="who c-by">${gdot(S.gangs[by?.gang])}<select id="ev-${e.id}-by" data-bind="ev.${e.id}.by" aria-label="Action taker">${fighterOptions(b, e.by, { skip: bySkip(b, e.action, e.id), only: tp })}</select></div>
       <div class="c-act"><select id="ev-${e.id}-action" data-bind="ev.${e.id}.action" aria-label="Action">${actionOptions(actionsFor(b, e.action, !!e.by && seriouslyInjured(b, e.id).has(e.by)), a)}</select></div>
-      <div class="who c-tg">${thing ? `${gdot(S.gangs[by?.gang])}${thingSelect(b, thing, `ev-${e.id}-${thing}`, `ev.${e.id}.${thing}`, e[thing], e.id)}` : a === RECOVERY ? `<span class="muted self-tg">Themselves</span>` : `${gdot(S.gangs[tg?.gang])}<select id="ev-${e.id}-target" data-bind="ev.${e.id}.target" aria-label="Target">${a === "Coup de Grâce" ? cdgOptions(b, e.target, e.id, e.id) : fighterOptions(b, e.target, { placeholder: fall ? FLOOR : undefined, skip: a === "Assist" ? noAssist : a === MEDICATE ? ownGangOnly(e.by) : null, only: tp })}</select>`}</div>
+      <div class="who c-tg">${thing ? `${gdot(S.gangs[by?.gang])}${thingSelect(b, thing, `ev-${e.id}-${thing}`, `ev.${e.id}.${thing}`, e[thing], e.id)}` : a === RECOVERY ? `<span class="muted self-tg">Themselves</span>` : `${gdot(S.gangs[tg?.gang])}<select id="ev-${e.id}-target" data-bind="ev.${e.id}.target" aria-label="Target">${a === "Coup de Grâce" ? cdgOptions(b, e.target, e.id, e.id) : fighterOptions(b, e.target, { placeholder: fall ? FLOOR : undefined, skip: a === "Assist" ? noAssist : a === MEDICATE ? medicateSkip(b, e.by, e.id) : null, only: tp })}</select>`}</div>
       <div class="c-res"><select id="ev-${e.id}-result" data-bind="ev.${e.id}.result" aria-label="Result">${opts(resultsFor(b, e.result, e.action), resName(e.result))}</select>${woundsBtn(e, e.id)}</div>
       <div class="xp c-xp">${xpTag}<button class="ghost" data-act="editXp" data-id="${e.id}" title="Override XP" aria-label="Override XP">±</button></div>
       <div class="c-del"><button class="ghost danger" data-act="delEvent" data-id="${e.id}" aria-label="Remove event">✕</button></div>
@@ -2869,6 +2874,7 @@ function renderLog(b) {
   const cSI = !!c.by && seriouslyInjured(b, null).has(c.by);
   if (cSI && actName(c.action) !== RECOVERY) { c.action = RECOVERY; c.result = ACTION_DEFAULT_RESULT[RECOVERY]; c.target = ""; delete c.wounds; }
   else if (!actionsFor(b, null, cSI).includes(actName(c.action))) { c.action = "Shoot"; c.result = "Seriously Injured"; }
+  if (actName(c.action) === MEDICATE && c.target && medicateSkip(b, c.by, null)(c.target)) c.target = "";
   const cThing = thingKindOf(actName(c.action)), cFall = actName(c.action) === FALL;
   /* The add row starts on the objective/object added last. */
   if (cThing && !c[cThing]) { const l = thingsInPlay(b, cThing); if (l.length) c[cThing] = l[l.length - 1]; }
@@ -2877,7 +2883,7 @@ function renderLog(b) {
         <span class="n">+</span>
         <div class="who c-by"><span class="gdot" style="visibility:hidden" aria-hidden="true"></span><select id="c-by" data-bind="c.by" aria-label="New action taker">${fighterOptions(b, c.by, { placeholder: "Action taker", skip: bySkip(b, c.action, null), only: tp })}</select></div>
         <div class="c-act"><select id="c-action" data-bind="c.action" aria-label="New action">${actionOptions(actionsFor(b, null, cSI), actName(c.action))}</select></div>
-        <div class="who c-tg"><span class="gdot" style="visibility:hidden" aria-hidden="true"></span>${cThing ? thingSelect(b, cThing, `c-${cThing}`, `c.${cThing}`, c[cThing], "c") : actName(c.action) === RECOVERY ? `<span class="muted self-tg">Themselves</span>` : `<select id="c-target" data-bind="c.target" aria-label="New target">${actName(c.action) === "Coup de Grâce" ? cdgOptions(b, c.target, null, "c") : fighterOptions(b, c.target, { placeholder: cFall ? FLOOR : "Target", skip: actName(c.action) === "Assist" ? noAssist : actName(c.action) === MEDICATE ? ownGangOnly(c.by) : null, only: tp })}</select>`}</div>
+        <div class="who c-tg"><span class="gdot" style="visibility:hidden" aria-hidden="true"></span>${cThing ? thingSelect(b, cThing, `c-${cThing}`, `c.${cThing}`, c[cThing], "c") : actName(c.action) === RECOVERY ? `<span class="muted self-tg">Themselves</span>` : `<select id="c-target" data-bind="c.target" aria-label="New target">${actName(c.action) === "Coup de Grâce" ? cdgOptions(b, c.target, null, "c") : fighterOptions(b, c.target, { placeholder: cFall ? FLOOR : "Target", skip: actName(c.action) === "Assist" ? noAssist : actName(c.action) === MEDICATE ? medicateSkip(b, c.by, null) : null, only: tp })}</select>`}</div>
         <div class="c-res"><select id="c-result" data-bind="c.result" aria-label="New result">${opts(resultsFor(b, null, c.action), resName(c.result))}</select>${woundsBtn(c, "c")}</div>
         <div class="xp c-xp"><span class="tag zero" title="XP this event will give">${c.by ? (preview.na ? "N/A" : preview.xp + " XP") : "–"}</span></div>
         <div class="c-del"><button class="primary" data-act="addEvent" aria-label="Add event" style="padding-inline:10px">Add</button></div>
@@ -5536,7 +5542,6 @@ function setBound(el) {
   if (scope === "c" && parts[1] === "result") { const prev = S.composer.result; if (val !== WOUNDED) delete S.composer.wounds; else if (resName(prev) !== WOUNDED) setTimeout(() => askWounds("c", prev), 0); }
   if (scope === "c") {
     S.composer[parts[1]] = val;
-    if (parts[1] === "by" && actName(S.composer.action) === MEDICATE && S.composer.target && ownGangOnly(val)?.(S.composer.target)) S.composer.target = "";
     if (parts[1] === "action") {
       if (ACTION_DEFAULT_RESULT[val]) S.composer.result = ACTION_DEFAULT_RESULT[val];
       else if (!resultsFor(b, null, val).includes(resName(S.composer.result))) S.composer.result = "Seriously Injured";
@@ -5546,7 +5551,6 @@ function setBound(el) {
       S.cdgAll = null;
       if (FALL_ACTIONS.has(val) && !FALL_RESULTS.includes(resName(S.composer.result))) S.composer.result = "Seriously Injured";
       if (val === "Assist" && noAssist(S.composer.target)) S.composer.target = "";
-      if (val === MEDICATE && S.composer.target && ownGangOnly(S.composer.by)?.(S.composer.target)) S.composer.target = "";
       if (val === RECOVERY) S.composer.target = "";
     }
     return "rerender";

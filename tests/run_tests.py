@@ -1570,6 +1570,36 @@ def t_medicate_recovery():
     return out
 
 
+def t_medicate_targets():
+    """Medicates can only target fighters of the action taker's own gang who are still up (active or Suppressed): not someone
+    Seriously Injured (until they recover) or taken Out of Action at that point."""
+    out = []
+    pg = page('claude')
+    bid = new_battle(pg)
+    k = pg.evaluate("S.gangs.kyn.fighters.filter(f => !isGone(f) && canEarnXp(f.id)).slice(0, 4).map(f => f.id)")
+    f1 = pg.evaluate("S.gangs.fangs.fighters.find(f => !isGone(f) && canEarnXp(f.id)).id")
+    def shoot(tg, res):
+        pg.select_option('#c-by', f1); pg.select_option('#c-action', 'Shoot'); pg.select_option('#c-target', tg); pg.select_option('#c-result', res); pg.click('#view [data-act=addEvent]'); pg.wait_for_timeout(200)
+    shoot(k[1], 'Seriously Injured'); shoot(k[2], 'Suppressed'); shoot(k[3], 'Out of Action')
+    pg.select_option('#c-by', k[0]); pg.select_option('#c-action', 'Medicate'); pg.wait_for_timeout(150)
+    tg = pg.evaluate("[...document.querySelectorAll('#c-target option')].map(o => o.value).filter(Boolean)")
+    if k[1] in tg: out.append('a Seriously Injured fighter can be medicated')
+    if k[3] in tg: out.append('a fighter Out of Action can be medicated')
+    if k[2] not in tg: out.append('a Suppressed fighter cannot be medicated')
+    if k[0] not in tg: out.append('an active fighter of the gang cannot be medicated')
+    if f1 in tg: out.append('a fighter of another gang can be medicated')
+    # once recovered, they can be medicated again
+    pg.select_option('#c-by', k[1]); pg.wait_for_timeout(100); pg.select_option('#c-result', 'Recovered'); pg.click('#view [data-act=addEvent]'); pg.wait_for_timeout(200)
+    pg.select_option('#c-by', k[0]); pg.select_option('#c-action', 'Medicate'); pg.wait_for_timeout(150)
+    if k[1] not in pg.evaluate("[...document.querySelectorAll('#c-target option')].map(o => o.value)"): out.append('a fighter who recovered still cannot be medicated')
+    # a chosen target who is then Seriously Injured is dropped from the add row
+    pg.select_option('#c-target', k[2]); shoot(k[2], 'Seriously Injured')
+    pg.select_option('#c-by', k[0]); pg.select_option('#c-action', 'Medicate'); pg.wait_for_timeout(150)
+    if pg.evaluate('S.composer.target') == k[2]: out.append('the add row kept a target who is now Seriously Injured')
+    out += pg.errors; close(pg)
+    return out
+
+
 TESTS = {'syntax': t_syntax, 'equipment': t_equipment, 'every-view': t_every_view, 'injection': t_injection,
          'typing-during-save': t_typing_during_save, 'two-editors': t_two_editors, 'critical-injury': t_critical_injury,
          'map-setup': t_map_setup, 'missing-gang': t_missing_gang, 'log-record-purchases': t_log_record_purchases, 'laptop-build': t_laptop_build,
@@ -1587,7 +1617,8 @@ TESTS = {'syntax': t_syntax, 'equipment': t_equipment, 'every-view': t_every_vie
          'custom-sequence': t_custom_sequence, 'objectives-objects': t_objectives_objects, 'action-groups': t_action_groups,
          'taking-part': t_taking_part, 'coup-de-grace': t_coup_de_grace, 'log-buttons': t_log_buttons,
          'avail-note-spacing': t_avail_note_spacing, 'unavailable-chips': t_unavailable_chips,
-         'history-out': t_history_out, 'wounded': t_wounded, 'medicate-recovery': t_medicate_recovery}
+         'history-out': t_history_out, 'wounded': t_wounded, 'medicate-recovery': t_medicate_recovery,
+         'medicate-targets': t_medicate_targets}
 
 failed = 0
 for name, fn in TESTS.items():
