@@ -7,7 +7,7 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script>window.FB_CONFIG = {"apiKey": "AIzaSyBzlJ3VWoea5h9DXxR9F1MjSQWxu5GafVA", "authDomain": "necromunda-long-salvage.firebaseapp.com", "projectId": "necromunda-long-salvage", "storageBucket": "necromunda-long-salvage.firebasestorage.app", "messagingSenderId": "130016889877", "appId": "1:130016889877:web:fa20c31d89bb5757cd121c"}; window.HOSTED_BUILD = "20261208203605";</script>
+<script>window.FB_CONFIG = {"apiKey": "AIzaSyBzlJ3VWoea5h9DXxR9F1MjSQWxu5GafVA", "authDomain": "necromunda-long-salvage.firebaseapp.com", "projectId": "necromunda-long-salvage", "storageBucket": "necromunda-long-salvage.firebasestorage.app", "messagingSenderId": "130016889877", "appId": "1:130016889877:web:fa20c31d89bb5757cd121c"}; window.HOSTED_BUILD = "20261208204049";</script>
 <title>Long Salvage Battle Log</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -465,6 +465,8 @@ optgroup { font-weight: 700; }
 /* The Action taker and Target fields start after a gang colour square: line their labels up with the fields. */
 .row.head > span:nth-child(2), .row.head > span:nth-child(4) { padding-left: 16px; }
 .row .n { font-family: var(--font-mono); font-size: .75rem; color: var(--muted); text-align: right; }
+/* IBM Plex Mono draws 0 with a dot inside; the XP log's numbers (event numbers, XP and round tags) use the body font's plain 0. */
+.rows .tag, .row .n { font-family: var(--font-body); font-variant-numeric: tabular-nums; }
 /* The event number is also its drag handle. */
 .row .ev-handle { min-height: 0; height: 26px; padding: 0 4px; border: 0; background: none; font-weight: 600; cursor: grab; touch-action: none; border-radius: var(--r); }
 .row .ev-handle::before { content: "⠿"; margin-right: 2px; opacity: .55; }

@@ -1828,6 +1828,22 @@ def t_location_icons():
     return out
 
 
+def t_xp_log_zero():
+    """Battle XP log: numbers (XP tags, event numbers, round tags) use the body font, not IBM Plex Mono with its dotted 0."""
+    out = []
+    pg = page('claude')
+    bid = new_battle(pg)
+    a = pg.evaluate("[...document.querySelectorAll('#c-by option')].map(o => o.value).find(v => v && !v.startsWith('tactic:'))")
+    pg.select_option('#c-by', a); pg.click('#view [data-act=addEvent]'); pg.wait_for_timeout(200)
+    body = pg.evaluate("getComputedStyle(document.documentElement).getPropertyValue('--font-body').trim()")
+    for sel in ('#view .rows .c-xp .tag', '#view .rows .row .n', '#view .rows .round-tag'):
+        f = pg.evaluate(f"(() => {{ const e = document.querySelector('{sel}'); return e ? getComputedStyle(e).fontFamily : null; }})()")
+        if f is None: out.append(f'{sel}: not found')
+        elif 'Plex' in f or f.replace(' ', '').replace('"', '') != body.replace(' ', '').replace('"', ''): out.append(f'{sel}: font {f!r}')
+    out += pg.errors; close(pg)
+    return out
+
+
 TESTS = {'syntax': t_syntax, 'equipment': t_equipment, 'every-view': t_every_view, 'injection': t_injection,
          'typing-during-save': t_typing_during_save, 'two-editors': t_two_editors, 'critical-injury': t_critical_injury,
          'map-setup': t_map_setup, 'missing-gang': t_missing_gang, 'log-record-purchases': t_log_record_purchases, 'laptop-build': t_laptop_build,
@@ -1847,7 +1863,7 @@ TESTS = {'syntax': t_syntax, 'equipment': t_equipment, 'every-view': t_every_vie
          'avail-note-spacing': t_avail_note_spacing, 'unavailable-chips': t_unavailable_chips,
          'history-out': t_history_out, 'wounded': t_wounded, 'medicate-recovery': t_medicate_recovery,
          'medicate-targets': t_medicate_targets, 'priority-picker': t_priority_picker,
-         'beasts-go-with-owner': t_beasts_go_with_owner, 'gang-tactics': t_gang_tactics, 'gang-box-player': t_gang_box_player, 'location-icons': t_location_icons}
+         'beasts-go-with-owner': t_beasts_go_with_owner, 'gang-tactics': t_gang_tactics, 'gang-box-player': t_gang_box_player, 'location-icons': t_location_icons, 'xp-log-zero': t_xp_log_zero}
 
 failed = 0
 for name, fn in TESTS.items():
