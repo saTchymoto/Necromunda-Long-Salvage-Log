@@ -1260,6 +1260,7 @@ def t_taking_part():
     everyone = pg.evaluate("S.gangs.kyn.fighters.length + S.gangs.fangs.fighters.length")
     for sel in ('#c-by', '#c-target'):
         o = pg.evaluate(f"[...document.querySelectorAll('{sel} option')].map(o => [o.value, o.textContent])")
+        o = [x for x in o if not x[0].startswith('tactic:')]   # each player gang's Gang Tactic is offered from the start
         if o != [['', 'Select participating gangers']]: out.append(f'{sel} before anyone is chosen: {o[:3]}')
     if not pg.query_selector('#view .pick-part-hint'): out.append('no hint to select participating gangers')
     for i in (0, 1, -1):
@@ -1267,7 +1268,7 @@ def t_taking_part():
     chosen = pg.evaluate("[...document.querySelectorAll('#view .taking-part .part-chip[aria-pressed=true]')].map(c => [!!c.querySelector('.gdot'), getComputedStyle(c).fontWeight, c.querySelector('.gdot')?.style.background])")
     if len(chosen) < 3 or not all(c[0] for c in chosen) or any(c[1] not in ('500', 'normal', '400') for c in chosen): out.append(f'chosen fighters: {chosen}')
     if pg.evaluate("[...document.querySelectorAll('#view .taking-part .part-chip[aria-pressed=false] .gdot')].length"): out.append('unchosen fighters have colour squares')
-    by = pg.evaluate("[...document.querySelectorAll('#c-by option')].filter(o => o.value).map(o => o.value)")
+    by = pg.evaluate("[...document.querySelectorAll('#c-by option')].filter(o => o.value && !o.value.startsWith('tactic:')).map(o => o.value)")
     tg = pg.evaluate("[...document.querySelectorAll('#c-target option')].filter(o => o.value).map(o => o.value)")
     want = sorted(pg.evaluate('id => S.battles[id].participants', bid))
     if sorted(by) != want or sorted(tg) != want: out.append(f'XP log offers {len(by)} action takers / {len(tg)} targets, not the {len(want)} taking part (everyone: {everyone})')
@@ -1331,7 +1332,7 @@ def t_action_groups():
     # Rams: log one from a vehicle-free fighter at someone and check XP like a normal attack
     pg.evaluate('id => { S.sel = id; S.composer = null; render(); }', bid); pg.wait_for_timeout(150)
     pg.select_option('#c-action', 'Ram'); pg.wait_for_timeout(100)
-    opts = pg.evaluate("[...document.querySelectorAll('#c-by option')].map(o => o.value).filter(Boolean)")
+    opts = pg.evaluate("[...document.querySelectorAll('#c-by option')].map(o => o.value).filter(v => v && !v.startsWith('tactic:'))")
     pg.select_option('#c-by', opts[0])
     tg = pg.evaluate("by => [...document.querySelectorAll('#c-target option')].map(o => o.value).filter(v => v && gangOf(v)?.id !== gangOf(by)?.id)[0]", opts[0])
     pg.select_option('#c-target', tg); pg.select_option('#c-result', 'Seriously Injured')
@@ -1692,6 +1693,74 @@ def t_beasts_go_with_owner():
     return out
 
 
+def t_gang_tactics():
+    """XP log: under each player gang (not NPC sides) the action taker list offers "Gang Tactic 🃏", even before anyone is
+    chosen to take part. Choosing it turns the action into a list of that gang's Gang Tactics. Logging one gives no XP and
+    changes nothing else; it shows in the log, the print report and the text report."""
+    out = []
+    pg = page('claude')
+    npc = pg.evaluate("Object.values(S.gangs).find(g => g.npc)?.id || null")
+    gangs = ('kyn', 'fangs') + ((npc,) if npc else ())
+    bid = new_battle(pg, gangs=gangs, tag=False)
+    groups = pg.evaluate("[...document.querySelectorAll('#c-by optgroup')].map(g => [g.label, [...g.querySelectorAll('option')].map(o => [o.value, o.textContent])])")
+    tac = {lbl: [o for o in opts if o[0].startswith('tactic:')] for lbl, opts in groups}
+    for gid in ('kyn', 'fangs'):
+        lbl = pg.evaluate("id => S.gangs[id].short || S.gangs[id].name", gid)
+        if tac.get(lbl) != [[f'tactic:{gid}', 'Gang Tactic 🃏']]: out.append(f'{gid}: {tac.get(lbl)}')
+        else:
+            first = dict(groups)[lbl][0]
+            if first[0] != f'tactic:{gid}': out.append(f'{gid}: Gang Tactic is not the first option under the gang')
+    if npc:
+        lbl = pg.evaluate("id => S.gangs[id].short || S.gangs[id].name", npc)
+        if any(o for o in tac.get(lbl, [])): out.append('an NPC side offers a Gang Tactic')
+    if pg.evaluate("[...document.querySelectorAll('#c-target option')].some(o => o.value.startsWith('tactic:'))"): out.append('targets offer Gang Tactics')
+    # choose it: the action becomes the gang's tactics
+    pg.select_option('#c-by', 'tactic:kyn'); pg.wait_for_timeout(150)
+    have = pg.evaluate("[...document.querySelectorAll('#c-tactic option')].filter(o => o.value).map(o => o.value)")
+    want = pg.evaluate("id => [...new Set(gangTactics('kyn').filter(t => !t.pc || (S.battles[t.pc]?.date || '') <= S.battles[id].date).map(t => t.name))]", bid)
+    if not want: out.append('kyn has no gang tactics to test with')
+    if sorted(have) != sorted(want): out.append(f'tactics offered {have}, gang has {want}')
+    if pg.query_selector('#c-action') or pg.query_selector('#c-target') or pg.query_selector('#c-result'): out.append('action/target/result lists still shown for a Gang Tactic')
+    if pg.inner_text('#view .composer .c-xp').strip() != 'N/A': out.append(f'composer XP: {pg.inner_text("#view .composer .c-xp")!r}')
+    pg.click('#view [data-act=addEvent]'); pg.wait_for_timeout(150)
+    if pg.evaluate('id => (S.battles[id].events || []).length', bid): out.append('logged a Gang Tactic without choosing one')
+    if want:
+        pg.select_option('#c-tactic', want[0]); pg.wait_for_timeout(150)
+        pg.click('#view [data-act=addEvent]'); pg.wait_for_timeout(200)
+        evs = pg.evaluate('id => S.battles[id].events', bid)
+        e = evs[0] if evs else {}
+        if not (len(evs) == 1 and e.get('action') == 'Gang Tactic' and e.get('gang') == 'kyn' and e.get('tactic') == want[0] and not e.get('by')): out.append(f'event: {evs}')
+        if pg.evaluate('id => S.battles[id].participants || []', bid): out.append('logging a tactic chose someone to take part')
+        if pg.evaluate('id => (S.battles[id].injuries || []).length', bid): out.append('logging a tactic added an injury')
+        if pg.evaluate('id => Object.values(battleXp(S.battles[id])).some(r => r.log)', bid): out.append('a Gang Tactic gave XP')
+        if pg.evaluate("document.getElementById('c-by').value") != '' or pg.query_selector('#c-tactic'): out.append('add row did not go back to a fighter action')
+        row = f"#view .row[data-ev='{e.get('id')}']"
+        if os.environ.get('SHOT'):
+            pg.select_option('#c-by', 'tactic:fangs'); pg.wait_for_timeout(150)
+            pg.locator("xpath=//h2[@id='h-log']/ancestor::section").screenshot(path=os.environ['SHOT'])
+        if pg.evaluate(f"document.querySelector(\"{row} select[data-bind$='.by']\").value") != 'tactic:kyn': out.append('logged row does not show the Gang Tactic')
+        if pg.evaluate(f"document.querySelector(\"{row} select[data-bind$='.tactic']\").value") != want[0]: out.append('logged row does not show the tactic')
+        if pg.inner_text(f"{row} .c-xp").strip().split()[0] != 'N/A': out.append('logged row XP is not N/A')
+        pg.wait_for_timeout(1200)
+        if pg.evaluate("id => window.__store['battles/' + id].events?.[0]?.tactic", bid) != want[0]: out.append('not saved')
+        txt = pg.evaluate("id => reportText(S.battles[id])", bid)
+        if f'Gang Tactic: {want[0]}' not in txt: out.append('text report lacks the Gang Tactic')
+        pg.click('#view [data-act=openPrint]'); pg.wait_for_timeout(300)
+        if want[0] not in pg.inner_text('#print-paper'): out.append('print report lacks the Gang Tactic')
+        pg.keyboard.press('Escape'); pg.wait_for_timeout(100)
+        # turning the row into a fighter's action and back
+        fid = pg.evaluate("Object.values(FIDX).find(f => f.gang === 'kyn' && !isGone(f) && canEarnXp(f.id))?.id")
+        pg.evaluate("([id, f]) => { S.battles[id].participants = [f]; render(); }", [bid, fid]); pg.wait_for_timeout(150)
+        pg.select_option(f"{row} select[data-bind$='.by']", fid); pg.wait_for_timeout(150)
+        e2 = pg.evaluate('id => S.battles[id].events[0]', bid)
+        if e2.get('by') != fid or e2.get('gang') or e2.get('tactic') or e2.get('action') == 'Gang Tactic': out.append(f'to a fighter: {e2}')
+        pg.select_option(f"{row} select[data-bind$='.by']", 'tactic:fangs'); pg.wait_for_timeout(150)
+        e3 = pg.evaluate('id => S.battles[id].events[0]', bid)
+        if e3.get('by') or e3.get('gang') != 'fangs' or e3.get('action') != 'Gang Tactic' or e3.get('tactic'): out.append(f'back to a tactic: {e3}')
+    out += pg.errors; close(pg)
+    return out
+
+
 TESTS = {'syntax': t_syntax, 'equipment': t_equipment, 'every-view': t_every_view, 'injection': t_injection,
          'typing-during-save': t_typing_during_save, 'two-editors': t_two_editors, 'critical-injury': t_critical_injury,
          'map-setup': t_map_setup, 'missing-gang': t_missing_gang, 'log-record-purchases': t_log_record_purchases, 'laptop-build': t_laptop_build,
@@ -1711,7 +1780,7 @@ TESTS = {'syntax': t_syntax, 'equipment': t_equipment, 'every-view': t_every_vie
          'avail-note-spacing': t_avail_note_spacing, 'unavailable-chips': t_unavailable_chips,
          'history-out': t_history_out, 'wounded': t_wounded, 'medicate-recovery': t_medicate_recovery,
          'medicate-targets': t_medicate_targets, 'priority-picker': t_priority_picker,
-         'beasts-go-with-owner': t_beasts_go_with_owner}
+         'beasts-go-with-owner': t_beasts_go_with_owner, 'gang-tactics': t_gang_tactics}
 
 failed = 0
 for name, fn in TESTS.items():
