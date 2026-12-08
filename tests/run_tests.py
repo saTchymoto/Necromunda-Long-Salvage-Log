@@ -1813,12 +1813,12 @@ def t_gang_box_player():
 
 
 def t_location_icons():
-    """Pre-battle sequence, Location: Hive carries a skyscraper (🏢) and Ash Wastes a desert (🏜️), after the name; choosing one still works."""
+    """Pre-battle sequence, Location: Hive carries a gear (⚙️) and Ash Wastes the radioactive sign (☢️), after the name; choosing one still works."""
     out = []
     pg = page('claude')
     bid = new_battle(pg, tag=False)
     chips = pg.evaluate("[...document.querySelectorAll('#view [data-act=setLocation]')].map(c => [c.dataset.id, c.textContent.trim(), c.lastElementChild?.className, c.lastElementChild?.getAttribute('aria-hidden')])")
-    want = [['hive', 'Hive🏢', 'loc-ico', 'true'], ['wastes', 'Ash Wastes🏜️', 'loc-ico', 'true']]
+    want = [['hive', 'Hive⚙️', 'loc-ico', 'true'], ['wastes', 'Ash Wastes☢️', 'loc-ico', 'true']]
     if chips != want: out.append(f'location buttons: {chips}')
     pg.click("#view [data-act=setLocation][data-id=wastes]"); pg.wait_for_timeout(150)
     if pg.evaluate('id => S.battles[id].location', bid) != 'wastes': out.append('choosing Ash Wastes did not set the location')
