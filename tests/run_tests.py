@@ -1350,6 +1350,11 @@ def t_log_buttons():
         st = pg.evaluate(f"(() => {{ const b = document.querySelector('#view [data-act={act}]'); if (!b) return null; const c = getComputedStyle(b); const a = (c.borderTopColor.match(/rgba\\([^)]*,\\s*([\\d.]+)\\)/) || [])[1]; return [c.borderTopStyle, parseFloat(c.borderTopWidth), b.textContent.trim(), a === undefined ? 1 : +a, c.borderTopColor]; }})()")
         if not st: out.append(f'{act}: not found'); continue
         if st[0] == 'none' or st[1] < 1 or st[3] < 0.2: out.append(f'{st[2]!r} has no visible border: {st}')
+    # "End round · start round" sits in the middle of its round's card
+    a = pg.evaluate("S.gangs.kyn.fighters[0].id"); v = pg.evaluate("S.gangs.fangs.fighters[0].id")
+    pg.select_option('#c-by', a); pg.select_option('#c-target', v); pg.click('#view [data-act=addEvent]'); pg.wait_for_timeout(200)
+    off = pg.evaluate("(() => { const b = document.querySelector('#view [data-act=nextRound]')?.getBoundingClientRect(), c = document.querySelector('#view .round.current')?.getBoundingClientRect(); return b && c ? Math.abs((b.left + b.right) / 2 - (c.left + c.right) / 2) : null; })()")
+    if off is None or off > 2: out.append(f'"End round" is not centred in its card (off by {off}px)')
     out += pg.errors; close(pg)
     return out
 
