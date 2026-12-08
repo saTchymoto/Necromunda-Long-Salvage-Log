@@ -7,7 +7,7 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script>window.FB_CONFIG = {"apiKey": "AIzaSyBzlJ3VWoea5h9DXxR9F1MjSQWxu5GafVA", "authDomain": "necromunda-long-salvage.firebaseapp.com", "projectId": "necromunda-long-salvage", "storageBucket": "necromunda-long-salvage.firebasestorage.app", "messagingSenderId": "130016889877", "appId": "1:130016889877:web:fa20c31d89bb5757cd121c"}; window.HOSTED_BUILD = "20261208194443";</script>
+<script>window.FB_CONFIG = {"apiKey": "AIzaSyBzlJ3VWoea5h9DXxR9F1MjSQWxu5GafVA", "authDomain": "necromunda-long-salvage.firebaseapp.com", "projectId": "necromunda-long-salvage", "storageBucket": "necromunda-long-salvage.firebasestorage.app", "messagingSenderId": "130016889877", "appId": "1:130016889877:web:fa20c31d89bb5757cd121c"}; window.HOSTED_BUILD = "20261208200015";</script>
 <title>Long Salvage Battle Log</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -3092,8 +3092,10 @@ function battleAvailNote(b) {
   const out = (b.gangs || []).flatMap(gid => (S.gangs[gid]?.fighters || []).map(f => [f, unavailIn(b, f.id)])).filter(([f, x]) => x && x.s !== "dead" && !isGone(f));
   return out.length ? `<div class="avail-note" role="note"><b>Not available for this battle:</b>${out.map(([f, x]) => `<div><span class="an-who">${gdot(S.gangs[FIDX[f.id]?.gang])}<b>${esc(nameAt(f))}</b></span> – ${esc(availText(x))}</div>`).join("")}</div>` : "";
 }
-/* Beasts, pets and familiars carry a dog after their name in Who is taking part. */
-const beastMark = f => isBeast(f) ? `<span class="beast-mark" aria-hidden="true">🐕</span>` : "";
+/* Beasts, pets and familiars carry a mark after their name in Who is taking part, going by their fighter type (or name):
+   familiars a goblin mask, Techmites a robot, any other beast or pet a dog. */
+const beastIcon = f => { const t = `${f.type || ""} ${f.name || ""}`; return /familiar/i.test(t) ? "👺" : /techmite/i.test(t) ? "🤖" : "🐕"; };
+const beastMark = f => isBeast(f) ? `<span class="beast-mark" aria-hidden="true">${beastIcon(f)}</span>` : "";
 /* How many of a gang's fighters are taking part, for the crew size: a beast, pet or familiar whose owner is taking part
    doesn't count on its own (they're one unit). */
 const partCount = (g, part) => (g.fighters || []).filter(f => part.has(f.id) && !(isBeast(f) && f.owner && f.owner !== f.id && part.has(f.owner))).length;
