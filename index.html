@@ -7,7 +7,7 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script>window.FB_CONFIG = {"apiKey": "AIzaSyBzlJ3VWoea5h9DXxR9F1MjSQWxu5GafVA", "authDomain": "necromunda-long-salvage.firebaseapp.com", "projectId": "necromunda-long-salvage", "storageBucket": "necromunda-long-salvage.firebasestorage.app", "messagingSenderId": "130016889877", "appId": "1:130016889877:web:fa20c31d89bb5757cd121c"}; window.HOSTED_BUILD = "20261208183604";</script>
+<script>window.FB_CONFIG = {"apiKey": "AIzaSyBzlJ3VWoea5h9DXxR9F1MjSQWxu5GafVA", "authDomain": "necromunda-long-salvage.firebaseapp.com", "projectId": "necromunda-long-salvage", "storageBucket": "necromunda-long-salvage.firebasestorage.app", "messagingSenderId": "130016889877", "appId": "1:130016889877:web:fa20c31d89bb5757cd121c"}; window.HOSTED_BUILD = "20261208191644";</script>
 <title>Long Salvage Battle Log</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -2215,11 +2215,14 @@ function fighterOptions(b, selected, opts = {}) {
 const takingPart = b => new Set(participants(b));
 const PICK_PART = "Select participating gangers";
 /* The Gang Tactics a gang can play in a battle: those on its Gang Tactics card (Gangs & fighters tab), leaving out ones
-   developed in a post-cycle after the battle. The one already logged stays listed. */
-function tacticOptions(b, gid, cur) {
-  const names = [...new Set(gangTactics(gid).filter(t => !t.pc || !b.date || (S.battles[t.pc]?.date || "") <= b.date).map(t => t.name))];
+   developed in a post-cycle after the battle. Each can be played once per battle, so ones the gang has already logged in
+   this battle are left out (except on the row that logged it, evId). */
+const tacticsUsed = (b, gid, evId) => new Set((b.events || []).filter(e => e.id !== evId && isTacticEv(e) && e.gang === gid && e.tactic).map(e => e.tactic));
+function tacticOptions(b, gid, cur, evId) {
+  const held = [...new Set(gangTactics(gid).filter(t => !t.pc || !b.date || (S.battles[t.pc]?.date || "") <= b.date).map(t => t.name))];
+  const used = tacticsUsed(b, gid, evId), names = held.filter(n => !used.has(n));
   if (cur && !names.includes(cur)) names.push(cur);
-  return `<option value="">${names.length ? "Choose tactic" : "None on the Gangs tab"}</option>` + names.map(n => `<option value="${esc(n)}"${n === cur ? " selected" : ""}>${esc(n)}</option>`).join("");
+  return `<option value="">${names.length ? "Choose tactic" : held.length ? "All played this battle" : "None on the Gangs tab"}</option>` + names.map(n => `<option value="${esc(n)}"${n === cur ? " selected" : ""}>${esc(n)}</option>`).join("");
 }
 /* Who is Seriously Injured at a point in the battle: their last result logged before that event (or in the whole log) is
    Seriously Injured. Coup de Grâce offers those first; "Choose another fighter…" opens up everyone else taking part. */
@@ -2925,7 +2928,7 @@ function renderLog(b) {
   const tacticRow = (e, i) => `<div class="row tactic-row" data-ev="${e.id}">
       ${handle(e, i)}
       <div class="who c-by">${gdot(S.gangs[e.gang])}<select id="ev-${e.id}-by" data-bind="ev.${e.id}.by" aria-label="Action taker">${fighterOptions(b, TACTIC_BY + e.gang, { only: tp, tactics: true })}</select></div>
-      <div class="c-act"><select id="ev-${e.id}-tactic" data-bind="ev.${e.id}.tactic" aria-label="Gang Tactic played">${tacticOptions(b, e.gang, e.tactic)}</select></div>
+      <div class="c-act"><select id="ev-${e.id}-tactic" data-bind="ev.${e.id}.tactic" aria-label="Gang Tactic played">${tacticOptions(b, e.gang, e.tactic, e.id)}</select></div>
       <div class="who c-tg"><span class="gdot" style="visibility:hidden" aria-hidden="true"></span><span class="muted self-tg">–</span></div>
       <div class="c-res"><span class="muted self-tg">–</span></div>
       <div class="xp c-xp"><span class="tag zero" title="Gang Tactics give no XP">N/A</span><button class="ghost" data-act="editXp" data-id="${e.id}" title="Add a note" aria-label="Add a note">✎</button></div>
@@ -2940,6 +2943,7 @@ function renderLog(b) {
   /* A Gang Tactic chosen in the add row; dropped if that gang has left the battle or become an NPC side. */
   if (isTacticEv(c) && !((b.gangs || []).includes(c.gang) && S.gangs[c.gang] && !S.gangs[c.gang].npc)) Object.assign(c, { action: "Shoot", gang: undefined, tactic: undefined, result: "Seriously Injured" });
   const cTac = isTacticEv(c);
+  if (cTac && c.tactic && tacticsUsed(b, c.gang, null).has(c.tactic)) c.tactic = "";
   /* A Seriously Injured action taker can only attempt recovery; anyone else can't. */
   const cSI = !!c.by && seriouslyInjured(b, null).has(c.by);
   if (cTac) { /* the add row is a Gang Tactic: no action, target or result to keep in step */ }
@@ -2953,7 +2957,7 @@ function renderLog(b) {
   const composer = `<div class="row composer">
         <span class="n">+</span>
         <div class="who c-by">${cTac ? gdot(S.gangs[c.gang]) : `<span class="gdot" style="visibility:hidden" aria-hidden="true"></span>`}<select id="c-by" data-bind="c.by" aria-label="New action taker">${fighterOptions(b, cTac ? TACTIC_BY + c.gang : c.by, { placeholder: tp.size ? "Action taker" : PICK_PART, skip: bySkip(b, c.action, null), only: tp, tactics: true })}</select></div>
-        ${cTac ? `<div class="c-act"><select id="c-tactic" data-bind="c.tactic" aria-label="Gang Tactic played">${tacticOptions(b, c.gang, c.tactic)}</select></div>
+        ${cTac ? `<div class="c-act"><select id="c-tactic" data-bind="c.tactic" aria-label="Gang Tactic played">${tacticOptions(b, c.gang, c.tactic, null)}</select></div>
         <div class="who c-tg"><span class="gdot" style="visibility:hidden" aria-hidden="true"></span><span class="muted self-tg">–</span></div>
         <div class="c-res"><span class="muted self-tg">–</span></div>
         <div class="xp c-xp"><span class="tag zero" title="Gang Tactics give no XP">N/A</span></div>` : `<div class="c-act"><select id="c-action" data-bind="c.action" aria-label="New action">${actionOptions(actionsFor(b, null, cSI), actName(c.action))}</select></div>
@@ -6225,6 +6229,7 @@ function act(a, el) {
       const c = S.composer;
       if (isTacticEv(c)) {
         if (!c.tactic) { toast("Pick the Gang Tactic first"); $("#c-tactic")?.focus(); return; }
+        if (tacticsUsed(b, c.gang, null).has(c.tactic)) { toast(`${c.tactic} has already been played this battle`); c.tactic = ""; render(); $("#c-tactic")?.focus(); return; }
         const e = { id: uid("e"), action: GANG_TACTIC, by: "", gang: c.gang, tactic: c.tactic, target: "", result: "", xp: null, bonus: null, note: "" };
         if (usesRounds(b)) e.round = roundCount(b);
         b.events ||= []; b.events.push(e); touch(b);

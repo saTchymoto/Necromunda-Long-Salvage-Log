@@ -1748,6 +1748,28 @@ def t_gang_tactics():
         pg.click('#view [data-act=openPrint]'); pg.wait_for_timeout(300)
         if want[0] not in pg.inner_text('#print-paper'): out.append('print report lacks the Gang Tactic')
         pg.keyboard.press('Escape'); pg.wait_for_timeout(100)
+        # each tactic once per gang per battle: the logged one is gone from the add row, but stays on its own row
+        pg.select_option('#c-by', 'tactic:kyn'); pg.wait_for_timeout(150)
+        left = pg.evaluate("[...document.querySelectorAll('#c-tactic option')].filter(o => o.value).map(o => o.value)")
+        if want[0] in left or sorted(left) != sorted(want[1:]): out.append(f'after playing {want[0]}, the add row offers {left}')
+        rowt = pg.evaluate(f"[...document.querySelectorAll(\"{row} select[data-bind$='.tactic'] option\")].filter(o => o.value).map(o => o.value)")
+        if want[0] not in rowt: out.append('the logged row no longer lists its own tactic')
+        if len(want) > 1:
+            pg.select_option('#c-tactic', want[1]); pg.click('#view [data-act=addEvent]'); pg.wait_for_timeout(200)
+            pg.select_option('#c-by', 'tactic:kyn'); pg.wait_for_timeout(150)
+            r1 = pg.evaluate(f"[...document.querySelectorAll(\"{row} select[data-bind$='.tactic'] option\")].filter(o => o.value).map(o => o.value)")
+            if want[1] in r1: out.append("a row offers a tactic another row already played")
+            left = pg.evaluate("[...document.querySelectorAll('#c-tactic option')].filter(o => o.value).map(o => o.value)")
+            if want[0] in left or want[1] in left: out.append(f'after two tactics the add row offers {left}')
+            fl = pg.evaluate("[...document.querySelectorAll('#c-tactic option')].map(o => o.textContent)")
+            if len(want) == 2 and fl != ['All played this battle']: out.append(f'all played: {fl}')
+            pg.evaluate("id => { S.battles[id].events = S.battles[id].events.slice(0, 1); render(); }", bid); pg.wait_for_timeout(150)
+        # the other gang can still play the same tactic
+        pg.select_option('#c-by', 'tactic:fangs'); pg.wait_for_timeout(150)
+        fw = pg.evaluate("[...new Set(gangTactics('fangs').map(t => t.name))]")
+        fo = pg.evaluate("[...document.querySelectorAll('#c-tactic option')].filter(o => o.value).map(o => o.value)")
+        if sorted(fo) != sorted(pg.evaluate("id => [...new Set(gangTactics('fangs').filter(t => !t.pc || (S.battles[t.pc]?.date || '') <= S.battles[id].date).map(t => t.name))]", bid)): out.append(f'fangs offered {fo} of {fw}')
+        pg.select_option('#c-by', ''); pg.wait_for_timeout(100)
         # turning the row into a fighter's action and back
         fid = pg.evaluate("Object.values(FIDX).find(f => f.gang === 'kyn' && !isGone(f) && canEarnXp(f.id))?.id")
         pg.evaluate("([id, f]) => { S.battles[id].participants = [f]; render(); }", [bid, fid]); pg.wait_for_timeout(150)
