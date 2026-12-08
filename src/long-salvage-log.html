@@ -3079,6 +3079,8 @@ function battleAvailNote(b) {
   const out = (b.gangs || []).flatMap(gid => (S.gangs[gid]?.fighters || []).map(f => [f, unavailIn(b, f.id)])).filter(([f, x]) => x && x.s !== "dead" && !isGone(f));
   return out.length ? `<div class="avail-note" role="note"><b>Not available for this battle:</b>${out.map(([f, x]) => `<div><span class="an-who">${gdot(S.gangs[FIDX[f.id]?.gang])}<b>${esc(nameAt(f))}</b></span> – ${esc(availText(x))}</div>`).join("")}</div>` : "";
 }
+/* Beasts, pets and familiars carry a dog after their name in Who is taking part. */
+const beastMark = f => isBeast(f) ? `<span class="beast-mark" aria-hidden="true">🐕</span>` : "";
 /* How many of a gang's fighters are taking part, for the crew size: a beast, pet or familiar whose owner is taking part
    doesn't count on its own (they're one unit). */
 const partCount = (g, part) => (g.fighters || []).filter(f => part.has(f.id) && !(isBeast(f) && f.owner && f.owner !== f.id && part.has(f.owner))).length;
@@ -3094,9 +3096,9 @@ function renderTakingPart(b, realGangs) {
     const shown = (g.fighters || []).filter(f => (!isGone(f) && !(b.location === "hive" && ["crew", "vehicle"].includes(f.role))) || part.has(f.id));
     const chip = (f, dot = true) => {
       const on = part.has(f.id), locked = auto.has(f.id), ua = !on && !isPC(b) && unavailIn(b, f.id);
-      if (marking && !ua) return `<button class="chip part-chip${on ? " locked" : ""}" data-act="toggleOut" data-id="${esc(f.id)}" aria-pressed="false" ${on ? `title="Taking part, so they weren't out"` : ""}>${on && dot ? gdot(g) : ""}${esc(nameAt(f))}</button>`;
-      if (ua) return `<button class="chip part-chip unavail" data-act="${marking ? "toggleOut" : "togglePart"}" data-id="${esc(f.id)}" aria-pressed="${marking && ua.manual === "hand"}" aria-disabled="${!marking}" title="${esc(availText(ua))}">${esc(nameAt(f))}<span class="unavail-x" aria-hidden="true">✕</span><span class="sr-only"> (can't take part: ${esc(availText(ua, true))})</span></button>`;
-      return `<button class="chip part-chip${locked ? " locked" : ""}" data-act="togglePart" data-id="${esc(f.id)}" aria-pressed="${on}" ${locked ? `title="In the XP log or injuries, so they're taking part"` : ""}>${on && dot ? gdot(g) : ""}${esc(nameAt(f))}${canEarnXp(f.id) ? "" : `<span class="x">no XP</span>`}</button>`;
+      if (marking && !ua) return `<button class="chip part-chip${on ? " locked" : ""}" data-act="toggleOut" data-id="${esc(f.id)}" aria-pressed="false" ${on ? `title="Taking part, so they weren't out"` : ""}>${on && dot ? gdot(g) : ""}${esc(nameAt(f))}${beastMark(f)}</button>`;
+      if (ua) return `<button class="chip part-chip unavail" data-act="${marking ? "toggleOut" : "togglePart"}" data-id="${esc(f.id)}" aria-pressed="${marking && ua.manual === "hand"}" aria-disabled="${!marking}" title="${esc(availText(ua))}">${esc(nameAt(f))}${beastMark(f)}<span class="unavail-x" aria-hidden="true">✕</span><span class="sr-only"> (can't take part: ${esc(availText(ua, true))})</span></button>`;
+      return `<button class="chip part-chip${locked ? " locked" : ""}" data-act="togglePart" data-id="${esc(f.id)}" aria-pressed="${on}" ${locked ? `title="In the XP log or injuries, so they're taking part"` : ""}>${on && dot ? gdot(g) : ""}${esc(nameAt(f))}${beastMark(f)}${canEarnXp(f.id) ? "" : `<span class="x">no XP</span>`}</button>`;
     };
     /* A beast, pet or familiar sits right after its owner, in one group. While the whole group takes part it shares one
        border (and one colour square), since they're chosen together. */

@@ -1669,6 +1669,11 @@ def t_beasts_go_with_owner():
     if not gi: out.append('owner and beast are not grouped together')
     elif gi['ids'][:1] != [owner] or beast not in gi['ids']: out.append(f'group order: {gi["ids"]}')
     elif gi['joined']: out.append('group joined before anyone was chosen')
+    marks = pg.evaluate("[...document.querySelectorAll('#view .taking-part .part-chip')].map(c => [c.dataset.id, !!c.querySelector('.beast-mark'), c.querySelector('.beast-mark')?.textContent, (c.querySelector('.beast-mark')?.previousSibling?.textContent || '')])")
+    beasts = set(pg.evaluate("Object.values(FIDX).filter(isBeast).map(f => f.id)"))
+    for fid, has, txt, before in marks:
+        if has != (fid in beasts): out.append(f'{fid}: dog shown={has}, beast={fid in beasts}')
+        elif has and (txt != '🐕' or before != pg.evaluate("id => nameAt(FIDX[id])", fid)): out.append(f'{fid}: dog {txt!r} not right after the name ({before!r})')
     count = lambda: pg.evaluate("o => { const tp = document.querySelector(`#view .taking-part .part-chip[data-id='${o}']`).closest('.chips').previousElementSibling; return tp.querySelector('.mono').textContent.trim(); }", owner)
     click(owner); pg.wait_for_timeout(150)
     if beast not in chosen(): out.append('choosing the owner did not choose their beast')
