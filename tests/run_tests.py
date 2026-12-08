@@ -1600,6 +1600,42 @@ def t_medicate_targets():
     return out
 
 
+def t_priority_picker():
+    """Won priority sits in the Battle XP log, under its title and above the log, as one button per gang (not a dropdown, and
+    no longer in the Pre-battle sequence). The gang that won it shows a die after its name; clicking another moves it;
+    clicking it again clears it. It saves and shows in the reports. Older battles show what they had."""
+    out = []
+    pg = page('claude')
+    bid = new_battle(pg)
+    if pg.query_selector('#b-priority'): out.append('the old Won priority dropdown is still there')
+    sec = "document.getElementById('h-log').closest('section')"
+    place = pg.evaluate(f"(() => {{ const s = {sec}, p = s.querySelector('.prio-pick'), h = s.querySelector('.block-head'), r = s.querySelector('.rows'); if (!p) return 'missing'; return (h.compareDocumentPosition(p) & 4) && (p.compareDocumentPosition(r) & 4) ? 'ok' : 'wrong place'; }})()")
+    if place != 'ok': out.append(f'priority picker: {place}')
+    chips = lambda: pg.evaluate("[...document.querySelectorAll('#view .prio-chip')].map(c => [c.dataset.id, c.getAttribute('aria-pressed'), c.textContent.trim(), !!c.querySelector('.gdot')])")
+    if [c[0] for c in chips()] != ['kyn', 'fangs'] or not all(c[3] for c in chips()): out.append(f'buttons: {chips()}')
+    pg.click("#view .prio-chip[data-id='kyn']"); pg.wait_for_timeout(150)
+    c = chips()
+    if c[0][1] != 'true' or not c[0][2].endswith('🎲') or '🎲' in c[1][2]: out.append(f'after choosing Kyn: {c}')
+    if pg.evaluate("(() => { const ch = document.querySelector(\"#view .prio-chip[data-id='kyn']\"); return ch.lastElementChild.classList.contains('prio-die'); })()") is not True: out.append('the die is not after the name')
+    pg.click("#view .prio-chip[data-id='fangs']"); pg.wait_for_timeout(150)
+    c = chips()
+    if c[1][1] != 'true' or c[0][1] != 'false' or '🎲' in c[0][2]: out.append(f'after choosing the Fangs: {c}')
+    pg.wait_for_timeout(1300)
+    if pg.evaluate('id => window.__store["battles/" + id].priority', bid) != 'fangs': out.append('priority not saved')
+    pg.click('#view [data-act=openPrint]'); pg.wait_for_timeout(300)
+    if 'Won priority' not in pg.inner_text('#print-paper'): out.append('print report lacks Won priority')
+    pg.keyboard.press('Escape')
+    pg.click("#view .prio-chip[data-id='fangs']"); pg.wait_for_timeout(150)
+    if any(x[1] == 'true' for x in chips()): out.append('clicking the chosen gang again did not clear it')
+    old = pg.evaluate("Object.keys(S.battles).find(id => S.battles[id].priority && !isPC(S.battles[id]))")
+    if old:
+        pg.evaluate('id => { S.sel = id; render(); }', old); pg.wait_for_timeout(150)
+        want = pg.evaluate('id => S.battles[id].priority', old)
+        if [x[0] for x in chips() if x[1] == 'true'] != [want]: out.append(f'an older battle does not show its priority ({want})')
+    out += pg.errors; close(pg)
+    return out
+
+
 TESTS = {'syntax': t_syntax, 'equipment': t_equipment, 'every-view': t_every_view, 'injection': t_injection,
          'typing-during-save': t_typing_during_save, 'two-editors': t_two_editors, 'critical-injury': t_critical_injury,
          'map-setup': t_map_setup, 'missing-gang': t_missing_gang, 'log-record-purchases': t_log_record_purchases, 'laptop-build': t_laptop_build,
@@ -1618,7 +1654,7 @@ TESTS = {'syntax': t_syntax, 'equipment': t_equipment, 'every-view': t_every_vie
          'taking-part': t_taking_part, 'coup-de-grace': t_coup_de_grace, 'log-buttons': t_log_buttons,
          'avail-note-spacing': t_avail_note_spacing, 'unavailable-chips': t_unavailable_chips,
          'history-out': t_history_out, 'wounded': t_wounded, 'medicate-recovery': t_medicate_recovery,
-         'medicate-targets': t_medicate_targets}
+         'medicate-targets': t_medicate_targets, 'priority-picker': t_priority_picker}
 
 failed = 0
 for name, fn in TESTS.items():

@@ -347,7 +347,11 @@ section.block { background: var(--panel); border: 1px solid var(--line); border-
 .part-chip.unavail { cursor: not-allowed; color: var(--muted); border-style: dashed; }
 .part-chip .unavail-x { color: var(--ooa); font-weight: 700; }
 .mark-out { padding: 6px 8px; border: 1px dashed var(--line); border-radius: var(--r); color: var(--ink); }
-.mark-out, .mark-out-btn { margin-top: 18px; }   /* a clear gap below the last gang's fighters */
+.mark-out, .mark-out-btn { margin-top: 18px; }
+.prio-pick { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: .85rem; }
+.prio-pick > .muted { margin-right: 4px; }
+.prio-chip[aria-pressed="true"] { font-weight: 500; }
+.prio-die { font-size: 1rem; line-height: 1; }   /* a clear gap below the last gang's fighters */
 #name-dlg { border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--ink); padding: 16px; width: min(380px, calc(100vw - 32px)); box-sizing: border-box; }
 #name-dlg::backdrop { background: rgba(0,0,0,.35); }
 #name-dlg h3 { margin: 0 0 10px; font-size: 1rem; }
@@ -2629,9 +2633,6 @@ function renderSheetInner(b) {
     ${heldAtStartField(b)}
     ${renderGangSides(b)}
     ${usesConflictSeq(b) ? renderConflict(b, realGangs) : renderCrews(b, realGangs) + renderTakingPart(b, realGangs) + (isConflict(b) ? `<p class="muted" style="margin:0;font-size:.8rem">Logged before ${esc(fmtDate(CONFLICT_SEQ_FROM))}, so this battle keeps the older pre-battle sequence.</p>` : "")}
-    <div class="grid-fields">
-      <label class="field">Won priority<select id="b-priority" data-bind="b.priority">${gangOpts(realGangs, b.priority)}</select></label>
-    </div>
     ${b.location === "hive" ? "" : renderTreach(b)}
     <div class="vis-row">
       <label class="field vis-mode">Visibility<select id="b-vis-mode" data-bind="b.visibilityMode">${opts([["", "Normal"], ["fixed", "Fixed distance"], ["random", "Randomised"]], visMode(b))}</select></label>
@@ -2846,6 +2847,12 @@ async function thingRename(kind, v, back) {
   }
   touch(b); render(); back?.focus();
 }
+/* Won priority: one button per gang in the battle, above the XP log; the gang that won it carries a die. Click again to clear. */
+function prioPicker(b) {
+  const gs = (b.gangs || []).filter(id => S.gangs[id]); if (!gs.length) return "";
+  return `<div class="prio-pick" role="group" aria-label="Won priority"><span class="muted">Won priority</span>${gs.map(id => { const on = b.priority === id;
+    return `<button class="chip prio-chip" data-act="setPriority" data-id="${esc(id)}" aria-pressed="${on}">${gdot(S.gangs[id])}${esc(S.gangs[id].short || S.gangs[id].name)}${on ? `<span class="prio-die" aria-hidden="true">🎲</span>` : ""}</button>`; }).join("")}</div>`;
+}
 function renderLog(b) {
   const evRow = (e, i) => {
     const x = eventXp(e, b);
@@ -2908,6 +2915,7 @@ function renderLog(b) {
     ${battleAvailNote(b)}
     <div class="block-head"><h2 id="h-log"><span class="step">2</span>Battle XP log</h2>
       ${newXpRules(b) ? `<span class="muted" style="font-size:.85rem">XP rules from ${esc(fmtDate(XP_RULES_FROM))}: +1 XP for taking a Leader, Champion, Brute or Vehicle Out of Action</span>` : `<label class="check"><input type="checkbox" id="b-ldr" data-bind="b.leaderBonus"${b.leaderBonus ? " checked" : ""}> +1 XP for taking a Leader or Champion Out of Action</label>`}</div>
+    ${prioPicker(b)}
     ${(b.gangs || []).length ? "" : `<p class="muted">Pick the gangs in this battle above to fill the fighter lists.</p>`}
     <div class="rows">
       <div class="row head"><span></span><span>Action taker</span><span>Action</span><span>Target</span><span>Result</span><span style="text-align:right">XP</span><span></span></div>
@@ -6122,6 +6130,7 @@ function act(a, el) {
     case "rollTreach": b.treachRoll = "" + d6() + d6(); if (b.treachRoll !== "66") b.treachExtra = ""; touch(b); render(); return;
     case "rollTreachExtra": { const n = d6(), out = []; while (out.length < n) { const v = "" + d6() + d6(); if (v !== "66") out.push(v); } b.treachExtra = out.join(", "); touch(b); render(); toast(`D6 = ${n}: ${n} more condition${n > 1 ? "s" : ""}`); return; }
     case "setLocation": b.location = b.location === id ? "" : id; touch(b); render(); return;
+    case "setPriority": b.priority = b.priority === id ? "" : id; touch(b); render(); $(`#view .prio-chip[data-id="${id}"]`)?.focus(); return;
     case "addEvent": {
       const c = S.composer;
       if (!c.by && !c.target) { toast("Pick an action taker or a target first"); $("#c-by")?.focus(); return; }
