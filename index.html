@@ -7,7 +7,7 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script>window.FB_CONFIG = {"apiKey": "AIzaSyBzlJ3VWoea5h9DXxR9F1MjSQWxu5GafVA", "authDomain": "necromunda-long-salvage.firebaseapp.com", "projectId": "necromunda-long-salvage", "storageBucket": "necromunda-long-salvage.firebasestorage.app", "messagingSenderId": "130016889877", "appId": "1:130016889877:web:fa20c31d89bb5757cd121c"}; window.HOSTED_BUILD = "20261208200853";</script>
+<script>window.FB_CONFIG = {"apiKey": "AIzaSyBzlJ3VWoea5h9DXxR9F1MjSQWxu5GafVA", "authDomain": "necromunda-long-salvage.firebaseapp.com", "projectId": "necromunda-long-salvage", "storageBucket": "necromunda-long-salvage.firebasestorage.app", "messagingSenderId": "130016889877", "appId": "1:130016889877:web:fa20c31d89bb5757cd121c"}; window.HOSTED_BUILD = "20261208203300";</script>
 <title>Long Salvage Battle Log</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -2678,7 +2678,7 @@ function renderSheetInner(b) {
     <div class="field" style="font-size:.78rem;color:var(--muted);font-weight:500">Battle type
       <div class="chips" style="margin-top:4px">${BATTLE_KINDS.map(([k, l]) => `<button class="chip" data-act="setKind" data-id="${k}" aria-pressed="${b.kind === k}">${l}</button>`).join("")}</div></div>
     <div class="field" style="font-size:.78rem;color:var(--muted);font-weight:500">Location
-      <div class="chips" style="margin-top:4px">${[["hive", "Hive"], ["wastes", "Ash Wastes"]].map(([k, l]) => `<button class="chip" data-act="setLocation" data-id="${k}" aria-pressed="${b.location === k}">${l}</button>`).join("")}${b.location === "hive" ? `<span class="muted" style="font-size:.8rem;align-self:center">Fought indoors: no crew or vehicles, and no treacherous conditions.</span>` : ""}</div></div>
+      <div class="chips" style="margin-top:4px">${[["hive", "Hive", "🏢"], ["wastes", "Ash Wastes", "🏜️"]].map(([k, l, ic]) => `<button class="chip" data-act="setLocation" data-id="${k}" aria-pressed="${b.location === k}">${l}<span class="loc-ico" aria-hidden="true">${ic}</span></button>`).join("")}${b.location === "hive" ? `<span class="muted" style="font-size:.8rem;align-self:center">Fought indoors: no crew or vehicles, and no treacherous conditions.</span>` : ""}</div></div>
     ${isConflict(b) ? renderStake(b) : ""}
     ${heldAtStartField(b)}
     ${renderGangSides(b)}

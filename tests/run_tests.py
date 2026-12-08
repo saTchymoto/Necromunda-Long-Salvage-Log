@@ -1812,6 +1812,22 @@ def t_gang_box_player():
     return out
 
 
+def t_location_icons():
+    """Pre-battle sequence, Location: Hive carries a skyscraper (🏢) and Ash Wastes a desert (🏜️), after the name; choosing one still works."""
+    out = []
+    pg = page('claude')
+    bid = new_battle(pg, tag=False)
+    chips = pg.evaluate("[...document.querySelectorAll('#view [data-act=setLocation]')].map(c => [c.dataset.id, c.textContent.trim(), c.lastElementChild?.className, c.lastElementChild?.getAttribute('aria-hidden')])")
+    want = [['hive', 'Hive🏢', 'loc-ico', 'true'], ['wastes', 'Ash Wastes🏜️', 'loc-ico', 'true']]
+    if chips != want: out.append(f'location buttons: {chips}')
+    pg.click("#view [data-act=setLocation][data-id=wastes]"); pg.wait_for_timeout(150)
+    if pg.evaluate('id => S.battles[id].location', bid) != 'wastes': out.append('choosing Ash Wastes did not set the location')
+    if pg.get_attribute("#view [data-act=setLocation][data-id=wastes]", 'aria-pressed') != 'true': out.append('Ash Wastes not shown as chosen')
+    if os.environ.get('SHOT'): pg.locator("#view [data-act=setLocation][data-id=wastes]").locator('xpath=..').screenshot(path=os.environ['SHOT'])
+    out += pg.errors; close(pg)
+    return out
+
+
 TESTS = {'syntax': t_syntax, 'equipment': t_equipment, 'every-view': t_every_view, 'injection': t_injection,
          'typing-during-save': t_typing_during_save, 'two-editors': t_two_editors, 'critical-injury': t_critical_injury,
          'map-setup': t_map_setup, 'missing-gang': t_missing_gang, 'log-record-purchases': t_log_record_purchases, 'laptop-build': t_laptop_build,
@@ -1831,7 +1847,7 @@ TESTS = {'syntax': t_syntax, 'equipment': t_equipment, 'every-view': t_every_vie
          'avail-note-spacing': t_avail_note_spacing, 'unavailable-chips': t_unavailable_chips,
          'history-out': t_history_out, 'wounded': t_wounded, 'medicate-recovery': t_medicate_recovery,
          'medicate-targets': t_medicate_targets, 'priority-picker': t_priority_picker,
-         'beasts-go-with-owner': t_beasts_go_with_owner, 'gang-tactics': t_gang_tactics, 'gang-box-player': t_gang_box_player}
+         'beasts-go-with-owner': t_beasts_go_with_owner, 'gang-tactics': t_gang_tactics, 'gang-box-player': t_gang_box_player, 'location-icons': t_location_icons}
 
 failed = 0
 for name, fn in TESTS.items():

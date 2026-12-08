@@ -2665,7 +2665,7 @@ function renderSheetInner(b) {
     <div class="field" style="font-size:.78rem;color:var(--muted);font-weight:500">Battle type
       <div class="chips" style="margin-top:4px">${BATTLE_KINDS.map(([k, l]) => `<button class="chip" data-act="setKind" data-id="${k}" aria-pressed="${b.kind === k}">${l}</button>`).join("")}</div></div>
     <div class="field" style="font-size:.78rem;color:var(--muted);font-weight:500">Location
-      <div class="chips" style="margin-top:4px">${[["hive", "Hive"], ["wastes", "Ash Wastes"]].map(([k, l]) => `<button class="chip" data-act="setLocation" data-id="${k}" aria-pressed="${b.location === k}">${l}</button>`).join("")}${b.location === "hive" ? `<span class="muted" style="font-size:.8rem;align-self:center">Fought indoors: no crew or vehicles, and no treacherous conditions.</span>` : ""}</div></div>
+      <div class="chips" style="margin-top:4px">${[["hive", "Hive", "🏢"], ["wastes", "Ash Wastes", "🏜️"]].map(([k, l, ic]) => `<button class="chip" data-act="setLocation" data-id="${k}" aria-pressed="${b.location === k}">${l}<span class="loc-ico" aria-hidden="true">${ic}</span></button>`).join("")}${b.location === "hive" ? `<span class="muted" style="font-size:.8rem;align-self:center">Fought indoors: no crew or vehicles, and no treacherous conditions.</span>` : ""}</div></div>
     ${isConflict(b) ? renderStake(b) : ""}
     ${heldAtStartField(b)}
     ${renderGangSides(b)}
