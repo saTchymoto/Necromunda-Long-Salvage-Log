@@ -346,6 +346,12 @@ section.block { background: var(--panel); border: 1px solid var(--line); border-
 .part-chip[aria-pressed="true"] { font-weight: 500; }
 .part-chip.unavail { cursor: not-allowed; color: var(--muted); border-style: dashed; }
 .part-chip .unavail-x { color: var(--ooa); font-weight: 700; }
+.part-group { display: inline-flex; flex-wrap: wrap; gap: 3px; align-items: center; border: 1px solid transparent; border-radius: 999px; }
+.part-group.joined { gap: 0; border-color: var(--ink); background: var(--sunk); }
+.part-group.joined .part-chip { border-color: transparent; background: transparent; }
+.part-group.joined .part-chip:not(:last-child) { padding-right: 4px; }
+.part-group.joined .part-chip + .part-chip { padding-left: 4px; }
+.part-group.joined .part-chip + .part-chip::before { content: "+"; color: var(--muted); font-weight: 400; }
 .mark-out { padding: 6px 8px; border: 1px dashed var(--line); border-radius: var(--r); color: var(--ink); }
 .mark-out, .mark-out-btn { margin-top: 18px; }
 .prio-pick { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: .85rem; }
@@ -3038,11 +3044,21 @@ function renderTakingPart(b, realGangs) {
   const partChips = realGangs.map(gid => {
     const g = S.gangs[gid];
     /* Fighters who can't take part (In Recovery, Critically Injured, Captured) are listed too, with a red cross, and can't be chosen. */
-    const chips = (g.fighters || []).filter(f => (!isGone(f) && !(b.location === "hive" && ["crew", "vehicle"].includes(f.role))) || part.has(f.id)).map(f => {
+    const shown = (g.fighters || []).filter(f => (!isGone(f) && !(b.location === "hive" && ["crew", "vehicle"].includes(f.role))) || part.has(f.id));
+    const chip = (f, dot = true) => {
       const on = part.has(f.id), locked = auto.has(f.id), ua = !on && !isPC(b) && unavailIn(b, f.id);
-      if (marking && !ua) return `<button class="chip part-chip${on ? " locked" : ""}" data-act="toggleOut" data-id="${esc(f.id)}" aria-pressed="false" ${on ? `title="Taking part, so they weren't out"` : ""}>${on ? gdot(g) : ""}${esc(nameAt(f))}</button>`;
+      if (marking && !ua) return `<button class="chip part-chip${on ? " locked" : ""}" data-act="toggleOut" data-id="${esc(f.id)}" aria-pressed="false" ${on ? `title="Taking part, so they weren't out"` : ""}>${on && dot ? gdot(g) : ""}${esc(nameAt(f))}</button>`;
       if (ua) return `<button class="chip part-chip unavail" data-act="${marking ? "toggleOut" : "togglePart"}" data-id="${esc(f.id)}" aria-pressed="${marking && ua.manual === "hand"}" aria-disabled="${!marking}" title="${esc(availText(ua))}">${esc(nameAt(f))}<span class="unavail-x" aria-hidden="true">✕</span><span class="sr-only"> (can't take part: ${esc(availText(ua, true))})</span></button>`;
-      return `<button class="chip part-chip${locked ? " locked" : ""}" data-act="togglePart" data-id="${esc(f.id)}" aria-pressed="${on}" ${locked ? `title="In the XP log or injuries, so they're taking part"` : ""}>${on ? gdot(g) : ""}${esc(nameAt(f))}${canEarnXp(f.id) ? "" : `<span class="x">no XP</span>`}</button>`;
+      return `<button class="chip part-chip${locked ? " locked" : ""}" data-act="togglePart" data-id="${esc(f.id)}" aria-pressed="${on}" ${locked ? `title="In the XP log or injuries, so they're taking part"` : ""}>${on && dot ? gdot(g) : ""}${esc(nameAt(f))}${canEarnXp(f.id) ? "" : `<span class="x">no XP</span>`}</button>`;
+    };
+    /* A beast, pet or familiar sits right after its owner, in one group. While the whole group takes part it shares one
+       border (and one colour square), since they're chosen together. */
+    const here = new Set(shown.map(f => f.id)), owned = f => isBeast(f) && f.owner && f.owner !== f.id && here.has(f.owner);
+    const chips = shown.filter(f => !owned(f)).map(f => {
+      const grp = [f, ...shown.filter(x => owned(x) && x.owner === f.id)];
+      if (grp.length === 1) return chip(f);
+      const joined = grp.every(x => part.has(x.id));
+      return `<span class="part-group${joined ? " joined" : ""}" role="group" aria-label="${esc(nameAt(f))} and ${grp.length === 2 ? "their beast" : "their beasts"}">${grp.map((x, i) => chip(x, !joined || i === 0)).join("")}</span>`;
     }).join("");
     return `<div style="display:grid;gap:5px"><div style="display:flex;gap:6px;align-items:center;font-weight:600;font-size:.88rem">${gdot(g)}${esc(g.name)} <span class="muted mono" style="font-weight:400;font-size:.75rem">${(g.fighters || []).filter(f => part.has(f.id)).length} taking part</span></div><div class="chips">${chips}</div></div>`;
   }).join("");

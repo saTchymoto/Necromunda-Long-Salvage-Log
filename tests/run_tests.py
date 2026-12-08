@@ -1658,8 +1658,17 @@ def t_beasts_go_with_owner():
     beast, owner = pairs[0]
     chosen = lambda: set(pg.evaluate('id => S.battles[id].participants || []', bid))
     click = lambda fid: pg.evaluate("id => document.querySelector(`#view .taking-part .part-chip[data-id='${id}']`).click()", fid)
+    grp = "o => { const c = document.querySelector(`#view .taking-part .part-chip[data-id='${o}']`).closest('.part-group'); return c && { joined: c.classList.contains('joined'), ids: [...c.querySelectorAll('.part-chip')].map(x => x.dataset.id), dots: c.querySelectorAll('.gdot').length, border: getComputedStyle(c).borderTopColor, inner: [...c.querySelectorAll('.part-chip')].map(x => getComputedStyle(x).borderTopColor) }; }"
+    gi = pg.evaluate(grp, owner)
+    if not gi: out.append('owner and beast are not grouped together')
+    elif gi['ids'][:1] != [owner] or beast not in gi['ids']: out.append(f'group order: {gi["ids"]}')
+    elif gi['joined']: out.append('group joined before anyone was chosen')
     click(owner); pg.wait_for_timeout(150)
     if beast not in chosen(): out.append('choosing the owner did not choose their beast')
+    gi = pg.evaluate(grp, owner)
+    if not (gi and gi['joined']): out.append('chosen owner and beast do not share one border')
+    elif gi['dots'] != 1 or gi['border'] == 'rgba(0, 0, 0, 0)' or any(c != 'rgba(0, 0, 0, 0)' for c in gi['inner']): out.append(f'joined group look: {gi}')
+    if os.environ.get('SHOT'): pg.locator('#view .taking-part').screenshot(path=os.environ['SHOT'])
     click(owner); pg.wait_for_timeout(150)
     if beast in chosen() or owner in chosen(): out.append('un-choosing the owner left the beast chosen')
     click(beast); pg.wait_for_timeout(150)
