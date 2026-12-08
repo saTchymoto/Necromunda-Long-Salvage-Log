@@ -7,7 +7,7 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script>window.FB_CONFIG = {"apiKey": "AIzaSyBzlJ3VWoea5h9DXxR9F1MjSQWxu5GafVA", "authDomain": "necromunda-long-salvage.firebaseapp.com", "projectId": "necromunda-long-salvage", "storageBucket": "necromunda-long-salvage.firebasestorage.app", "messagingSenderId": "130016889877", "appId": "1:130016889877:web:fa20c31d89bb5757cd121c"}; window.HOSTED_BUILD = "20261207212320";</script>
+<script>window.FB_CONFIG = {"apiKey": "AIzaSyBzlJ3VWoea5h9DXxR9F1MjSQWxu5GafVA", "authDomain": "necromunda-long-salvage.firebaseapp.com", "projectId": "necromunda-long-salvage", "storageBucket": "necromunda-long-salvage.firebasestorage.app", "messagingSenderId": "130016889877", "appId": "1:130016889877:web:fa20c31d89bb5757cd121c"}; window.HOSTED_BUILD = "20261208074632";</script>
 <title>Long Salvage Battle Log</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -357,6 +357,7 @@ section.block { background: var(--panel); border: 1px solid var(--line); border-
 .part-chip.unavail { cursor: not-allowed; color: var(--muted); border-style: dashed; }
 .part-chip .unavail-x { color: var(--ooa); font-weight: 700; }
 .mark-out { padding: 6px 8px; border: 1px dashed var(--line); border-radius: var(--r); color: var(--ink); }
+.mark-out, .mark-out-btn { margin-top: 18px; }   /* a clear gap below the last gang's fighters */
 #name-dlg { border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--ink); padding: 16px; width: min(380px, calc(100vw - 32px)); box-sizing: border-box; }
 #name-dlg::backdrop { background: rgba(0,0,0,.35); }
 #name-dlg h3 { margin: 0 0 10px; font-size: 1rem; }
@@ -3048,7 +3049,7 @@ function renderTakingPart(b, realGangs) {
     ? `<div class="toolbar mark-out" style="font-size:.82rem;font-weight:400"><span>Click each fighter who couldn't take part in this battle, as</span>
         <select id="mark-out-why" aria-label="Why they were out">${opts(Object.entries(OUT_LABEL), S.markOutWhy || "recovery")}</select>
         <button class="primary" data-act="markOut">Done</button></div>`
-    : `<div class="toolbar" style="font-weight:400"><button data-act="markOut" title="For battles logged before the log remembered who was out">Mark who was out…</button></div>`;
+    : `<div class="toolbar mark-out-btn" style="font-weight:400"><button data-act="markOut" title="For battles logged before the log remembered who was out">Mark who was out…</button></div>`;
   return `<div class="field taking-part" style="font-size:.78rem;color:var(--muted);font-weight:500">Who is taking part
       <div style="display:grid;gap:10px;margin-top:6px">${partChips || `<span>Pick gangs first.</span>`}</div>${markBar}</div>`;
 }
@@ -6489,7 +6490,7 @@ function reportTextInner(b) {
 }
 
 /* Build date: stamped automatically each time the laptop file is built (build_standalone.py). */
-const APP_BUILD = "2026-12-07";
+const APP_BUILD = "2026-12-08";
 $("#build-tag").textContent = "Version " + fmtDate(APP_BUILD);
 preloadLogos();
 boot();
