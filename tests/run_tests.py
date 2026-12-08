@@ -1155,11 +1155,12 @@ def t_custom_sequence():
     return out
 
 
-def new_battle(pg, gangs=('kyn', 'fangs')):
-    """Start a new campaign battle with these gangs, the way the New battle button does."""
+def new_battle(pg, gangs=('kyn', 'fangs'), tag=True):
+    """Start a new campaign battle with these gangs, the way the New battle button does. With tag, every fighter of those gangs
+    who can play is chosen under Who is taking part (the XP log lists only those)."""
     pg.evaluate("() => { S.tab = 'battles'; render(); const el = document.createElement('button'); el.dataset.act = 'newBattle'; document.body.appendChild(el); el.click(); el.remove(); }")
     pg.wait_for_timeout(200); bid = pg.evaluate('S.sel')
-    pg.evaluate('([id, g]) => { const b = S.battles[id]; b.gangs = g; b.attacker = [g[0]]; b.defender = [g[1]]; touch(b); render(); }', [bid, list(gangs)]); pg.wait_for_timeout(200)
+    pg.evaluate('([id, g, tag]) => { const b = S.battles[id]; b.gangs = g; b.attacker = [g[0]]; b.defender = [g[1]]; if (tag) b.participants = g.flatMap(gid => S.gangs[gid].fighters.filter(f => !isGone(f) && !unavailIn(b, f.id)).map(f => f.id)); touch(b); render(); }', [bid, list(gangs), tag]); pg.wait_for_timeout(200)
     return bid
 
 
@@ -1251,16 +1252,20 @@ def t_taking_part():
     offers only those fighters (action taker and target); until anyone is chosen it offers everyone."""
     out = []
     pg = page('claude')
-    bid = new_battle(pg)
+    bid = new_battle(pg, tag=False)
     if not pg.evaluate("!!document.querySelector('#view .conflict .taking-part')"): out.append('not inside the Campaign Battle sequence')
     elif pg.evaluate("(() => { const c = document.querySelector('#view .conflict'); const tp = c.querySelector('.taking-part'); const crew = c.querySelector('#b-crewPick'); return !(crew.compareDocumentPosition(tp) & Node.DOCUMENT_POSITION_FOLLOWING); })()"): out.append('not under Crew')
     if 'Who is taking part' not in pg.inner_text('#view .conflict'): out.append('not named "Who is taking part"')
     if 'taking part' in pg.evaluate("document.getElementById('h-post').closest('section').innerText").lower().replace('+1 xp for every fighter who took part', ''): out.append('still in the Post-battle sequence')
-    everyone = pg.evaluate("[...document.querySelectorAll('#c-by option')].filter(o => o.value).length")
+    everyone = pg.evaluate("S.gangs.kyn.fighters.length + S.gangs.fangs.fighters.length")
+    for sel in ('#c-by', '#c-target'):
+        o = pg.evaluate(f"[...document.querySelectorAll('{sel} option')].map(o => [o.value, o.textContent])")
+        if o != [['', 'Select participating gangers']]: out.append(f'{sel} before anyone is chosen: {o[:3]}')
+    if not pg.query_selector('#view .pick-part-hint'): out.append('no hint to select participating gangers')
     for i in (0, 1, -1):
         n = pg.locator('#view .taking-part .part-chip').count(); pg.locator('#view .taking-part .part-chip').nth(i if i >= 0 else n - 1).click(); pg.wait_for_timeout(120)
     chosen = pg.evaluate("[...document.querySelectorAll('#view .taking-part .part-chip[aria-pressed=true]')].map(c => [!!c.querySelector('.gdot'), getComputedStyle(c).fontWeight, c.querySelector('.gdot')?.style.background])")
-    if len(chosen) != 3 or not all(c[0] for c in chosen) or any(c[1] not in ('500', 'normal', '400') for c in chosen): out.append(f'chosen fighters: {chosen}')
+    if len(chosen) < 3 or not all(c[0] for c in chosen) or any(c[1] not in ('500', 'normal', '400') for c in chosen): out.append(f'chosen fighters: {chosen}')
     if pg.evaluate("[...document.querySelectorAll('#view .taking-part .part-chip[aria-pressed=false] .gdot')].length"): out.append('unchosen fighters have colour squares')
     by = pg.evaluate("[...document.querySelectorAll('#c-by option')].filter(o => o.value).map(o => o.value)")
     tg = pg.evaluate("[...document.querySelectorAll('#c-target option')].filter(o => o.value).map(o => o.value)")
@@ -1377,7 +1382,7 @@ def t_unavailable_chips():
     can't be chosen (clicking says why), and aren't offered in the XP log. Leaving Interacts with resets the add row's result."""
     out = []
     pg = page('claude')
-    bid = new_battle(pg)
+    bid = new_battle(pg, tag=False)
     rec_id, cap_id = pg.evaluate("[S.gangs.kyn.fighters[1].id, S.gangs.fangs.fighters[0].id]")
     pg.evaluate("([r, c]) => { const u = unavailIn; window.unavailIn = (bb, id) => id === r ? { s: 'recovery', why: 'Out Cold', from: '' } : id === c ? { s: 'captured', from: '' } : u(bb, id); render(); }", [rec_id, cap_id]); pg.wait_for_timeout(200)
     for fid in (rec_id, cap_id):
@@ -1641,6 +1646,38 @@ def t_priority_picker():
     return out
 
 
+def t_beasts_go_with_owner():
+    """Who is taking part: a beast, pet or familiar always goes with its owner. Choosing the owner chooses their beasts;
+    choosing a beast chooses its owner (and the owner's other beasts); un-choosing either un-chooses them all. A beast can't be
+    chosen if its owner can't take part."""
+    out = []
+    pg = page('claude')
+    bid = new_battle(pg, gangs=('kyn', 'gsc'), tag=False)
+    pairs = pg.evaluate("Object.values(S.gangs).flatMap(g => g.fighters.filter(f => isBeast(f) && f.owner && ['kyn', 'gsc'].includes(g.id)).map(f => [f.id, f.owner]))")
+    if not pairs: out.append('no beasts with owners to test'); close(pg); return out
+    beast, owner = pairs[0]
+    chosen = lambda: set(pg.evaluate('id => S.battles[id].participants || []', bid))
+    click = lambda fid: pg.evaluate("id => document.querySelector(`#view .taking-part .part-chip[data-id='${id}']`).click()", fid)
+    click(owner); pg.wait_for_timeout(150)
+    if beast not in chosen(): out.append('choosing the owner did not choose their beast')
+    click(owner); pg.wait_for_timeout(150)
+    if beast in chosen() or owner in chosen(): out.append('un-choosing the owner left the beast chosen')
+    click(beast); pg.wait_for_timeout(150)
+    if owner not in chosen(): out.append('choosing a beast did not choose its owner')
+    others = [b for b, o in pairs if o == owner and b != beast]
+    if others and not set(others) <= chosen(): out.append("choosing a beast did not choose the owner's other beasts")
+    click(beast); pg.wait_for_timeout(150)
+    if owner in chosen() or beast in chosen(): out.append('un-choosing a beast left its owner chosen')
+    if not pg.evaluate("id => document.querySelector(`#view .taking-part .part-chip[data-id='${id}'] .gdot`) === null", beast): out.append('beast chip still marked')
+    # owner can't take part: neither can the beast
+    pg.evaluate("o => { const u = unavailIn; window.unavailIn = (bb, id) => id === o ? { s: 'recovery', from: '' } : u(bb, id); render(); }", owner); pg.wait_for_timeout(150)
+    click(beast); pg.wait_for_timeout(150)
+    if beast in chosen(): out.append("a beast was chosen while its owner can't take part")
+    if 'so neither can' not in pg.inner_text('#toast'): out.append(f'message: {pg.inner_text("#toast")!r}')
+    out += pg.errors; close(pg)
+    return out
+
+
 TESTS = {'syntax': t_syntax, 'equipment': t_equipment, 'every-view': t_every_view, 'injection': t_injection,
          'typing-during-save': t_typing_during_save, 'two-editors': t_two_editors, 'critical-injury': t_critical_injury,
          'map-setup': t_map_setup, 'missing-gang': t_missing_gang, 'log-record-purchases': t_log_record_purchases, 'laptop-build': t_laptop_build,
@@ -1659,7 +1696,8 @@ TESTS = {'syntax': t_syntax, 'equipment': t_equipment, 'every-view': t_every_vie
          'taking-part': t_taking_part, 'coup-de-grace': t_coup_de_grace, 'log-buttons': t_log_buttons,
          'avail-note-spacing': t_avail_note_spacing, 'unavailable-chips': t_unavailable_chips,
          'history-out': t_history_out, 'wounded': t_wounded, 'medicate-recovery': t_medicate_recovery,
-         'medicate-targets': t_medicate_targets, 'priority-picker': t_priority_picker}
+         'medicate-targets': t_medicate_targets, 'priority-picker': t_priority_picker,
+         'beasts-go-with-owner': t_beasts_go_with_owner}
 
 failed = 0
 for name, fn in TESTS.items():

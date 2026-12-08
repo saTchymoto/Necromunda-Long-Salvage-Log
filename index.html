@@ -7,7 +7,7 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script>window.FB_CONFIG = {"apiKey": "AIzaSyBzlJ3VWoea5h9DXxR9F1MjSQWxu5GafVA", "authDomain": "necromunda-long-salvage.firebaseapp.com", "projectId": "necromunda-long-salvage", "storageBucket": "necromunda-long-salvage.firebasestorage.app", "messagingSenderId": "130016889877", "appId": "1:130016889877:web:fa20c31d89bb5757cd121c"}; window.HOSTED_BUILD = "20261208130610";</script>
+<script>window.FB_CONFIG = {"apiKey": "AIzaSyBzlJ3VWoea5h9DXxR9F1MjSQWxu5GafVA", "authDomain": "necromunda-long-salvage.firebaseapp.com", "projectId": "necromunda-long-salvage", "storageBucket": "necromunda-long-salvage.firebasestorage.app", "messagingSenderId": "130016889877", "appId": "1:130016889877:web:fa20c31d89bb5757cd121c"}; window.HOSTED_BUILD = "20261208133302";</script>
 <title>Long Salvage Battle Log</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -1158,6 +1158,12 @@ function eventXp(e, b) {
   return { xp: base + bonus, base, bonus };
 }
 const bonusText = b => newXpRules(b) ? "a Leader, Champion, Brute or Vehicle" : "a Leader or Champion";
+/* A beast, pet or familiar always goes with its owner: choosing either for a battle chooses the owner and all their beasts. */
+function partyOf(id) {
+  const f = FIDX[id]; if (!f) return [id];
+  const master = isBeast(f) && f.owner && FIDX[f.owner] ? f.owner : id;
+  return [master, ...Object.values(FIDX).filter(x => x.id !== master && x.gang === FIDX[master].gang && isBeast(x) && x.owner === master && !isGone(x)).map(x => x.id)];
+}
 function participants(b) {
   const set = new Set(b.participants || []);
   for (const e of b.events || []) { if (e.by) set.add(e.by); if (e.target) set.add(e.target); }
@@ -2188,9 +2194,10 @@ function fighterOptions(b, selected, opts = {}) {
   }
   return h;
 }
-/* The XP log offers only the fighters chosen under "Who is taking part" (plus anyone already in the log). Until anyone is
-   chosen, everyone is offered, as before. */
-const takingPart = b => (b.participants || []).length ? new Set(participants(b)) : null;
+/* The XP log offers only the fighters chosen under "Who is taking part" (plus anyone already in the log). Until someone is
+   chosen the lists are empty and say so. */
+const takingPart = b => new Set(participants(b));
+const PICK_PART = "Select participating gangers";
 /* Who is Seriously Injured at a point in the battle: their last result logged before that event (or in the whole log) is
    Seriously Injured. Coup de Grâce offers those first; "Choose another fighter…" opens up everyone else taking part. */
 function lastStates(b, beforeId) {
@@ -2212,7 +2219,7 @@ function medicateSkip(b, by, beforeId) {
 const CDG_OTHER = "__other";
 function cdgOptions(b, selected, beforeId, forId) {
   const si = seriouslyInjured(b, beforeId), tp = takingPart(b), all = S.cdgAll === forId || (selected && !si.has(selected));
-  const own = fighterOptions(b, si.has(selected) ? selected : "", { only: new Set([...si].filter(id => !tp || tp.has(id))), placeholder: si.size ? "Seriously Injured fighter" : "No one is Seriously Injured" });
+  const own = fighterOptions(b, si.has(selected) ? selected : "", { only: new Set([...si].filter(id => !tp || tp.has(id))), placeholder: !(tp && tp.size) ? PICK_PART : si.size ? "Seriously Injured fighter" : "No one is Seriously Injured" });
   if (!all) return own + `<option value="${CDG_OTHER}">Choose another fighter…</option>`;
   const rest = fighterOptions(b, si.has(selected) ? "" : selected, { only: tp, skip: id => si.has(id) }).replace(/^<option value="">[^<]*<\/option>/, "").replace(/<optgroup label="/g, '<optgroup label="Not Seriously Injured: ');
   return own + rest;
@@ -2902,9 +2909,9 @@ function renderLog(b) {
   const preview = eventXp({ ...c, xp: null, bonus: null, round: usesRounds(b) ? roundCount(b) : undefined }, b);
   const composer = `<div class="row composer">
         <span class="n">+</span>
-        <div class="who c-by"><span class="gdot" style="visibility:hidden" aria-hidden="true"></span><select id="c-by" data-bind="c.by" aria-label="New action taker">${fighterOptions(b, c.by, { placeholder: "Action taker", skip: bySkip(b, c.action, null), only: tp })}</select></div>
+        <div class="who c-by"><span class="gdot" style="visibility:hidden" aria-hidden="true"></span><select id="c-by" data-bind="c.by" aria-label="New action taker">${fighterOptions(b, c.by, { placeholder: tp.size ? "Action taker" : PICK_PART, skip: bySkip(b, c.action, null), only: tp })}</select></div>
         <div class="c-act"><select id="c-action" data-bind="c.action" aria-label="New action">${actionOptions(actionsFor(b, null, cSI), actName(c.action))}</select></div>
-        <div class="who c-tg"><span class="gdot" style="visibility:hidden" aria-hidden="true"></span>${cThing ? thingSelect(b, cThing, `c-${cThing}`, `c.${cThing}`, c[cThing], "c") : actName(c.action) === RECOVERY ? `<span class="muted self-tg">Themselves</span>` : `<select id="c-target" data-bind="c.target" aria-label="New target">${actName(c.action) === "Coup de Grâce" ? cdgOptions(b, c.target, null, "c") : fighterOptions(b, c.target, { placeholder: cFall ? FLOOR : "Target", skip: actName(c.action) === "Assist" ? noAssist : actName(c.action) === MEDICATE ? medicateSkip(b, c.by, null) : null, only: tp })}</select>`}</div>
+        <div class="who c-tg"><span class="gdot" style="visibility:hidden" aria-hidden="true"></span>${cThing ? thingSelect(b, cThing, `c-${cThing}`, `c.${cThing}`, c[cThing], "c") : actName(c.action) === RECOVERY ? `<span class="muted self-tg">Themselves</span>` : `<select id="c-target" data-bind="c.target" aria-label="New target">${actName(c.action) === "Coup de Grâce" ? cdgOptions(b, c.target, null, "c") : fighterOptions(b, c.target, { placeholder: cFall ? FLOOR : tp.size ? "Target" : PICK_PART, skip: actName(c.action) === "Assist" ? noAssist : actName(c.action) === MEDICATE ? medicateSkip(b, c.by, null) : null, only: tp })}</select>`}</div>
         <div class="c-res"><select id="c-result" data-bind="c.result" aria-label="New result">${opts(resultsFor(b, null, c.action), resName(c.result))}</select>${woundsBtn(c, "c")}</div>
         <div class="xp c-xp"><span class="tag zero" title="XP this event will give">${c.by ? (preview.na ? "N/A" : preview.xp + " XP") : "–"}</span></div>
         <div class="c-del"><button class="primary" data-act="addEvent" aria-label="Add event" style="padding-inline:10px">Add</button></div>
@@ -2935,7 +2942,7 @@ function renderLog(b) {
       ${body}
     </div>
     ${thingTags(b)}
-    ${!tp && (b.gangs || []).length ? `<p class="muted" style="margin:0;font-size:.82rem">Choose <b>Who is taking part</b> in the Pre-battle sequence to list only those fighters here.</p>` : ""}
+    ${!tp.size && (b.gangs || []).length ? `<p class="muted pick-part-hint" style="margin:0;font-size:.82rem">Select participating gangers under <b>Who is taking part</b> in the Pre-battle sequence to fill these lists.</p>` : ""}
     <div class="toolbar muted" style="font-size:.82rem">
       <span>Out of Action and Wrecked results add an injury roll below automatically (Lasting Damage for Crew and Vehicles). * includes the +1 for taking ${bonusText(b)} Out of Action.${newXpRules(b) ? " A model gains XP once per enemy per activation: a Seriously Injured result right before the same model takes the same target Out of Action counts 0." : ""}</span>
       <button data-act="toggleQuickFighter">${S.quickFighter ? "Close" : "Fighter missing? Add one"}</button>
@@ -6192,9 +6199,20 @@ function act(a, el) {
     case "togglePart": {
       const p = new Set(b.participants || []);
       const autoIds = new Set(participants({ ...b, participants: [] }));
+      const party = partyOf(id), nm = x => { NAME_DATE = b.date || null; const n = fname(x); NAME_DATE = null; return n; };
       if (autoIds.has(id)) { toast("They're in the XP log or injuries, so they took part"); return; }
-      { const ua = !p.has(id) && unavailIn(b, id); if (ua) { NAME_DATE = b.date || null; const nm = fname(id); NAME_DATE = null; toast(`${nm} can't take part: ${availText(ua, true)}`); return; } }
-      p.has(id) ? p.delete(id) : p.add(id); b.participants = [...p]; touch(b); render(); return;
+      const adding = !p.has(id);
+      if (adding) {
+        { const ua = unavailIn(b, id); if (ua) { toast(`${nm(id)} can't take part: ${availText(ua, true)}`); return; } }
+        /* A beast can't go without its owner. */
+        if (party[0] !== id) { const ua = unavailIn(b, party[0]); if (ua) { toast(`${nm(party[0])} can't take part (${availText(ua, true)}), so neither can ${nm(id)}`); return; } }
+        for (const x of party) if (!unavailIn(b, x) && (b.gangs || []).includes(FIDX[x]?.gang)) p.add(x);
+      } else {
+        const stuck = party.find(x => x !== id && autoIds.has(x));
+        if (stuck) { toast(`${nm(id)} goes with ${nm(stuck === party[0] ? party[0] : stuck)}, who is in the XP log or injuries`); return; }
+        for (const x of party) p.delete(x);
+      }
+      b.participants = [...p]; touch(b); render(); return;
     }
     case "addReward": { b.rewards ||= []; b.rewards.push({ id: uid("r"), gang: (b.winner !== "draw" && b.winner) || (b.gangs || []).find(g => !S.gangs[g]?.npc) || "", fighter: "", kind: el.dataset.kind, amount: el.dataset.kind === "rep" ? 1 : el.dataset.kind === "xp" ? 1 : 10, reason: "" }); touch(b); render(); const last = b.rewards[b.rewards.length - 1]; $(`#rw-${last.id}-reason`)?.focus(); return; }
     case "addAction": {
