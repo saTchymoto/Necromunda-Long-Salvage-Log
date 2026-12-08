@@ -1829,20 +1829,46 @@ def t_location_icons():
 
 
 def t_xp_log_zero():
-    """Battle XP log: numbers (XP tags, event numbers, round tags) use the body font, not IBM Plex Mono with its dotted 0."""
+    """No dotted zeros: IBM Plex Mono's 0 has a dot inside, so the embedded "LS Plain Zero" font (Plex Mono's 0 without the
+    dot, regular and semi-bold, only U+0030) comes first wherever Plex Mono is used: the app, the print preview and the
+    saved report."""
     out = []
     pg = page('claude')
     bid = new_battle(pg)
     a = pg.evaluate("[...document.querySelectorAll('#c-by option')].map(o => o.value).find(v => v && !v.startsWith('tactic:'))")
     pg.select_option('#c-by', a); pg.click('#view [data-act=addEvent]'); pg.wait_for_timeout(200)
-    body = pg.evaluate("getComputedStyle(document.documentElement).getPropertyValue('--font-body').trim()")
-    for sel in ('#view .rows .c-xp .tag', '#view .rows .row .n', '#view .rows .round-tag'):
+    # every font stack that names Plex Mono puts the plain zero first (stylesheets, incl. --font-mono and the report CSS)
+    bad = pg.evaluate("""() => { const bad = [];
+      for (const sh of document.styleSheets) { let rules; try { rules = sh.cssRules; } catch (e) { continue; }
+        for (const r of rules) { const t = r.cssText || ''; for (const m of t.matchAll(/(font-family|--font-mono)\\s*:\\s*([^;}]*)/g)) if (/Plex Mono/.test(m[2]) && !/^\\s*"LS Plain Zero"/.test(m[2])) bad.push(m[0].slice(0, 80)); } }
+      return bad; }""")
+    if bad: out.append(f'font stacks without the plain zero first: {bad[:4]}')
+    for sel in ('#view .rows .c-xp .tag', '#view .rows .row .n', '.mono, .num'):
         f = pg.evaluate(f"(() => {{ const e = document.querySelector('{sel}'); return e ? getComputedStyle(e).fontFamily : null; }})()")
-        if f is None: out.append(f'{sel}: not found')
-        elif 'Plex' in f or f.replace(' ', '').replace('"', '') != body.replace(' ', '').replace('"', ''): out.append(f'{sel}: font {f!r}')
+        if f and not f.replace(' ', '').startswith('"LSPlainZero"'): out.append(f'{sel}: font {f!r}')
+    # the faces: only the digit 0, and the drawn 0 is hollow (no dot) at both weights
+    r = pg.evaluate("""async () => { const res = {};
+      for (const w of [400, 600]) {
+        const zero = await document.fonts.load(`${w} 40px "LS Plain Zero"`, '0'), one = await document.fonts.load(`${w} 40px "LS Plain Zero"`, '1');
+        const c = document.createElement('canvas'); c.width = 300; c.height = 300; const x = c.getContext('2d');
+        x.font = `${w} 240px "LS Plain Zero", serif`; x.textBaseline = 'alphabetic'; x.fillStyle = '#000';
+        const m = x.measureText('0'); const left = 150 - m.width / 2; x.fillText('0', left, 250);
+        const a = (px, py) => x.getImageData(Math.round(px), Math.round(py), 1, 1).data[3];
+        const cx = left + m.width / 2, cy = 250 - 240 * 0.349;   // middle of the 0 (cap height ~0.698 em)
+        const ring = Math.max(...Array.from({ length: Math.ceil(m.width / 2) }, (_, i) => a(left + i, cy)));
+        res[w] = { faces: zero.length, facesFor1: one.length, centre: a(cx, cy), ring, width: Math.round(m.width) };
+      } return res; }""")
+    for w, v in r.items():
+        if v['faces'] != 1 or v['facesFor1'] != 0: out.append(f'{w}: faces {v}')
+        elif v['centre'] != 0 or v['ring'] < 200: out.append(f'{w}: the 0 is not hollow: {v}')
+        elif v['width'] != 144: out.append(f'{w}: 0 is not Plex Mono width (0.6 em): {v}')
+    # the saved report file carries the face and puts it first
+    rf = pg.evaluate("id => reportFile(S.battles[id])", bid)
+    if '@font-face{font-family:"LS Plain Zero"' not in rf: out.append('saved report lacks the plain zero font')
+    import re as _re
+    if _re.search(r'font-family:\s*"IBM Plex Mono"', rf): out.append('saved report names Plex Mono without the plain zero first')
     out += pg.errors; close(pg)
     return out
-
 
 TESTS = {'syntax': t_syntax, 'equipment': t_equipment, 'every-view': t_every_view, 'injection': t_injection,
          'typing-during-save': t_typing_during_save, 'two-editors': t_two_editors, 'critical-injury': t_critical_injury,

@@ -7,7 +7,7 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script>window.FB_CONFIG = {"apiKey": "AIzaSyBzlJ3VWoea5h9DXxR9F1MjSQWxu5GafVA", "authDomain": "necromunda-long-salvage.firebaseapp.com", "projectId": "necromunda-long-salvage", "storageBucket": "necromunda-long-salvage.firebasestorage.app", "messagingSenderId": "130016889877", "appId": "1:130016889877:web:fa20c31d89bb5757cd121c"}; window.HOSTED_BUILD = "20261208204049";</script>
+<script>window.FB_CONFIG = {"apiKey": "AIzaSyBzlJ3VWoea5h9DXxR9F1MjSQWxu5GafVA", "authDomain": "necromunda-long-salvage.firebaseapp.com", "projectId": "necromunda-long-salvage", "storageBucket": "necromunda-long-salvage.firebasestorage.app", "messagingSenderId": "130016889877", "appId": "1:130016889877:web:fa20c31d89bb5757cd121c"}; window.HOSTED_BUILD = "20261208215119";</script>
 <title>Long Salvage Battle Log</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -35,7 +35,7 @@
   --gold: #b8860b;
   --font-display: "Big Shoulders Display", "Arial Narrow", Impact, sans-serif;
   --font-body: "Archivo", "Segoe UI", system-ui, sans-serif;
-  --font-mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+  --font-mono: "LS Plain Zero", "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
   --r: 4px;
 }
 @media (prefers-color-scheme: dark) {
@@ -465,8 +465,6 @@ optgroup { font-weight: 700; }
 /* The Action taker and Target fields start after a gang colour square: line their labels up with the fields. */
 .row.head > span:nth-child(2), .row.head > span:nth-child(4) { padding-left: 16px; }
 .row .n { font-family: var(--font-mono); font-size: .75rem; color: var(--muted); text-align: right; }
-/* IBM Plex Mono draws 0 with a dot inside; the XP log's numbers (event numbers, XP and round tags) use the body font's plain 0. */
-.rows .tag, .row .n { font-family: var(--font-body); font-variant-numeric: tabular-nums; }
 /* The event number is also its drag handle. */
 .row .ev-handle { min-height: 0; height: 26px; padding: 0 4px; border: 0; background: none; font-weight: 600; cursor: grab; touch-action: none; border-radius: var(--r); }
 .row .ev-handle::before { content: "⠿"; margin-right: 2px; opacity: .55; }
@@ -6398,16 +6396,23 @@ function addFighter(gid, name, role) {
   return id;
 }
 
+/* IBM Plex Mono draws 0 with a dot inside. "LS Plain Zero" is Plex Mono's own 0 with the dot taken out (regular and
+   semi-bold), holding only the digit 0 (unicode-range U+30); it comes first wherever Plex Mono is used, so every other
+   character still comes from Plex Mono. Added to the page here and to the saved report file. */
+const PLAIN_ZERO_CSS = `@font-face{font-family:"LS Plain Zero";font-style:normal;font-weight:400;unicode-range:U+0030;src:url(data:font/woff;base64,d09GRgABAAAAAAUMAAsAAAAAB7gAAgDEAAAAAAAAAAAAAAAAAAAAAAAAAABPUy8yAAABeAAAAFUAAABgZ3Nn5mNtYXAAAAHYAAAAKwAAADQADACDZ2FzcAAABPwAAAAQAAAAEAAYACFnbHlmAAACDAAAAJoAAACgno0hRWhlYWQAAAEIAAAANgAAADYl8nSgaGhlYQAAAUAAAAAgAAAAJAZbAWdobXR4AAAB0AAAAAYAAAAGApAAIGxvY2EAAAIEAAAABgAAAAYAUAAUbWF4cAAAAWAAAAAYAAAAIAAFACtuYW1lAAACqAAAAjoAAAUKeRChQHBvc3QAAATkAAAAFwAAACD/dwA9AAEAAAACAMTieNK/Xw889QALA+gAAAAA3TwD/wAAAADnPiv3ACD/9AI4AwwAAAAJAAIAAAAAAAB4nGNgZGBgYfz3loGBKYJBgUGByYKBkQEVMAIATDECyHicY2BkYGBgYtBiYGIAAUYGNAAABM4AMXicY2BhimCcwMDKwMDUxRTBwMDgDaEZ4xhsGE05OJm4WTlZmZgZmJgZGBgYGZCAp5OvAuMBBgMGAxbGf28ZGFgYGYVhaphYmHYxMDAoMDADAMdPCSEAAAACWAAgADgAAHicJcdBDQAgDACxwiYBAUjAvwsUjWR87lJMBJYw+mkjZftU/dZte1EyBowAAAAAFABQAAB4nDXFQQqCQBQG4Ocv0UYETaFFiGNJJCGMzoCLh7jtADOrWXQGD6EX6ACdphO5DGtT3+YjUE6Ezg/Ipy1RG4moFJHIsV9P3nO9+8F7YTwI1H0W5HjRji5Em6KGVj3aJkOahDg3PbRWNY5FiDRNMnjXwfHhwG74X3EZxyVXvwPpJmtmJ6WbjZ2cvAk2elSWhWCrRm1Y0BfeVR97AAB4nJ2Tz04TYRTFf23xD1HRxISFC3M1LjSRASqJBldgQiRpA4JxwW7aDsPQP1NnppS6dOWTGJ/Ahc/gI/AUPoH5Tr+W0sjGNE3OzNxz7/nOPR9wn19UKC0sAkfgcYlHHHlcZonC4wpv+OrxAk+n3Bssc+HxTR7zx+NbfC898Pg2y6WfHi9yXPrt8R2q5arHd3lWbnl8r2Tlbx4vsVH54fFDisoF70jpMyIjIeaEAqPKGuu8xthlmzqmqow+AcYWHTrYDCPXU0RORMYZES0Cahxi7NMhJKGHcaTvKQdExAz0JaNKwCveTmdNkGNGnFMnpUfKyhzv+v7GBmus8UnPOYk6mJ/keJesCWfFcyYqJtOfk/ECI9EpQ4yCjJAWEV3paGOkHP/DrZfel1jsQpOcN+b1On6PEcYpA/mZ0yKhSeE1u5lDdevQYkiiuQHbpHpj3p0WISPqJLSJtKMGDU1pS8U+oXwzzjTT1CfDqBHqzbgqIfI6LysPSMml1TnS08YL+myyyipD/QIaXlF3Rk9Ak5TuNYyEBt1pzUdOvMc76uByeChfC4byOZpuoSOPIvkz9nOgmWPdBSeqPWSXGsYefdXOdq5d6eDOPp+VdQL9bUbZ1bmXmThTllyiGvLItCmnY5yYHbb4IFywic35kdPU7vu6SYE0dAi09ZhV9tih9l+c96QMlcGQL/rWIKRJmxUlrktfGYkxjnULYp2o6TfvzuJus8uNm3COifGZgfc9ZkSXHqHynfPkL8Rwzp0AAHicY2BmAIP/JQw2DAwMjAxoAAAnzgG0AAABAAMACAAKABAABf//AA8=) format("woff")}
+@font-face{font-family:"LS Plain Zero";font-style:normal;font-weight:600;unicode-range:U+0030;src:url(data:font/woff;base64,d09GRgABAAAAAAUMAAsAAAAAB7gAAgDEAAAAAAAAAAAAAAAAAAAAAAAAAABPUy8yAAABeAAAAFMAAABgaDtn5mNtYXAAAAHUAAAAKwAAADQADACDZ2FzcAAABPwAAAAQAAAAEAAYACFnbHlmAAACCAAAAJ0AAACgmmn+KmhlYWQAAAEIAAAANgAAADYl8HSgaGhlYQAAAUAAAAAgAAAAJAZpAVlobXR4AAABzAAAAAYAAAAGApAAIGxvY2EAAAIAAAAABgAAAAYAUAAUbWF4cAAAAWAAAAAYAAAAIAAFACtuYW1lAAACqAAAAjoAAAUKeRShQHBvc3QAAATkAAAAFwAAACD/dwA9AAEAAAACAMTpDxkRXw889QAJA+gAAAAA3TwD/wAAAADnPiv3ACD/9AI4AwwAAAAJAAIAAAAAAAB4nGNgZGBgYfz3loGBKYJBgUGIyY2BkQEVMAIATBUCyHicY2BkYGBgYtBiYGIAAUYGNAAABM4AMXicTcqhDYAwFAbhe39fExokC3SEGhwK1xB8FQMxEoqFWIEgCAlnPnO4mhoRtKsBy6ttTDZ2SX1MUQEFwPhV5zXbSaG43Re42fA9ch1AJjyzwwjqAAJYACAAOAAAeJwlx0ENACAMALHCJgEBSMC/CxSNZHzuUkwEljD6aSNl+1T91m17UTIGjAAAAAAUAFAAAHicY2BiUGBgYLJg5mFgZmBnYDAWVBRUVRRUVGCS+KfCuOBfAjPPny82TFMYmBhU/39hMmY6xiDMoMnAwKqkx2RqYsdkbCTHJCrCx6RuZMdkamqix6SsxMckKioix8So45rsKCfnmOwKo1WMFPj5FYxUoDSPYUxbWGh7jKFhTHtoWFuMYZqcmY9Bmr6vmZycma9+moGPmRwDAN2vHxYAAAB4nJ2Tz04TYRTFf23xD1HRxISFC3M1LjSRAapRgyswIZK0AcG4YDdth2Hon6kz05a6dOWTGJ/Ahc/gI/AUPoH5Tr+WQmRjmiZnZu6593znng+4yy8qlBYWgUPwuMQDDj0us0ThcYU3fPV4gccz7jWWOfP4Og/54/ENvpfueXyT5dJPjxc5Kv32+BbVctXj2zwptzy+U7LyN4+XeFn54fF9isoZ70jpMyYjIeaYAqPKGuu8xthhizqmqow+AcYmHTrYHCPXU0RORMaQiBYBNQ4w9ugQktDDONT3lH0iYgb6klEl4AVvZ7OmyDEjTqmT0iNl5RLv6v7GK9ZY45OecxJ1MD/J8c5ZU86K50xVTKc/JeMZRqJThhgFGSEtIrrS0cZIOfqHW8+9L7HYhSY5b8zrdfweY4wTBvIzp0VCk8JrdjNH6tahxYhEcwO2SPXGvDstQsbUSWgTaUcNGprSloo9QvlmDDXT1CfDqBHqzaQqIfI6zyv3Scml1TnS08YL+mywyioj/QIaXlF3Tk9Ak5TuFYyEBt1ZzUeOvcfb6uByeCBfC0byOZptoSOPIvkz8XOgmRPdBceqPWCHGsYufdXOd65d6ODOfjkr6wT625yyi3PPMzFUllyiGvLItCmnY5KYbTb5IFywgV3yI6ep3fd1kwJp6BBo6zGr7LJN7b8470kZKYMhX/StQUiTNitKXJe+MhJjHOkWxDpR02/encXdZpcbN+EUE+MzA+97zJguPULlO+fRX9HszqEAAHicY2BmAIP/JQw2DAwMjAxoAAAnzgG0AAABAAMACAAKABAABf//AA8=) format("woff")}`;
+document.head.appendChild(Object.assign(document.createElement("style"), { id: "plain-zero", textContent: PLAIN_ZERO_CSS }));
+
 /* Printable report: a fixed paper look (white page, dark ink) in both themes, shared by the preview and the saved file. */
 const REPORT_CSS = `
 .rp { --ink:#17191c; --muted:#5b6066; --line:#cfd3d6; --soft:#f1f2f3; --ooa:#a8322a; --si:#8f5405; --ok:#2a6f45; --info:#2b5f97; --perm:#6e3a99;
   background:#ffffff; color:var(--ink); font-family:"Archivo","Segoe UI",system-ui,sans-serif; font-size:10.5pt; line-height:1.4; padding:14mm 14mm 12mm; }
 .rp * { box-sizing:border-box; }
 .rp .stripe { height:5px; margin:-14mm -14mm 10mm; background:repeating-linear-gradient(-45deg,#c98a1c 0 9px,#17191c 9px 18px); -webkit-print-color-adjust:exact; print-color-adjust:exact; }
-.rp .eyebrow { font-family:"IBM Plex Mono",ui-monospace,Menlo,monospace; font-size:8pt; letter-spacing:.12em; text-transform:uppercase; color:var(--muted); }
+.rp .eyebrow { font-family:"LS Plain Zero","IBM Plex Mono",ui-monospace,Menlo,monospace; font-size:8pt; letter-spacing:.12em; text-transform:uppercase; color:var(--muted); }
 .rp h1 { font-family:"Big Shoulders Display","Arial Narrow",Impact,sans-serif; font-weight:800; font-size:24pt; line-height:1.05; text-transform:uppercase; margin:2px 0 4px; }
 .rp h2 { font-family:"Big Shoulders Display","Arial Narrow",Impact,sans-serif; font-weight:800; font-size:13pt; text-transform:uppercase; margin:16px 0 6px; padding-bottom:3px; border-bottom:2px solid var(--ink); break-after:avoid; }
-.rp h2 .n { font-family:"IBM Plex Mono",monospace; font-size:9pt; color:#a8650b; margin-right:6px; }
+.rp h2 .n { font-family:"LS Plain Zero","IBM Plex Mono",monospace; font-size:9pt; color:#a8650b; margin-right:6px; }
 .rp .lead { font-size:11pt; }
 .rp .rlogo { display:inline-block; flex:none; vertical-align:middle; margin:-2px 6px 0 0; -webkit-mask:var(--logo) center/contain no-repeat; mask:var(--logo) center/contain no-repeat; -webkit-print-color-adjust:exact; print-color-adjust:exact; }
 .rp .rp-head { display:flex; justify-content:space-between; align-items:flex-start; gap:12px; }
@@ -6421,22 +6426,22 @@ const REPORT_CSS = `
 .rp .dot { display:inline-block; width:.7em; height:.7em; width:1cap; height:1cap; box-sizing:border-box; border-radius:2px; margin-right:5px; vertical-align:baseline; -webkit-print-color-adjust:exact; print-color-adjust:exact; border:1px solid rgba(0,0,0,.25); }
 .rp table { width:100%; border-collapse:collapse; font-size:9.5pt; }
 .rp th, .rp td { text-align:left; padding:4px 6px; border-bottom:1px solid var(--line); vertical-align:top; }
-.rp th { font-family:"IBM Plex Mono",monospace; font-size:7.5pt; text-transform:uppercase; letter-spacing:.08em; color:var(--muted); font-weight:600; }
+.rp th { font-family:"LS Plain Zero","IBM Plex Mono",monospace; font-size:7.5pt; text-transform:uppercase; letter-spacing:.08em; color:var(--muted); font-weight:600; }
 .rp tr { break-inside:avoid; }
 .rp tr.step td { border-bottom-style:dotted; }
 .rp tr.round-row td { background:var(--soft); font-size:9pt; padding-top:5px; -webkit-print-color-adjust:exact; print-color-adjust:exact; }
-.rp td.mono { font-family:"IBM Plex Mono",monospace; font-size:9pt; }
-.rp td.num, .rp th.num { text-align:right; font-family:"IBM Plex Mono",monospace; font-variant-numeric:tabular-nums; white-space:nowrap; }
+.rp td.mono { font-family:"LS Plain Zero","IBM Plex Mono",monospace; font-size:9pt; }
+.rp td.num, .rp th.num { text-align:right; font-family:"LS Plain Zero","IBM Plex Mono",monospace; font-variant-numeric:tabular-nums; white-space:nowrap; }
 .rp .kv td:first-child { width:28%; color:var(--muted); }
-.rp .t { font-family:"IBM Plex Mono",monospace; font-size:8pt; font-weight:600; white-space:nowrap; }
+.rp .t { font-family:"LS Plain Zero","IBM Plex Mono",monospace; font-size:8pt; font-weight:600; white-space:nowrap; }
 .rp .ooa { color:var(--ooa); } .rp .si { color:var(--si); } .rp .ok { color:var(--ok); } .rp .info { color:var(--info); } .rp .perm { color:var(--perm); } .rp .dead { color:var(--ooa); } .rp .zero { color:var(--muted); }
 .rp .cards { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:8px; }
 .rp .card { border:1px solid var(--line); padding:7px 9px; break-inside:avoid; }
-.rp .card .nums { display:flex; gap:14px; margin-top:3px; font-family:"IBM Plex Mono",monospace; font-weight:600; }
+.rp .card .nums { display:flex; gap:14px; margin-top:3px; font-family:"LS Plain Zero","IBM Plex Mono",monospace; font-weight:600; }
 .rp .card .nums span small { display:block; font-weight:400; font-size:7pt; color:var(--muted); letter-spacing:.08em; }
 .rp .notes { white-space:pre-wrap; background:var(--soft); padding:6px 9px; margin-top:6px; -webkit-print-color-adjust:exact; print-color-adjust:exact; }
 .rp .muted { color:var(--muted); }
-.rp .role { display:inline-block; font-family:"IBM Plex Mono",monospace; font-size:8pt; font-weight:600; padding:0 5px; border:1px solid currentColor; border-radius:3px; white-space:nowrap; line-height:1.5; }
+.rp .role { display:inline-block; font-family:"LS Plain Zero","IBM Plex Mono",monospace; font-size:8pt; font-weight:600; padding:0 5px; border:1px solid currentColor; border-radius:3px; white-space:nowrap; line-height:1.5; }
 .rp .lead .role { margin-right:2px; }
 .rp .foot { margin-top:18px; padding-top:6px; border-top:1px solid var(--line); font-size:8pt; color:var(--muted); display:flex; justify-content:space-between; gap:10px; flex-wrap:wrap; }
 .rp .wrap-x { overflow-x:auto; }
@@ -6522,7 +6527,7 @@ function reportFile(b) {
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@600;800&family=Archivo:wght@400;500;600&family=IBM+Plex+Mono:wght@400;600&display=swap">
 <style>@page{size:A4;margin:12mm}html,body{margin:0;background:#e6e8e9}body{padding:16px 0}.rp{max-width:210mm;margin:0 auto;box-shadow:0 2px 14px rgba(0,0,0,.18)}
-@media print{html,body{background:#fff;padding:0}.rp{box-shadow:none;max-width:none;padding:0}.rp .stripe{margin:0 0 7mm}}${REPORT_CSS}</style></head>
+@media print{html,body{background:#fff;padding:0}.rp{box-shadow:none;max-width:none;padding:0}.rp .stripe{margin:0 0 7mm}}${PLAIN_ZERO_CSS}${REPORT_CSS}</style></head>
 <body><div class="rp">${reportBody(b)}</div>
 <script>window.addEventListener("load",function(){setTimeout(function(){window.print()},400)});<\/script></body></html>`;
 }
