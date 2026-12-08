@@ -3079,6 +3079,9 @@ function battleAvailNote(b) {
   const out = (b.gangs || []).flatMap(gid => (S.gangs[gid]?.fighters || []).map(f => [f, unavailIn(b, f.id)])).filter(([f, x]) => x && x.s !== "dead" && !isGone(f));
   return out.length ? `<div class="avail-note" role="note"><b>Not available for this battle:</b>${out.map(([f, x]) => `<div><span class="an-who">${gdot(S.gangs[FIDX[f.id]?.gang])}<b>${esc(nameAt(f))}</b></span> – ${esc(availText(x))}</div>`).join("")}</div>` : "";
 }
+/* How many of a gang's fighters are taking part, for the crew size: a beast, pet or familiar whose owner is taking part
+   doesn't count on its own (they're one unit). */
+const partCount = (g, part) => (g.fighters || []).filter(f => part.has(f.id) && !(isBeast(f) && f.owner && f.owner !== f.id && part.has(f.owner))).length;
 /* Who is taking part: the fighters of each gang in the battle. Chosen ones carry their gang's colour square. The XP log's
    fighter lists then offer only them (see takingPart). */
 function renderTakingPart(b, realGangs) {
@@ -3104,7 +3107,7 @@ function renderTakingPart(b, realGangs) {
       const joined = grp.every(x => part.has(x.id));
       return `<span class="part-group${joined ? " joined" : ""}" role="group" aria-label="${esc(nameAt(f))} and ${grp.length === 2 ? "their beast" : "their beasts"}">${grp.map((x, i) => chip(x, !joined || i === 0)).join("")}</span>`;
     }).join("");
-    return `<div style="display:grid;gap:5px"><div style="display:flex;gap:6px;align-items:center;font-weight:600;font-size:.88rem">${gdot(g)}${esc(g.name)} <span class="muted mono" style="font-weight:400;font-size:.75rem">${(g.fighters || []).filter(f => part.has(f.id)).length} taking part</span></div><div class="chips">${chips}</div></div>`;
+    return `<div style="display:grid;gap:5px"><div style="display:flex;gap:6px;align-items:center;font-weight:600;font-size:.88rem">${gdot(g)}${esc(g.name)} <span class="muted mono" style="font-weight:400;font-size:.75rem">${partCount(g, part)} taking part</span></div><div class="chips">${chips}</div></div>`;
   }).join("");
   /* Marking who was out (for battles logged before this was remembered): clicking a fighter marks them out for the reason chosen. */
   const markBar = !realGangs.length ? "" : marking
