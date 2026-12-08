@@ -1795,6 +1795,23 @@ def t_gang_tactics():
     return out
 
 
+def t_gang_box_player():
+    """Gangs in this battle: the player's name lines up with the gang name, not with the colour square (wide and narrow)."""
+    out = []
+    for w in (1400, 400):
+        pg = page('claude', width=w)
+        new_battle(pg, tag=False)
+        rows = pg.evaluate("[...document.querySelectorAll('#view .gang-box .gb-gang')].map(b => { const n = b.querySelector('.gb-name > span:not(.sr-only):not(.gdot)'), d = b.querySelector('.gdot'), p = b.querySelector('.gb-sub'); return p ? [n.textContent, Math.round(n.getBoundingClientRect().left), Math.round(p.getBoundingClientRect().left), Math.round(d.getBoundingClientRect().left), Math.round(d.getBoundingClientRect().right), Math.round(n.getBoundingClientRect().top), Math.round(p.getBoundingClientRect().top)] : null; }).filter(Boolean)")
+        if not rows: out.append(f'{w}px: no gang with a player name to check')
+        for name, nl, pl, dl, dr, nt, pt in rows:
+            if abs(nl - pl) > 1: out.append(f'{w}px {name}: player starts at {pl}, gang name at {nl}')
+            if pl <= dr: out.append(f'{w}px {name}: player name sits under the colour square')
+            if pt <= nt: out.append(f'{w}px {name}: player name is not below the gang name')
+        if w == 1400 and os.environ.get('SHOT'): pg.locator('#view .gangs-field').screenshot(path=os.environ['SHOT'])
+        out += pg.errors; close(pg)
+    return out
+
+
 TESTS = {'syntax': t_syntax, 'equipment': t_equipment, 'every-view': t_every_view, 'injection': t_injection,
          'typing-during-save': t_typing_during_save, 'two-editors': t_two_editors, 'critical-injury': t_critical_injury,
          'map-setup': t_map_setup, 'missing-gang': t_missing_gang, 'log-record-purchases': t_log_record_purchases, 'laptop-build': t_laptop_build,
@@ -1814,7 +1831,7 @@ TESTS = {'syntax': t_syntax, 'equipment': t_equipment, 'every-view': t_every_vie
          'avail-note-spacing': t_avail_note_spacing, 'unavailable-chips': t_unavailable_chips,
          'history-out': t_history_out, 'wounded': t_wounded, 'medicate-recovery': t_medicate_recovery,
          'medicate-targets': t_medicate_targets, 'priority-picker': t_priority_picker,
-         'beasts-go-with-owner': t_beasts_go_with_owner, 'gang-tactics': t_gang_tactics}
+         'beasts-go-with-owner': t_beasts_go_with_owner, 'gang-tactics': t_gang_tactics, 'gang-box-player': t_gang_box_player}
 
 failed = 0
 for name, fn in TESTS.items():

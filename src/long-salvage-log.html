@@ -392,6 +392,10 @@ section.block { background: var(--panel); border: 1px solid var(--line); border-
 .gb-role { font-size: .66rem; padding: 1px 5px; max-width: 100%; }
 .gb-short { display: none; }
 .gb-name { display: flex; gap: 6px; align-items: center; font-weight: 600; font-size: .95rem; min-width: 0; }
+/* Gangs in this battle: the colour square has its own column, so the player's name lines up under the gang name. */
+.gang-box .gb-gang { grid-template-columns: auto minmax(0, 1fr); column-gap: 6px; align-items: center; }
+.gang-box .gb-gang .gb-name { display: contents; }
+.gang-box .gb-gang .gb-sub { grid-column: 2; }
 .gb-name span { overflow-wrap: break-word; min-width: 0; }
 .gb-sub { font-size: .76rem; color: var(--muted); overflow-wrap: anywhere; }
 .gang-box .gb-gang { line-height: 1.1; padding-top: 1px; padding-bottom: 2px; }
@@ -401,7 +405,7 @@ section.block { background: var(--panel); border: 1px solid var(--line); border-
 /* line every gang up with the role tag above: plain names by their colour square, the winner by its gold frame */
 .gang-box .gb-gang { margin-left: -7px; }
 .gang-box .gb-gang.won { margin-left: 0; }
-@media (max-width: 520px) { .gang-boxes { gap: 4px; } .gang-box { padding: 5px 4px; } .gang-box .gb-gang { padding: 3px 2px; margin-left: -3px; } .gang-box .gb-gang.won { margin-left: 0; } .gb-list { gap: 2px 6px; } .gb-name { font-size: .76rem; gap: 3px; align-items: flex-start; } .gb-name .gdot { margin-top: .3em; } .gb-icon { margin-right: 2px; } .gb-sub { font-size: .66rem; } .gb-role { font-size: .6rem; } .gb-long { display: none; } .gb-short { display: inline; } }
+@media (max-width: 520px) { .gang-boxes { gap: 4px; } .gang-box { padding: 5px 4px; } .gang-box .gb-gang { padding: 3px 2px; margin-left: -3px; } .gang-box .gb-gang.won { margin-left: 0; } .gb-list { gap: 2px 6px; } .gb-name { font-size: .76rem; gap: 3px; align-items: flex-start; } .gb-name .gdot { margin-top: .3em; } .gang-box .gb-gang { column-gap: 3px; } .gang-box .gb-gang .gb-name .gdot { align-self: start; } .gb-icon { margin-right: 2px; } .gb-sub { font-size: .66rem; } .gb-role { font-size: .6rem; } .gb-long { display: none; } .gb-short { display: inline; } }
 .gang-picker { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 8px; padding: 8px 10px; border: 1px solid var(--accent); border-radius: var(--r); background: var(--bg); color: var(--ink); font-size: .88rem; font-weight: 400; }
 .gp-name { display: inline-flex; gap: 6px; align-items: center; font-weight: 600; margin-right: 6px; }
 .conflict { display: grid; gap: 10px; padding: 10px 12px; border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: var(--r); background: var(--bg); }
