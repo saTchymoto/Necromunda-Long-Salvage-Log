@@ -2393,6 +2393,37 @@ def t_select_keys():
     return out
 
 
+def t_rolltype_keys():
+    """Post-battle actions: walking the Roll type list with the arrow keys shows the matching Rolled box at once (a die for
+    D3/D6, two for D66/2D6/tests, three for 3D6, a text box otherwise, and the custom roll type box for Custom…), without
+    redrawing the list; the roll type is saved once the choice settles, and the page then looks the same."""
+    out = []
+    pg = page('claude')
+    bid = new_battle(pg)
+    pg.evaluate("id => { const b = S.battles[id]; b.actions = [{ id: 'pa1', fighter: '', name: 'Test', rollType: '', rollCustom: '', roll: '', result: '', steps: [] }]; render(); }", bid)
+    pg.wait_for_timeout(150)
+    types = pg.evaluate("[...document.querySelectorAll('#pa-pa1-rollType option')].map(o => o.value)")
+    want = {'': 'text', 'D3': 1, 'D6': 1, '2D6': 2, '3D6': 3, 'D66': 2, 'Leadership test (2D6)': 2, 'Cool test (2D6)': 2, 'Willpower test (2D6)': 2, 'Intelligence test (2D6)': 2, 'custom': 'text'}
+    shown = lambda: pg.evaluate("(() => { const r = document.getElementById('pa-pa1-roll'); if (!r) return null; return r.tagName === 'INPUT' ? 'text' : r.querySelectorAll('svg.prio-die').length; })()")
+    pg.evaluate("document.getElementById('pa-pa1-rollType').dataset.mark = 'same'"); pg.focus('#pa-pa1-rollType')
+    for tval in types[1:]:
+        pg.keyboard.press('ArrowDown'); pg.wait_for_timeout(120)
+        v = pg.evaluate("document.getElementById('pa-pa1-rollType').value")
+        if v != tval: out.append(f'arrow keys reached {v!r}, expected {tval!r}'); break
+        if shown() != want.get(tval): out.append(f'{tval}: Rolled shows {shown()!r} at once, want {want.get(tval)!r}')
+        if (tval == 'custom') != bool(pg.query_selector('#pa-pa1-rollCustom')): out.append(f'{tval}: custom roll type box shown={bool(pg.query_selector("#pa-pa1-rollCustom"))}')
+    if pg.evaluate("document.getElementById('pa-pa1-rollType').dataset.mark") != 'same': out.append('the Roll type list was redrawn while walking it')
+    if pg.evaluate("id => S.battles[id].actions[0].rollType", bid): out.append('roll type saved before the choice settled')
+    pg.keyboard.press('ArrowUp'); pg.wait_for_timeout(120)   # back to Intelligence test (2D6)
+    before = pg.evaluate("document.querySelector('#pa-pa1-roll').closest('.pa-row').innerHTML.replace(/die\\d+-/g, 'die-')")
+    pg.keyboard.press('Enter'); pg.wait_for_timeout(250)
+    if pg.evaluate("id => S.battles[id].actions[0].rollType", bid) != 'Intelligence test (2D6)': out.append('Enter did not save the roll type')
+    after = pg.evaluate("document.querySelector('#pa-pa1-roll').closest('.pa-row').innerHTML.replace(/die\\d+-/g, 'die-')")
+    if shown() != 2 or before.count('prio-die') != after.count('prio-die'): out.append('the saved row looks different from the preview')
+    out += pg.errors; close(pg)
+    return out
+
+
 TESTS = {'syntax': t_syntax, 'equipment': t_equipment, 'every-view': t_every_view, 'injection': t_injection,
          'typing-during-save': t_typing_during_save, 'two-editors': t_two_editors, 'critical-injury': t_critical_injury,
          'map-setup': t_map_setup, 'missing-gang': t_missing_gang, 'log-record-purchases': t_log_record_purchases, 'laptop-build': t_laptop_build,
@@ -2412,7 +2443,7 @@ TESTS = {'syntax': t_syntax, 'equipment': t_equipment, 'every-view': t_every_vie
          'avail-note-spacing': t_avail_note_spacing, 'unavailable-chips': t_unavailable_chips,
          'history-out': t_history_out, 'wounded': t_wounded, 'medicate-recovery': t_medicate_recovery,
          'medicate-targets': t_medicate_targets, 'priority-picker': t_priority_picker,
-         'beasts-go-with-owner': t_beasts_go_with_owner, 'gang-tactics': t_gang_tactics, 'gang-box-player': t_gang_box_player, 'location-icons': t_location_icons, 'xp-log-zero': t_xp_log_zero, 'add-row-fresh': t_add_row_fresh, 'themselves-aligned': t_themselves_aligned, 'xp-box-steady': t_xp_box_steady, 'injury-dice': t_injury_dice, 'ooa-off-table': t_ooa_off_table, 'dice-fields': t_dice_fields, 'dice-2d6': t_dice_2d6, 'prebattle-order': t_prebattle_order, 'select-keys': t_select_keys}
+         'beasts-go-with-owner': t_beasts_go_with_owner, 'gang-tactics': t_gang_tactics, 'gang-box-player': t_gang_box_player, 'location-icons': t_location_icons, 'xp-log-zero': t_xp_log_zero, 'add-row-fresh': t_add_row_fresh, 'themselves-aligned': t_themselves_aligned, 'xp-box-steady': t_xp_box_steady, 'injury-dice': t_injury_dice, 'ooa-off-table': t_ooa_off_table, 'dice-fields': t_dice_fields, 'dice-2d6': t_dice_2d6, 'prebattle-order': t_prebattle_order, 'select-keys': t_select_keys, 'rolltype-keys': t_rolltype_keys}
 
 failed = 0
 for name, fn in TESTS.items():

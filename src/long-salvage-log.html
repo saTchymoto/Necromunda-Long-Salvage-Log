@@ -2784,13 +2784,28 @@ function rollText(a) {
   return [t, d ? `${d.reduce((s, x) => s + x, 0)} (${d.join(" + ")})` : a.roll].filter(Boolean).join(": ");
 }
 /* The boxes every action row and step row share. key = binding prefix ("pa.<aid>" or "pas.<aid>.<sid>"), idp = id prefix. */
+/* The Rolled box of a post-battle action or step: dice for D3, D6, D66, 2D6 and 3D6 roll types (with the total for 2D6 and
+   3D6), a text box for the others; and the custom roll type's own box. Shared with the arrow-key preview below. */
+function rollField(x, key, idp) { return `${ROLL_DICE[x.rollType] ? `<span class="pa-roll dice">${diceBox(ROLL_DICE[x.rollType], `${idp}-roll`, `${key}.roll`, x.roll, `${x.rollType} roll`)}${diceTotal(ROLL_DICE[x.rollType], x.roll) !== null ? `<span class="dice-total" title="End result">= ${diceTotal(ROLL_DICE[x.rollType], x.roll)}</span>` : ""}</span>` : `<input type="text" class="pa-roll" id="${idp}-roll" data-bind="${key}.roll" value="${esc(x.roll)}" placeholder="e.g. 4 or 3, 1" aria-label="Roll result">`}`; }
+function rollCustomField(x, key, idp) { return `${x.rollType === "custom" ? `<input type="text" id="${idp}-rollCustom" data-bind="${key}.rollCustom" value="${esc(x.rollCustom)}" placeholder="e.g. D6×10" aria-label="Custom roll type">` : ""}`; }
+/* Walking a roll type list with the arrow keys: show the Rolled box (and the custom roll type box) for the type under the
+   keys straight away, without redrawing the list; the choice itself is saved once it settles. */
+function rollTypePreview(el) {
+  const b = cur(), key = el.dataset.bind.replace(/\.rollType$/, ""), idp = el.id.replace(/-rollType$/, ""), [scope, aid, sid] = key.split(".");
+  const a = (b?.actions || []).find(x => x.id === aid), x = scope === "pas" ? a?.steps?.find(st => st.id === sid) : a; if (!x) return;
+  const peek = { ...x, rollType: el.value }, html = h => { const t = document.createElement("template"); t.innerHTML = h.trim(); return t.content.firstElementChild; };
+  const roll = document.getElementById(`${idp}-roll`), box = roll?.closest(".pa-roll") || roll;
+  if (box) box.replaceWith(html(rollField(peek, key, idp)));
+  const custom = document.getElementById(`${idp}-rollCustom`), want = rollCustomField(peek, key, idp);
+  if (custom && !want) custom.remove(); else if (!custom && want) el.after(html(want));
+}
 function actionFields(x, key, idp, namePh) {
   return `<input type="text" class="pa-name" id="${idp}-name" data-bind="${key}.name" value="${esc(x.name)}" list="post-actions" placeholder="${namePh}" aria-label="Action or step">
       <div class="pa-type">
         <select id="${idp}-rollType" data-bind="${key}.rollType" aria-label="Roll type">${opts([...ROLL_TYPES.map(t => [t, t]), ["custom", "Custom…"]], x.rollType || "", "Roll type")}</select>
-        ${x.rollType === "custom" ? `<input type="text" id="${idp}-rollCustom" data-bind="${key}.rollCustom" value="${esc(x.rollCustom)}" placeholder="e.g. D6×10" aria-label="Custom roll type">` : ""}
+        ${rollCustomField(x, key, idp)}
       </div>
-      ${ROLL_DICE[x.rollType] ? `<span class="pa-roll dice">${diceBox(ROLL_DICE[x.rollType], `${idp}-roll`, `${key}.roll`, x.roll, `${x.rollType} roll`)}${diceTotal(ROLL_DICE[x.rollType], x.roll) !== null ? `<span class="dice-total" title="End result">= ${diceTotal(ROLL_DICE[x.rollType], x.roll)}</span>` : ""}</span>` : `<input type="text" class="pa-roll" id="${idp}-roll" data-bind="${key}.roll" value="${esc(x.roll)}" placeholder="e.g. 4 or 3, 1" aria-label="Roll result">`}
+      ${rollField(x, key, idp)}
       <textarea class="pa-res grow" rows="1" id="${idp}-result" data-bind="${key}.result" placeholder="Result" aria-label="End result">${esc(x.result)}</textarea>`;
 }
 function stepBox(a, idx) {
@@ -6081,7 +6096,7 @@ function whenSettled(el, fn) {
 }
 document.addEventListener("change", ev => {
   const el = ev.target;
-  if (keyedChange(el)) { if (el.id === "b-stake") stakePreview(el); whenSettled(el, () => { if (el.isConnected || el.dataset.bind) handleChange(el); }); return; }
+  if (keyedChange(el)) { if (el.id === "b-stake") stakePreview(el); if (/^pas?\.[^.]+(\.[^.]+)?\.rollType$/.test(el.dataset.bind || "")) rollTypePreview(el); whenSettled(el, () => { if (el.isConnected || el.dataset.bind) handleChange(el); }); return; }
   handleChange(el);
 });
 function handleChange(el) {
