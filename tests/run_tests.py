@@ -1177,7 +1177,7 @@ def t_objectives_objects():
     for kind, action, word, res in (('objective', 'Control Objective', 'objective', 'Objective Controlled'), ('object', 'Interact', 'object', 'Succeeded')):
         pg.select_option('#c-action', action); pg.wait_for_timeout(150)
         if pg.evaluate(f"document.getElementById('c-{kind}')?.textContent.trim()") != f'＋ Add an {word}': out.append(f'{action}: target does not start as "Add an {word}"'); continue
-        if pg.evaluate("document.getElementById('c-result').value") != res or (kind == 'object' and pg.evaluate("[...document.querySelectorAll('#c-result option')].map(o => o.value)") != ['Succeeded', 'Failed', 'Opened', 'Closed', 'Activated', 'Deactivated']): out.append(f'{action}: results {pg.evaluate("[...document.querySelectorAll(`#c-result option`)].map(o => o.value)")}')
+        if pg.evaluate("document.getElementById('c-result').value") != res or (kind == 'object' and pg.evaluate("[...document.querySelectorAll('#c-result option')].map(o => o.value).filter(Boolean)") != ['Succeeded', 'Failed', 'Opened', 'Closed', 'Activated', 'Deactivated']): out.append(f'{action}: results {pg.evaluate("[...document.querySelectorAll(`#c-result option`)].map(o => o.value)")}')
         pg.click(f'#c-{kind}'); pg.wait_for_timeout(200)
         if not pg.evaluate("document.getElementById('name-dlg').open"): out.append(f'{action}: no pop-up'); continue
         if pg.evaluate('document.activeElement.id') != 'name-dlg-input': out.append(f'{action}: pop-up input not focused')
@@ -1187,11 +1187,13 @@ def t_objectives_objects():
         opts = pg.evaluate(f"[...document.querySelectorAll('#c-{kind} option')].map(o => o.textContent)")
         if opts != ['First ' + word, f'＋ Add an {word}…', f'✎ Rename the {word}…']: out.append(f'{action}: dropdown after adding: {opts}')
         pg.select_option('#c-by', fs[0]); pg.click('#view [data-act=addEvent]'); pg.wait_for_timeout(250)
+        pg.select_option('#c-action', action); pg.wait_for_timeout(150)   # the add row starts again after each event
         pg.select_option(f'#c-{kind}', '__add'); pg.wait_for_timeout(150); pg.keyboard.type('Second ' + word); pg.click('#name-dlg-ok'); pg.wait_for_timeout(250)
         if pg.evaluate(f"document.getElementById('c-{kind}').selectedOptions[0].textContent") != 'Second ' + word: out.append(f'{action}: the add row did not move to the new {word}')
         pg.select_option('#c-by', other); pg.click('#view [data-act=addEvent]'); pg.wait_for_timeout(250)
         # a third event on the first one, picked from the dropdown
         firstId = pg.evaluate(f"S.battles['{bid}'].{THINGS_LIST[kind]}[0].id")
+        pg.select_option('#c-action', action); pg.wait_for_timeout(150)
         pg.select_option(f'#c-{kind}', firstId); pg.select_option('#c-by', fs[1]); pg.click('#view [data-act=addEvent]'); pg.wait_for_timeout(250)
         evs = pg.evaluate(f"S.battles['{bid}'].events.filter(e => e.action === '{action}').map(e => e.id)")
         if len(evs) != 3: out.append(f'{action}: {len(evs)} events logged'); continue
@@ -1358,7 +1360,9 @@ def t_log_buttons():
         if st[0] == 'none' or st[1] < 1 or st[3] < 0.2: out.append(f'{st[2]!r} has no visible border: {st}')
     # "End round · start round" sits in the middle of its round's card
     a = pg.evaluate("S.gangs.kyn.fighters[0].id"); v = pg.evaluate("S.gangs.fangs.fighters[0].id")
-    pg.select_option('#c-by', a); pg.select_option('#c-target', v); pg.click('#view [data-act=addEvent]'); pg.wait_for_timeout(200)
+    pg.select_option('#c-by', a); pg.select_option('#c-action', 'Shoot'); pg.select_option('#c-target', v); pg.select_option('#c-result', 'Seriously Injured'); pg.click('#view [data-act=addEvent]'); pg.wait_for_timeout(200)
+    lbl = pg.evaluate("document.querySelector('#view [data-act=nextRound]')?.textContent.trim()")
+    if lbl != 'End round 1 · Start round 2': out.append(f'round button reads {lbl!r}')
     off = pg.evaluate("(() => { const b = document.querySelector('#view [data-act=nextRound]')?.getBoundingClientRect(), c = document.querySelector('#view .round.current')?.getBoundingClientRect(); return b && c ? Math.abs((b.left + b.right) / 2 - (c.left + c.right) / 2) : null; })()")
     if off is None or off > 2: out.append(f'"End round" is not centred in its card (off by {off}px)')
     out += pg.errors; close(pg)
@@ -1537,8 +1541,8 @@ def t_medicate_recovery():
     bid = new_battle(pg)
     k1, k2 = pg.evaluate("S.gangs.kyn.fighters.filter(f => !isGone(f) && canEarnXp(f.id)).slice(0, 2).map(f => f.id)")
     f1 = pg.evaluate("S.gangs.fangs.fighters.find(f => !isGone(f) && canEarnXp(f.id)).id")
-    acts = lambda: pg.evaluate("[...document.querySelectorAll('#c-action option')].map(o => o.value)")
-    res = lambda: pg.evaluate("[...document.querySelectorAll('#c-result option')].map(o => o.value)")
+    acts = lambda: pg.evaluate("[...document.querySelectorAll('#c-action option')].map(o => o.value).filter(Boolean)")   # leaving out the "Action" / "Result" placeholders
+    res = lambda: pg.evaluate("[...document.querySelectorAll('#c-result option')].map(o => o.value).filter(Boolean)")
     pg.select_option('#c-by', k1); pg.wait_for_timeout(100)
     if 'Medicate' not in acts() or 'Attempt Recovery' in acts(): out.append(f'actions for a fit fighter: {acts()}')
     pg.select_option('#c-action', 'Medicate'); pg.wait_for_timeout(100)
@@ -1555,6 +1559,7 @@ def t_medicate_recovery():
     if res() != ['Recovered', 'Failed to Recover', 'Out of Action']: out.append(f'recovery results: {res()}')
     if pg.query_selector('#c-target') or 'Themselves' not in pg.inner_text('#view .composer'): out.append('recovery shows a target')
     pg.select_option('#c-result', 'Failed to Recover'); pg.click('#view [data-act=addEvent]'); pg.wait_for_timeout(250)
+    pg.select_option('#c-by', k1); pg.wait_for_timeout(100)   # the add row starts again after each event
     if acts() != ['Attempt Recovery']: out.append('after failing to recover, more than Attempts Recovery is offered')
     pg.select_option('#c-by', f1); pg.select_option('#c-action', 'Coup de Grâce'); pg.wait_for_timeout(100)
     if k1 not in pg.evaluate("[...document.querySelectorAll('#c-target option')].map(o => o.value)"): out.append('still Seriously Injured, but not offered for Coup de Grâce')
@@ -1870,6 +1875,56 @@ def t_xp_log_zero():
     out += pg.errors; close(pg)
     return out
 
+def t_add_row_fresh():
+    """XP log: column titles (Action Taker, Action, Target, Result, XP) are centred over their columns. The add row starts
+    with each list showing its column's name ("Select participating gangers" while no one is taking part), needs an action
+    and a result to add, and goes back to the column names after every event added (it doesn't remember the last one)."""
+    out = []
+    pg = page('claude')
+    bid = new_battle(pg)
+    head = pg.evaluate("""() => { const h = [...document.querySelectorAll('#view .row.head > span')], c = [...document.querySelector('#view .row.composer').children];
+      return h.map((s, i) => [s.textContent, getComputedStyle(s).textAlign, Math.round(s.getBoundingClientRect().left - c[i].getBoundingClientRect().left), Math.round(s.getBoundingClientRect().width - c[i].getBoundingClientRect().width)]).filter(x => x[0]); }""")
+    if [h[0] for h in head] != ['Action Taker', 'Action', 'Target', 'Result', 'XP']: out.append(f'titles: {[h[0] for h in head]}')
+    for t, al, dl, dw in head:
+        if al != 'center' or abs(dl) > 1 or abs(dw) > 1: out.append(f'{t!r} not centred over its column: align={al} offset={dl} width diff={dw}')
+    # the text's middle is over the middle of its list (Action Taker and Target lists come after a gang colour square)
+    mids = pg.evaluate("""() => { const h = [...document.querySelectorAll('#view .row.head > span')], c = [...document.querySelector('#view .row.composer').children];
+      return h.map((s, i) => { if (!s.textContent) return null; const r = document.createRange(); r.selectNodeContents(s); const t = r.getBoundingClientRect();
+        const f = c[i].querySelector('select') || c[i]; const fr = f.getBoundingClientRect();
+        return [s.textContent, Math.round((t.left + t.right) / 2 - (fr.left + fr.right) / 2)]; }).filter(Boolean); }""")
+    for t, off in mids:
+        if abs(off) > 2: out.append(f'{t!r} is {off}px off the middle of its list')
+    shown = lambda: pg.evaluate("['c-by', 'c-action', 'c-target', 'c-result'].map(id => { const s = document.getElementById(id); return s ? s.options[s.selectedIndex].text : null; })")
+    want = ['Action Taker', 'Action', 'Target', 'Result']
+    if shown() != want: out.append(f'add row starts on {shown()}')
+    if pg.inner_text('#view .composer .c-xp').strip() != '–': out.append('XP preview not blank at the start')
+    if pg.evaluate("[...document.querySelectorAll('#c-result option')].length") != 1: out.append('results offered before an action is chosen')
+    a = pg.evaluate("S.gangs.kyn.fighters[0].id"); v = pg.evaluate("S.gangs.fangs.fighters[0].id")
+    n = lambda: pg.evaluate('id => (S.battles[id].events || []).length', bid)
+    toast = lambda: pg.evaluate("document.getElementById('toast')?.textContent || ''")
+    pg.select_option('#c-by', a); pg.click('#view [data-act=addEvent]'); pg.wait_for_timeout(150)
+    if n() or 'action' not in toast(): out.append(f'added without an action (toast {toast()!r})')
+    pg.select_option('#c-action', 'Shoot'); pg.wait_for_timeout(100)
+    if shown()[3] != 'Result': out.append(f'choosing Shoot filled in the result: {shown()[3]}')
+    pg.select_option('#c-target', v); pg.click('#view [data-act=addEvent]'); pg.wait_for_timeout(150)
+    if n() or 'result' not in toast(): out.append(f'added without a result (toast {toast()!r})')
+    pg.select_option('#c-result', 'Out of Action'); pg.wait_for_timeout(100)
+    if pg.inner_text('#view .composer .c-xp').strip() in ('–', ''): out.append('no XP preview once the row is filled in')
+    pg.click('#view [data-act=addEvent]'); pg.wait_for_timeout(200)
+    evs = pg.evaluate('id => S.battles[id].events', bid)
+    if len(evs) != 1 or evs[0]['by'] != a or evs[0]['action'] != 'Shoot' or evs[0]['target'] != v or evs[0]['result'] != 'Out of Action': out.append(f'event: {evs}')
+    if shown() != want: out.append(f'after adding, the add row shows {shown()} (remembered the last event)')
+    if pg.evaluate("document.activeElement?.id") != 'c-by': out.append('focus not back on Action Taker')
+    if os.environ.get('SHOT'): pg.locator("xpath=//h2[@id='h-log']/ancestor::section").screenshot(path=os.environ['SHOT'])
+    # an action with a set result still fills it in when chosen
+    pg.select_option('#c-action', 'Medicate'); pg.wait_for_timeout(100)
+    if shown()[3] != 'Wound Recovered': out.append(f'Medicate result: {shown()[3]}')
+    pg.select_option('#c-action', ''); pg.wait_for_timeout(100)
+    if shown()[1:] != ['Action', 'Target', 'Result']: out.append(f'back to no action: {shown()}')
+    out += pg.errors; close(pg)
+    return out
+
+
 TESTS = {'syntax': t_syntax, 'equipment': t_equipment, 'every-view': t_every_view, 'injection': t_injection,
          'typing-during-save': t_typing_during_save, 'two-editors': t_two_editors, 'critical-injury': t_critical_injury,
          'map-setup': t_map_setup, 'missing-gang': t_missing_gang, 'log-record-purchases': t_log_record_purchases, 'laptop-build': t_laptop_build,
@@ -1889,7 +1944,7 @@ TESTS = {'syntax': t_syntax, 'equipment': t_equipment, 'every-view': t_every_vie
          'avail-note-spacing': t_avail_note_spacing, 'unavailable-chips': t_unavailable_chips,
          'history-out': t_history_out, 'wounded': t_wounded, 'medicate-recovery': t_medicate_recovery,
          'medicate-targets': t_medicate_targets, 'priority-picker': t_priority_picker,
-         'beasts-go-with-owner': t_beasts_go_with_owner, 'gang-tactics': t_gang_tactics, 'gang-box-player': t_gang_box_player, 'location-icons': t_location_icons, 'xp-log-zero': t_xp_log_zero}
+         'beasts-go-with-owner': t_beasts_go_with_owner, 'gang-tactics': t_gang_tactics, 'gang-box-player': t_gang_box_player, 'location-icons': t_location_icons, 'xp-log-zero': t_xp_log_zero, 'add-row-fresh': t_add_row_fresh}
 
 failed = 0
 for name, fn in TESTS.items():

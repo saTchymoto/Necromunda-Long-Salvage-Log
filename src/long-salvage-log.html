@@ -452,7 +452,8 @@ optgroup { font-weight: 700; }
 .rows { display: grid; gap: 6px; }
 .row { display: grid; grid-template-columns: 38px minmax(0,1.2fr) 172px minmax(0,1.2fr) 172px 84px 52px; gap: 6px; align-items: center; padding: 5px 6px; border-radius: var(--r); background: var(--bg); border: 1px solid var(--line); }
 .row.head { background: none; border: 0; padding-block: 0; font-size: .72rem; color: var(--muted); font-family: var(--font-mono); text-transform: uppercase; letter-spacing: .08em; }
-/* The Action taker and Target fields start after a gang colour square: line their labels up with the fields. */
+/* Column titles sit centred over their columns (Action Taker and Target over the list, after its gang colour square). */
+.row.head > span { text-align: center; }
 .row.head > span:nth-child(2), .row.head > span:nth-child(4) { padding-left: 16px; }
 .row .n { font-family: var(--font-mono); font-size: .75rem; color: var(--muted); text-align: right; }
 /* The event number is also its drag handle. */
@@ -2205,6 +2206,8 @@ function fighterOptions(b, selected, opts = {}) {
    chosen the lists are empty and say so. */
 const takingPart = b => new Set(participants(b));
 const PICK_PART = "Select participating gangers";
+/* The XP log's add row starts empty, each list showing its column's name, and goes back to that after every event added. */
+const freshComposer = () => ({ action: "", by: "", target: "", result: "" });
 /* The Gang Tactics a gang can play in a battle: those on its Gang Tactics card (Gangs & fighters tab), leaving out ones
    developed in a post-cycle after the battle. Each can be played once per battle, so ones the gang has already logged in
    this battle are left out (except on the row that logged it, evId). */
@@ -2929,17 +2932,17 @@ function renderLog(b) {
     </div>`;
   const tp = takingPart(b);
   const evs = b.events || [], idx = new Map(evs.map((e, i) => [e.id, i]));
-  const c = S.composer || (S.composer = { action: "Shoot", by: "", target: "", result: "Seriously Injured" });
+  const c = S.composer || (S.composer = freshComposer());
 
   /* A Gang Tactic chosen in the add row; dropped if that gang has left the battle or become an NPC side. */
-  if (isTacticEv(c) && !((b.gangs || []).includes(c.gang) && S.gangs[c.gang] && !S.gangs[c.gang].npc)) Object.assign(c, { action: "Shoot", gang: undefined, tactic: undefined, result: "Seriously Injured" });
+  if (isTacticEv(c) && !((b.gangs || []).includes(c.gang) && S.gangs[c.gang] && !S.gangs[c.gang].npc)) Object.assign(c, { action: "", gang: undefined, tactic: undefined, result: "" });
   const cTac = isTacticEv(c);
   if (cTac && c.tactic && tacticsUsed(b, c.gang, null).has(c.tactic)) c.tactic = "";
   /* A Seriously Injured action taker can only attempt recovery; anyone else can't. */
   const cSI = !!c.by && seriouslyInjured(b, null).has(c.by);
   if (cTac) { /* the add row is a Gang Tactic: no action, target or result to keep in step */ }
   else if (cSI && actName(c.action) !== RECOVERY) { c.action = RECOVERY; c.result = ACTION_DEFAULT_RESULT[RECOVERY]; c.target = ""; delete c.wounds; }
-  else if (!actionsFor(b, null, cSI).includes(actName(c.action))) { c.action = "Shoot"; c.result = "Seriously Injured"; }
+  else if (c.action && !actionsFor(b, null, cSI).includes(actName(c.action))) { c.action = ""; c.result = ""; delete c.wounds; }
   if (actName(c.action) === MEDICATE && c.target && medicateSkip(b, c.by, null)(c.target)) c.target = "";
   const cThing = thingKindOf(actName(c.action)), cFall = actName(c.action) === FALL;
   /* The add row starts on the objective/object added last. */
@@ -2947,14 +2950,14 @@ function renderLog(b) {
   const preview = eventXp({ ...c, xp: null, bonus: null, round: usesRounds(b) ? roundCount(b) : undefined }, b);
   const composer = `<div class="row composer">
         <span class="n">+</span>
-        <div class="who c-by">${cTac ? gdot(S.gangs[c.gang]) : `<span class="gdot" style="visibility:hidden" aria-hidden="true"></span>`}<select id="c-by" data-bind="c.by" aria-label="New action taker">${fighterOptions(b, cTac ? TACTIC_BY + c.gang : c.by, { placeholder: tp.size ? "Action taker" : PICK_PART, skip: bySkip(b, c.action, null), only: tp, tactics: true })}</select></div>
+        <div class="who c-by">${cTac ? gdot(S.gangs[c.gang]) : `<span class="gdot" style="visibility:hidden" aria-hidden="true"></span>`}<select id="c-by" data-bind="c.by" aria-label="New action taker">${fighterOptions(b, cTac ? TACTIC_BY + c.gang : c.by, { placeholder: tp.size ? "Action Taker" : PICK_PART, skip: bySkip(b, c.action, null), only: tp, tactics: true })}</select></div>
         ${cTac ? `<div class="c-act"><select id="c-tactic" data-bind="c.tactic" aria-label="Gang Tactic played">${tacticOptions(b, c.gang, c.tactic, null)}</select></div>
         <div class="who c-tg"><span class="gdot" style="visibility:hidden" aria-hidden="true"></span><span class="muted self-tg">–</span></div>
         <div class="c-res"><span class="muted self-tg">–</span></div>
-        <div class="xp c-xp"><span class="tag zero" title="Gang Tactics give no XP">N/A</span></div>` : `<div class="c-act"><select id="c-action" data-bind="c.action" aria-label="New action">${actionOptions(actionsFor(b, null, cSI), actName(c.action))}</select></div>
+        <div class="xp c-xp"><span class="tag zero" title="Gang Tactics give no XP">N/A</span></div>` : `<div class="c-act"><select id="c-action" data-bind="c.action" aria-label="New action"><option value="">Action</option>${actionOptions(actionsFor(b, null, cSI), actName(c.action))}</select></div>
         <div class="who c-tg"><span class="gdot" style="visibility:hidden" aria-hidden="true"></span>${cThing ? thingSelect(b, cThing, `c-${cThing}`, `c.${cThing}`, c[cThing], "c") : actName(c.action) === RECOVERY ? `<span class="muted self-tg">Themselves</span>` : `<select id="c-target" data-bind="c.target" aria-label="New target">${actName(c.action) === "Coup de Grâce" ? cdgOptions(b, c.target, null, "c") : fighterOptions(b, c.target, { placeholder: cFall ? FLOOR : tp.size ? "Target" : PICK_PART, skip: actName(c.action) === "Assist" ? noAssist : actName(c.action) === MEDICATE ? medicateSkip(b, c.by, null) : null, only: tp })}</select>`}</div>
-        <div class="c-res"><select id="c-result" data-bind="c.result" aria-label="New result">${opts(resultsFor(b, null, c.action), resName(c.result))}</select>${woundsBtn(c, "c")}</div>
-        <div class="xp c-xp"><span class="tag zero" title="XP this event will give">${c.by ? (preview.na ? "N/A" : preview.xp + " XP") : "–"}</span></div>`}
+        <div class="c-res"><select id="c-result" data-bind="c.result" aria-label="New result">${c.action ? opts(resultsFor(b, null, c.action), resName(c.result), "Result") : `<option value="">Result</option>`}</select>${woundsBtn(c, "c")}</div>
+        <div class="xp c-xp"><span class="tag zero" title="XP this event will give">${c.by && c.action && c.result ? (preview.na ? "N/A" : preview.xp + " XP") : "–"}</span></div>`}
         <div class="c-del"><button class="primary" data-act="addEvent" aria-label="Add event" style="padding-inline:10px">Add</button></div>
       </div>`;
   let body;
@@ -2963,7 +2966,7 @@ function renderLog(b) {
     body = Array.from({ length: n }, (_, k) => {
       const r = k + 1, last = r === n, list = evs.filter(e => e.round === r);
       const controls = last ? `<div class="round-ctl">
-          ${list.length ? `<button data-act="nextRound">End round ${r} · start round ${r + 1}</button>` : `<button data-act="uneventfulRound">Uneventful round</button>`}
+          ${list.length ? `<button data-act="nextRound">End round ${r} · Start round ${r + 1}</button>` : `<button data-act="uneventfulRound">Uneventful round</button>`}
           ${r > 1 && !list.length ? `<button class="ghost" data-act="dropRound">Remove round ${r}</button>` : ""}</div>` : "";
       return `<div class="round${last ? " current" : ""}">
         <div class="round-head" data-round="${r}"><span class="tag round-tag">Round ${r}</span>${roundTags(b, r).map(([t, k]) => `<span class="tag ${k} rtag">${esc(t)}</span>`).join("")}${unev.has(r) && !list.length ? `<button class="ghost" data-act="undoUneventful" data-id="${r}" title="Log events in this round after all" style="font-size:.78rem">Undo</button>` : ""}</div>
@@ -2979,7 +2982,7 @@ function renderLog(b) {
     ${prioPicker(b)}
     ${(b.gangs || []).length ? "" : `<p class="muted">Pick the gangs in this battle above to fill the fighter lists.</p>`}
     <div class="rows">
-      <div class="row head"><span></span><span>Action taker</span><span>Action</span><span>Target</span><span>Result</span><span style="text-align:right">XP</span><span></span></div>
+      <div class="row head"><span></span><span>Action Taker</span><span>Action</span><span>Target</span><span>Result</span><span>XP</span><span></span></div>
       ${body}
     </div>
     ${thingTags(b)}
@@ -5633,16 +5636,16 @@ function setBound(el) {
       S.composer = { action: GANG_TACTIC, by: "", gang: gid, tactic: was.gang === gid ? was.tactic || "" : "", target: "", result: "" }; S.cdgAll = null;
       setTimeout(() => $("#c-tactic")?.focus(), 0); return "rerender";
     }
-    if (parts[1] === "by" && isTacticEv(S.composer)) S.composer = { action: "Shoot", by: "", target: "", result: "Seriously Injured" };
+    if (parts[1] === "by" && isTacticEv(S.composer)) S.composer = freshComposer();
     S.composer[parts[1]] = val;
     if (parts[1] === "action") {
       if (ACTION_DEFAULT_RESULT[val]) S.composer.result = ACTION_DEFAULT_RESULT[val];
-      else if (!resultsFor(b, null, val).includes(resName(S.composer.result))) S.composer.result = "Seriously Injured";
+      else if (!val || !resultsFor(b, null, val).includes(resName(S.composer.result))) S.composer.result = "";
       if (resName(S.composer.result) !== WOUNDED) delete S.composer.wounds;
       const sk = bySkip(b, val, null); if (sk && sk(S.composer.by)) S.composer.by = "";
       if (thingKindOf(val)) S.composer.target = "";
       S.cdgAll = null;
-      if (FALL_ACTIONS.has(val) && !FALL_RESULTS.includes(resName(S.composer.result))) S.composer.result = "Seriously Injured";
+      if (FALL_ACTIONS.has(val) && S.composer.result && !FALL_RESULTS.includes(resName(S.composer.result))) S.composer.result = "";
       if (val === "Assist" && noAssist(S.composer.target)) S.composer.target = "";
       if (val === RECOVERY) S.composer.target = "";
     }
@@ -6231,12 +6234,14 @@ function act(a, el) {
         const e = { id: uid("e"), action: GANG_TACTIC, by: "", gang: c.gang, tactic: c.tactic, target: "", result: "", xp: null, bonus: null, note: "" };
         if (usesRounds(b)) e.round = roundCount(b);
         b.events ||= []; b.events.push(e); touch(b);
-        S.composer = { action: "Shoot", by: "", target: "", result: "Seriously Injured" }; S.cdgAll = null;
+        S.composer = freshComposer(); S.cdgAll = null;
         render(); $("#c-by")?.focus();
         toast(`${S.gangs[c.gang]?.short || S.gangs[c.gang]?.name || "Gang"} played ${c.tactic} (no XP)`);
         return;
       }
       if (!c.by && !c.target) { toast("Pick an action taker or a target first"); $("#c-by")?.focus(); return; }
+      if (!c.action) { toast("Pick the action first"); $("#c-action")?.focus(); return; }
+      if (!c.result) { toast("Pick the result first"); $("#c-result")?.focus(); return; }
       const tk = thingKindOf(actName(c.action));
       if (tk && !c[tk]) { toast(`Add the ${THINGS[tk].word} first`); $(`#c-${tk}`)?.focus(); return; }
       if (actName(c.action) === RECOVERY && !c.by) { toast("Pick the Seriously Injured fighter first"); $("#c-by")?.focus(); return; }
@@ -6246,9 +6251,8 @@ function act(a, el) {
       if (usesRounds(b)) e.round = roundCount(b);
       b.events ||= []; b.events.push(e); ensureInjuryFor(b, e); touch(b);
       const x = eventXp(e, b);
-      S.composer = { action: c.action, by: c.by, target: "", result: resName(c.result) === WOUNDED ? (ACTION_DEFAULT_RESULT[actName(c.action)] || "Seriously Injured") : c.result, ...(tk ? { [tk]: c[tk] } : {}) }; S.cdgAll = null;
-      { const sk = bySkip(b, c.action, null); if (sk && sk(c.by)) S.composer.by = ""; }
-      render(); (tk ? $(`#c-${tk}`) : $("#c-target"))?.focus();
+      S.composer = freshComposer(); S.cdgAll = null;
+      render(); $("#c-by")?.focus();
       NAME_DATE = b.date || null; const byName = fname(e.by); NAME_DATE = null;
       toast(`${byName}: ${x.na ? "no XP" : "+" + x.xp + " XP"}${isDown(e) && b.injuries.some(i => i.cause === e.id) ? (isVehicleVictim(injVictim(e)) ? ", damage roll added" : ", injury roll added") : ""}`);
       return;
@@ -6494,7 +6498,7 @@ function reportBodyInner(b) {
   <table class="kv"><tbody>${kv.map(([k, v]) => `<tr><td>${k}</td><td>${v}</td></tr>`).join("")}</tbody></table>
   ${hasText(b.pre) ? `<div class="notes">${esc(b.pre.trim())}</div>` : ""}
   <h2><span class="n">2</span>Battle XP log</h2>
-  <div class="wrap-x"><table><thead><tr><th class="num">#</th><th>Action taker</th><th>Action</th><th>Target</th><th>Result</th><th class="num">XP</th></tr></thead><tbody>${ev || `<tr><td colspan="6" class="muted">No events logged.</td></tr>`}</tbody></table></div>
+  <div class="wrap-x"><table><thead><tr><th class="num">#</th><th>Action Taker</th><th>Action</th><th>Target</th><th>Result</th><th class="num">XP</th></tr></thead><tbody>${ev || `<tr><td colspan="6" class="muted">No events logged.</td></tr>`}</tbody></table></div>
   ${(b.events || []).some(e => eventXp(e, b).bonus) ? `<div class="muted" style="font-size:8pt;margin-top:3px">* includes +1 XP for taking ${bonusText(b)} Out of Action</div>` : ""}
   <h2><span class="n">3</span>Lasting injuries</h2>
   <div class="wrap-x"><table><thead><tr><th>Fighter</th><th class="num">D66</th><th>Result</th><th>Effect</th></tr></thead><tbody>${inj || `<tr><td colspan="4" class="muted">No lasting injuries rolled.</td></tr>`}</tbody></table></div>
