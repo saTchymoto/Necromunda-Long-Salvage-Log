@@ -6040,8 +6040,37 @@ function after(kind) {
   else if (kind === "summary") { clearTimeout(softTimer); softTimer = setTimeout(render, 900); }
   else if (kind === "strip") renderStrip();
 }
+/* A dropdown changed from the keyboard (arrow keys, Home/End, Page Up/Down or typing a letter) keeps its place in the list:
+   the change is only saved, and the page redrawn, once the choice settles: Enter or Escape, leaving the dropdown, or a
+   pause of 1.2 s. Redrawing at every key press replaced the dropdown under the browser (and could let an earlier save
+   come back over a newer choice), so the arrow keys snapped back instead of walking through the list. Mouse choices
+   still apply at once. */
+let selKey = { el: null, at: 0 }, ptrDown = false;
+document.addEventListener("keydown", ev => { const t = ev.target; if (t?.tagName === "SELECT" && !ev.ctrlKey && !ev.metaKey && !ev.altKey && (ev.key.length === 1 || /^(Arrow(Up|Down|Left|Right)|Page(Up|Down)|Home|End)$/.test(ev.key))) selKey = { el: t, at: Date.now() }; }, true);
+document.addEventListener("pointerdown", () => { ptrDown = true; }, true);
+document.addEventListener("pointerup", () => { setTimeout(() => { ptrDown = false; }, 0); }, true);
+const keyedChange = el => el.tagName === "SELECT" && selKey.el === el && Date.now() - selKey.at < 1000;
+function whenSettled(el, fn) {
+  el._settle = fn; clearTimeout(el._settleTimer);   // the latest choice wins
+  if (!el._settleGo) {
+    const go = () => {
+      const f = el._settle; el._settle = null; clearTimeout(el._settleTimer);
+      el.removeEventListener("blur", go); el.removeEventListener("keydown", onKey); el._settleGo = null;
+      if (!f) return;
+      /* Leaving by a click: wait for the click to land before redrawing, so whatever was clicked still gets it. */
+      if (ptrDown) document.addEventListener("mouseup", () => setTimeout(f, 0), { once: true, capture: true }); else setTimeout(f, 0);
+    };
+    const onKey = ev => { if (ev.key === "Enter" || ev.key === "Escape" || ev.key === "Tab") go(); };
+    el.addEventListener("blur", go); el.addEventListener("keydown", onKey); el._settleGo = go;
+  }
+  el._settleTimer = setTimeout(el._settleGo, 1200);
+}
 document.addEventListener("change", ev => {
   const el = ev.target;
+  if (keyedChange(el)) { whenSettled(el, () => { if (el.isConnected || el.dataset.bind) handleChange(el); }); return; }
+  handleChange(el);
+});
+function handleChange(el) {
   if (el.id === "backup-file") { if (el.files && el.files[0]) readBackupFile(el.files[0]); return; }
   if (el.dataset.treachpick) { const b = cur(); if (b && el.value) { b.treachRoll = el.value; if (el.value !== "66") b.treachExtra = ""; touch(b); render(); } return; }
   if (el.dataset.munda) { setMundaXp(el.dataset.munda, el.value); return; }
@@ -6050,7 +6079,7 @@ document.addEventListener("change", ev => {
   if (el.dataset.gtpick && el.value) { const g = S.gangs[el.dataset.gtpick]; g.tactics ||= []; g.tactics.push({ id: uid("gt"), name: el.value, source: "Added by hand", date: localDay() }); save("gangs", g.id); render(); return; }
   if (el.id === "m-pick") { S.sel = el.value; S.copyText = ""; S.editXp = null; S.composer = null; render(); return; }
   if (el.dataset.bind && (el.tagName === "SELECT" || el.type === "checkbox" || el.type === "color" || el.type === "date")) after(setBound(el));
-});
+}
 document.addEventListener("input", ev => {
   const el = ev.target;
   if (!el.dataset.bind || el.tagName === "SELECT" || el.type === "checkbox" || el.type === "date") return;

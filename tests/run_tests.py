@@ -2342,6 +2342,51 @@ def t_prebattle_order():
     return out
 
 
+def t_select_keys():
+    """Dropdowns walked with the arrow keys keep their place: the Territory list steps through every option, up and down,
+    without being redrawn under the keys; the choice is saved (and the page redrawn) once it settles: Enter, Tab, a pause,
+    or a click elsewhere (which still lands). Choosing with the mouse applies at once."""
+    out = []
+    pg = page('claude')
+    bid = new_battle(pg)
+    pg.evaluate("id => { S.battles[id].attacker = []; render(); }", bid); pg.wait_for_timeout(150)   # every Territory listed
+    opts = pg.evaluate("[...document.querySelectorAll('#b-stake option')].map(o => o.value)")
+    if len(opts) < 6: out.append(f'test needs more Territories: {len(opts)}')
+    val = lambda: pg.evaluate("document.getElementById('b-stake').value")
+    saved = lambda: pg.evaluate("id => S.battles[id].stake || ''", bid)
+    pg.evaluate("document.getElementById('b-stake').dataset.mark = 'same'"); pg.focus('#b-stake')
+    seq = []
+    for k in ['ArrowDown'] * 5:
+        pg.keyboard.press(k); pg.wait_for_timeout(120); seq.append(val())
+    if seq != opts[1:6]: out.append(f'ArrowDown walked {seq}, not {opts[1:6]}')
+    if pg.evaluate("document.getElementById('b-stake').dataset.mark") != 'same': out.append('the dropdown was redrawn while walking it')
+    if saved(): out.append('saved before the choice settled')
+    up = []
+    for k in ['ArrowUp'] * 2:
+        pg.keyboard.press(k); pg.wait_for_timeout(120); up.append(val())
+    if up != [opts[4], opts[3]]: out.append(f'ArrowUp walked {up}, not {[opts[4], opts[3]]}')
+    pg.keyboard.press('Enter'); pg.wait_for_timeout(250)
+    if saved() != opts[3]: out.append(f'Enter did not save the choice: {saved()!r}')
+    if pg.evaluate("document.activeElement?.id") != 'b-stake': out.append('focus left the Territory list after Enter')
+    # a pause saves; slow presses keep walking (nothing snaps back)
+    slow = []
+    for _ in range(2):
+        pg.keyboard.press('ArrowDown'); pg.wait_for_timeout(1500); slow.append((val(), saved()))
+    if slow != [(opts[4], opts[4]), (opts[5], opts[5])]: out.append(f'slow arrow presses: {slow}')
+    # Tab saves
+    pg.keyboard.press('ArrowUp'); pg.keyboard.press('Tab'); pg.wait_for_timeout(250)
+    if saved() != opts[4]: out.append(f'Tab did not save the choice: {saved()!r}')
+    # a click right after: the choice is saved and the click still lands
+    pg.focus('#b-stake'); pg.keyboard.press('ArrowDown'); pg.wait_for_timeout(100)
+    pg.click('#view [data-act=rollConf][data-field=deployD6]'); pg.wait_for_timeout(300)
+    if saved() != opts[5] or not pg.evaluate("id => S.battles[id].deployD6", bid): out.append(f'click after an arrow change: stake {saved()!r}, deployment {pg.evaluate("id => S.battles[id].deployD6", bid)!r}')
+    # the mouse applies at once
+    pg.select_option('#b-stake', opts[2]); pg.wait_for_timeout(100)
+    if saved() != opts[2]: out.append('choosing with the mouse did not apply at once')
+    out += pg.errors; close(pg)
+    return out
+
+
 TESTS = {'syntax': t_syntax, 'equipment': t_equipment, 'every-view': t_every_view, 'injection': t_injection,
          'typing-during-save': t_typing_during_save, 'two-editors': t_two_editors, 'critical-injury': t_critical_injury,
          'map-setup': t_map_setup, 'missing-gang': t_missing_gang, 'log-record-purchases': t_log_record_purchases, 'laptop-build': t_laptop_build,
@@ -2361,7 +2406,7 @@ TESTS = {'syntax': t_syntax, 'equipment': t_equipment, 'every-view': t_every_vie
          'avail-note-spacing': t_avail_note_spacing, 'unavailable-chips': t_unavailable_chips,
          'history-out': t_history_out, 'wounded': t_wounded, 'medicate-recovery': t_medicate_recovery,
          'medicate-targets': t_medicate_targets, 'priority-picker': t_priority_picker,
-         'beasts-go-with-owner': t_beasts_go_with_owner, 'gang-tactics': t_gang_tactics, 'gang-box-player': t_gang_box_player, 'location-icons': t_location_icons, 'xp-log-zero': t_xp_log_zero, 'add-row-fresh': t_add_row_fresh, 'themselves-aligned': t_themselves_aligned, 'xp-box-steady': t_xp_box_steady, 'injury-dice': t_injury_dice, 'ooa-off-table': t_ooa_off_table, 'dice-fields': t_dice_fields, 'dice-2d6': t_dice_2d6, 'prebattle-order': t_prebattle_order}
+         'beasts-go-with-owner': t_beasts_go_with_owner, 'gang-tactics': t_gang_tactics, 'gang-box-player': t_gang_box_player, 'location-icons': t_location_icons, 'xp-log-zero': t_xp_log_zero, 'add-row-fresh': t_add_row_fresh, 'themselves-aligned': t_themselves_aligned, 'xp-box-steady': t_xp_box_steady, 'injury-dice': t_injury_dice, 'ooa-off-table': t_ooa_off_table, 'dice-fields': t_dice_fields, 'dice-2d6': t_dice_2d6, 'prebattle-order': t_prebattle_order, 'select-keys': t_select_keys}
 
 failed = 0
 for name, fn in TESTS.items():
