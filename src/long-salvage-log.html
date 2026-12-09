@@ -355,6 +355,7 @@ section.block { background: var(--panel); border: 1px solid var(--line); border-
 .mark-out { padding: 6px 8px; border: 1px dashed var(--line); border-radius: var(--r); color: var(--ink); }
 .mark-out, .mark-out-btn { margin-top: 18px; }
 .prio-pick { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: .85rem; }
+.stake-hint { display: block; margin-top: 4px; font-size: .8rem; font-weight: 400; }
 .prio-pick > .prio-tag { margin-right: 2px; align-self: stretch; align-items: center; }   /* as tall as the gang buttons beside it */
 .round-tag { width: 9em; justify-content: center; }   /* "Round N" and "Won Priority" line up, as wide as each other */
 .prio-chip[aria-pressed="true"] { font-weight: 500; }
@@ -2683,9 +2684,9 @@ function renderReportSheet(b) {
     </div>
     <div class="field" style="font-size:.78rem;color:var(--muted);font-weight:500">Battle type
       <div class="chips" style="margin-top:4px">${BATTLE_KINDS.map(([k, l]) => `<button class="chip" data-act="setKind" data-id="${k}" aria-pressed="${b.kind === k}">${l}</button>`).join("")}</div></div>
+    ${renderGangSides(b)}
     ${isConflict(b) ? renderStake(b) : ""}
     ${heldAtStartField(b)}
-    ${renderGangSides(b)}
     <div class="grid-fields">
       <label class="field">Result<select id="b-winner" data-bind="b.winner"><option value="">Not recorded</option><optgroup label="Winner">${realGangs.map(g => `<option value="${esc(g)}"${b.winner === g ? " selected" : ""}>${esc(S.gangs[g].name)}</option>`).join("")}</optgroup><option value="draw"${b.winner === "draw" ? " selected" : ""}>Draw</option></select></label>
     </div>
@@ -2707,11 +2708,11 @@ function renderSheetInner(b) {
     </div>
     <div class="field" style="font-size:.78rem;color:var(--muted);font-weight:500">Battle type
       <div class="chips" style="margin-top:4px">${BATTLE_KINDS.map(([k, l]) => `<button class="chip" data-act="setKind" data-id="${k}" aria-pressed="${b.kind === k}">${l}</button>`).join("")}</div></div>
-    <div class="field" style="font-size:.78rem;color:var(--muted);font-weight:500">Location
-      <div class="chips" style="margin-top:4px">${[["hive", "Hive", "⚙️"], ["wastes", "Ash Wastes", "☢️"]].map(([k, l, ic]) => `<button class="chip" data-act="setLocation" data-id="${k}" aria-pressed="${b.location === k}">${l}<span class="loc-ico" aria-hidden="true">${ic}</span></button>`).join("")}${b.location === "hive" ? `<span class="muted" style="font-size:.8rem;align-self:center">Fought indoors: no crew or vehicles, and no treacherous conditions.</span>` : ""}</div></div>
+    ${renderGangSides(b)}
     ${isConflict(b) ? renderStake(b) : ""}
     ${heldAtStartField(b)}
-    ${renderGangSides(b)}
+    <div class="field" style="font-size:.78rem;color:var(--muted);font-weight:500">Location
+      <div class="chips" style="margin-top:4px">${[["hive", "Hive", "⚙️"], ["wastes", "Ash Wastes", "☢️"]].map(([k, l, ic]) => `<button class="chip" data-act="setLocation" data-id="${k}" aria-pressed="${b.location === k}">${l}<span class="loc-ico" aria-hidden="true">${ic}</span></button>`).join("")}${b.location === "hive" ? `<span class="muted" style="font-size:.8rem;align-self:center">Fought indoors: no crew or vehicles, and no treacherous conditions.</span>` : ""}</div></div>
     ${usesConflictSeq(b) ? renderConflict(b, realGangs) : renderCrews(b, realGangs) + renderTakingPart(b, realGangs) + (isConflict(b) ? `<p class="muted" style="margin:0;font-size:.8rem">Logged before ${esc(fmtDate(CONFLICT_SEQ_FROM))}, so this battle keeps the older pre-battle sequence.</p>` : "")}
     ${b.location === "hive" ? "" : renderTreach(b)}
     <div class="vis-row">
@@ -3558,10 +3559,10 @@ function terrRules(tr) {
 }
 const ownerName = tr => S.gangs[tr?.owner]?.name || "Unclaimed";
 function stakeEffectText(tr) { const r = terrRules(tr); return r.effectName || r.effect ? `${r.effectName ? r.effectName + ": " : ""}${r.effect}` : ""; }
-function terrOptions(sel, noSettlements = false) {
-  const groups = {}; for (const tr of terrList()) { if (noSettlements && isSettlement(tr) && tr.id !== sel) continue; (groups[tr.owner && S.gangs[tr.owner] ? tr.owner : ""] ||= []).push(tr); }
+function terrOptions(sel, noSettlements = false, only = null) {
+  const groups = {}; for (const tr of terrList()) { if (noSettlements && isSettlement(tr) && tr.id !== sel) continue; if (only && !only.has(tr.id) && tr.id !== sel) continue; (groups[tr.owner && S.gangs[tr.owner] ? tr.owner : ""] ||= []).push(tr); }
   const order = [...gangList().filter(g => groups[g.id]).map(g => g.id), ...(groups[""] ? [""] : [])];
-  return `<option value="">Choose the Territory</option>` + order.map(gid => `<optgroup label="${esc(gid ? S.gangs[gid].name : "Unclaimed")}">${groups[gid].map(tr => `<option value="${esc(tr.id)}"${tr.id === sel ? " selected" : ""}>${esc(tr.name)}</option>`).join("")}</optgroup>`).join("");
+  return `<option value="">Choose the Territory</option>` + order.map(gid => `<optgroup label="${esc(gid ? S.gangs[gid].name : "Unclaimed")}">${groups[gid].map(tr => `<option value="${esc(tr.id)}"${tr.id === sel ? " selected" : ""}>${esc(tr.name)}${only && !only.has(tr.id) ? " (outside the attack rules)" : ""}</option>`).join("")}</optgroup>`).join("");
 }
 /* A campaign battle's phase (saved on the battle); new ones start in the campaign's current phase. */
 const battlePhase = b => b.phase === "dominion" ? "dominion" : b.phase === "expansion" ? "expansion" : campaignPhase();
@@ -3583,8 +3584,16 @@ function stakeWarning(b) {
     ? `In Expansion, ${nm} can only attack a territory another gang holds when no unclaimed one is within reach, and some were.`
     : `${nm} couldn't reach ${tr.name} by the attack rules (next to one of theirs in the Hive, or anywhere in the Ash Wastes with access).`;
 }
+/* The Territories the battle's attacker may attack, by the attack rules and the battle's phase, from the map as it was
+   when the battle started. null: no player gang attacking yet, or a battle logged from history (every Territory). */
+function stakeChoices(b) {
+  const att = sideOf(b, "attacker")[0];
+  if (isHistoric(b) || !S.gangs[att] || S.gangs[att].npc) return null;
+  const phase = (b.date || "") < EXPANSION_RULE_FROM ? "dominion" : battlePhase(b), list = attackTargets(att, mapBefore(b), phase);
+  return { att, phase, list, ids: new Set(list.map(x => x.t.id)) };
+}
 function renderStake(b) {
-  const tr = S.territories[b.stake];
+  const tr = S.territories[b.stake], ch = stakeChoices(b);
   let info = "";
   if (tr) {
     const r = terrRules(tr), eff = stakeEffectText(tr);
@@ -3595,10 +3604,19 @@ function renderStake(b) {
   }
   const warn = stakeWarning(b);
   return `<div class="field" style="font-size:.78rem;color:var(--muted);font-weight:500">Territory at stake at the outset of battle:
-      <span class="toolbar" style="gap:8px;margin-top:4px"><select id="b-stake" aria-label="Territory at stake" data-bind="b.stake" style="max-width:420px">${terrOptions(b.stake, !isHistoric(b))}</select>
+      <span class="toolbar" style="gap:8px;margin-top:4px"><select id="b-stake" aria-label="Territory at stake" data-bind="b.stake" style="max-width:420px">${terrOptions(b.stake, !isHistoric(b), ch?.ids || null)}</select>
       <label class="check" style="font-weight:500">Phase <select id="b-phase" data-bind="b.phase" aria-label="Campaign phase of this battle">${Object.entries(PHASES).map(([k, n]) => `<option value="${k}"${k === battlePhase(b) ? " selected" : ""}>${n}</option>`).join("")}</select></label></span>
+      ${stakeHint(b, ch)}
       ${warn ? `<div class="stake-warn" role="note">⚠ ${esc(warn)} It's logged as entered.</div>` : ""}
       ${info}</div>`;
+}
+/* Under the Territory list: whose attack rules it follows, or what to do to get there. */
+function stakeHint(b, ch) {
+  if (isHistoric(b)) return "";
+  if (!ch) return `<span class="muted stake-hint">Add the attacker above to list only the Territories they can attack.</span>`;
+  const nm = S.gangs[ch.att].short || S.gangs[ch.att].name;
+  if (!ch.list.length) return `<span class="muted stake-hint">${esc(nm)} can't reach any Territory by the attack rules.</span>`;
+  return `<span class="muted stake-hint">The ${ch.list.length} ${ch.list.length === 1 ? "Territory" : "Territories"} ${esc(nm)} can attack in ${PHASES[ch.phase]}${ch.list.forced ? " (no unclaimed one within reach, so those other gangs hold)" : ""}.</span>`;
 }
 /* Campaign map, drawn in layers: the base map (terrain, grid and the faint place names), then each owner's logo,
    then the travel lines and yellow access-point text from the original map, then the territory names, then the clickable hexes.

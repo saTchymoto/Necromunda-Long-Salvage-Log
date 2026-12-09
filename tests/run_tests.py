@@ -2299,6 +2299,49 @@ def t_dice_2d6():
     return out
 
 
+def t_prebattle_order():
+    """Pre-battle sequence: Battle type, then Add a gang (and Gangs in this battle), then Territory at stake, then Location
+    (a Special Battle: Battle type, Add a gang, Location). Once a player gang attacks, the Territory list shows only what it
+    may attack by the attack rules and the battle's phase; with no attacker yet it shows every Territory and says to add one.
+    A Territory already chosen outside the rules stays in the list, marked."""
+    out = []
+    pg = page('claude')
+    bid = new_battle(pg)
+    order = lambda: pg.evaluate("""() => { const sec = document.getElementById('h-pre').closest('section'), at = el => el ? [...sec.querySelectorAll('*')].indexOf(el) : -1;
+      const fld = t => [...sec.querySelectorAll('.field')].find(f => f.firstChild?.textContent?.trim().startsWith(t));
+      return { kind: at(sec.querySelector('[data-act=setKind]')), add: at(fld('Add a gang')), gangs: at(fld('Gangs in this battle')), stake: at(sec.querySelector('#b-stake')), loc: at(sec.querySelector('[data-act=setLocation]')) }; }""")
+    o = order()
+    if not (0 <= o['kind'] < o['add'] < o['gangs'] < o['stake'] < o['loc']): out.append(f'campaign battle order: {o}')
+    # the list follows the attacker's attack rules
+    offered = lambda: pg.evaluate("[...document.querySelectorAll('#b-stake option')].map(o => o.value).filter(Boolean)")
+    want = pg.evaluate("id => { const b = S.battles[id], ch = stakeChoices(b); return ch ? [...ch.ids] : null; }", bid)
+    if want is None: out.append('no attack rules for the new battle')
+    elif sorted(offered()) != sorted(want): out.append(f'Territory list: {len(offered())} offered, {len(want)} attackable')
+    allNon = pg.evaluate("terrList().filter(t => !isSettlement(t)).length")
+    if want is not None and len(want) >= allNon: out.append('test needs a gang that cannot attack everything')
+    hint = pg.evaluate("document.querySelector('#view .stake-hint')?.textContent || ''")
+    if 'can attack in' not in hint: out.append(f'hint: {hint!r}')
+    # no attacker yet: every Territory, and a hint to add one
+    pg.evaluate("id => { const b = S.battles[id]; b.attacker = []; render(); }", bid); pg.wait_for_timeout(150)
+    if len(offered()) != allNon: out.append(f'with no attacker {len(offered())} offered, not all {allNon}')
+    if 'Add the attacker' not in pg.evaluate("document.querySelector('#view .stake-hint')?.textContent || ''"): out.append('no hint to add the attacker')
+    # a choice outside the rules stays, marked
+    outside = pg.evaluate("id => { const b = S.battles[id]; b.attacker = ['kyn']; const ch = stakeChoices(b); return terrList().find(t => !isSettlement(t) && !ch.ids.has(t.id))?.id; }", bid)
+    pg.evaluate("([id, t]) => { S.battles[id].stake = t; render(); }", [bid, outside]); pg.wait_for_timeout(150)
+    lab = pg.evaluate("document.querySelector('#b-stake').selectedOptions[0]?.textContent || ''")
+    if '(outside the attack rules)' not in lab: out.append(f'outside choice shows as {lab!r}')
+    # a Special Battle: Battle type, Add a gang, Location
+    pg.click("#view [data-act=setKind][data-id=special]"); pg.wait_for_timeout(200)
+    o = order()
+    if not (0 <= o['kind'] < o['add'] < o['loc']) or o['stake'] != -1: out.append(f'special battle order: {o}')
+    if os.environ.get('SHOT'):
+        pg.click("#view [data-act=setKind][data-id=conflict]"); pg.wait_for_timeout(200)
+        pg.evaluate("id => { S.battles[id].stake = ''; render(); }", bid); pg.wait_for_timeout(150)
+        pg.locator('#view section').first.screenshot(path=os.environ['SHOT'])
+    out += pg.errors; close(pg)
+    return out
+
+
 TESTS = {'syntax': t_syntax, 'equipment': t_equipment, 'every-view': t_every_view, 'injection': t_injection,
          'typing-during-save': t_typing_during_save, 'two-editors': t_two_editors, 'critical-injury': t_critical_injury,
          'map-setup': t_map_setup, 'missing-gang': t_missing_gang, 'log-record-purchases': t_log_record_purchases, 'laptop-build': t_laptop_build,
@@ -2318,7 +2361,7 @@ TESTS = {'syntax': t_syntax, 'equipment': t_equipment, 'every-view': t_every_vie
          'avail-note-spacing': t_avail_note_spacing, 'unavailable-chips': t_unavailable_chips,
          'history-out': t_history_out, 'wounded': t_wounded, 'medicate-recovery': t_medicate_recovery,
          'medicate-targets': t_medicate_targets, 'priority-picker': t_priority_picker,
-         'beasts-go-with-owner': t_beasts_go_with_owner, 'gang-tactics': t_gang_tactics, 'gang-box-player': t_gang_box_player, 'location-icons': t_location_icons, 'xp-log-zero': t_xp_log_zero, 'add-row-fresh': t_add_row_fresh, 'themselves-aligned': t_themselves_aligned, 'xp-box-steady': t_xp_box_steady, 'injury-dice': t_injury_dice, 'ooa-off-table': t_ooa_off_table, 'dice-fields': t_dice_fields, 'dice-2d6': t_dice_2d6}
+         'beasts-go-with-owner': t_beasts_go_with_owner, 'gang-tactics': t_gang_tactics, 'gang-box-player': t_gang_box_player, 'location-icons': t_location_icons, 'xp-log-zero': t_xp_log_zero, 'add-row-fresh': t_add_row_fresh, 'themselves-aligned': t_themselves_aligned, 'xp-box-steady': t_xp_box_steady, 'injury-dice': t_injury_dice, 'ooa-off-table': t_ooa_off_table, 'dice-fields': t_dice_fields, 'dice-2d6': t_dice_2d6, 'prebattle-order': t_prebattle_order}
 
 failed = 0
 for name, fn in TESTS.items():
