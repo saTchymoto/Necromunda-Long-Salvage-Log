@@ -1983,6 +1983,29 @@ def t_add_row_fresh():
     return out
 
 
+def t_themselves_aligned():
+    """XP log: "Themselves" (the target of Attempt Recovery) lines up with the target lists above and below it, not with the
+    gang colour square in front of them, in logged rows and in the add row."""
+    out = []
+    pg = page('claude')
+    bid = new_battle(pg)
+    a = pg.evaluate("S.gangs.kyn.fighters[0].id"); v = pg.evaluate("S.gangs.fangs.fighters[0].id")
+    pg.evaluate("([id, a, v]) => { const b = S.battles[id]; b.events = [{ id: 'e1', action: 'Shoot', by: a, target: v, result: 'Seriously Injured', round: 1, xp: null, bonus: null, note: '' }, { id: 'e2', action: 'Attempt Recovery', by: v, target: '', result: 'Failed to Recover', round: 1, xp: null, bonus: null, note: '' }]; render(); }", [bid, a, v])
+    pg.wait_for_timeout(150)
+    pg.select_option('#c-by', v); pg.wait_for_timeout(150)   # still Seriously Injured: the add row offers only Attempt Recovery
+    pg.select_option('#c-action', 'Attempt Recovery'); pg.wait_for_timeout(150)
+    r = pg.evaluate("""() => { const sel = document.querySelector("#view .row[data-ev='e1'] .c-tg select").getBoundingClientRect().left;
+      const them = [...document.querySelectorAll('#view .c-tg .self-tg')].map(s => [s.textContent, Math.round(s.getBoundingClientRect().left - sel)]);
+      const dot = document.querySelector("#view .row[data-ev='e1'] .c-tg .gdot").getBoundingClientRect().left;
+      return { them, dotOff: Math.round(dot - sel) }; }""")
+    if len([t for t in r['them'] if t[0] == 'Themselves']) != 2: out.append(f'expected Themselves in the logged row and the add row: {r}')
+    for t, off in r['them']:
+        if t == 'Themselves' and abs(off) > 1: out.append(f'Themselves starts {off}px from the target list (the colour square is at {r["dotOff"]}px)')
+    if os.environ.get('SHOT'): pg.locator('#view .rows').screenshot(path=os.environ['SHOT'])
+    out += pg.errors; close(pg)
+    return out
+
+
 TESTS = {'syntax': t_syntax, 'equipment': t_equipment, 'every-view': t_every_view, 'injection': t_injection,
          'typing-during-save': t_typing_during_save, 'two-editors': t_two_editors, 'critical-injury': t_critical_injury,
          'map-setup': t_map_setup, 'missing-gang': t_missing_gang, 'log-record-purchases': t_log_record_purchases, 'laptop-build': t_laptop_build,
@@ -2002,7 +2025,7 @@ TESTS = {'syntax': t_syntax, 'equipment': t_equipment, 'every-view': t_every_vie
          'avail-note-spacing': t_avail_note_spacing, 'unavailable-chips': t_unavailable_chips,
          'history-out': t_history_out, 'wounded': t_wounded, 'medicate-recovery': t_medicate_recovery,
          'medicate-targets': t_medicate_targets, 'priority-picker': t_priority_picker,
-         'beasts-go-with-owner': t_beasts_go_with_owner, 'gang-tactics': t_gang_tactics, 'gang-box-player': t_gang_box_player, 'location-icons': t_location_icons, 'xp-log-zero': t_xp_log_zero, 'add-row-fresh': t_add_row_fresh}
+         'beasts-go-with-owner': t_beasts_go_with_owner, 'gang-tactics': t_gang_tactics, 'gang-box-player': t_gang_box_player, 'location-icons': t_location_icons, 'xp-log-zero': t_xp_log_zero, 'add-row-fresh': t_add_row_fresh, 'themselves-aligned': t_themselves_aligned}
 
 failed = 0
 for name, fn in TESTS.items():

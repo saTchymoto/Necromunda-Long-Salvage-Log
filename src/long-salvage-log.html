@@ -366,7 +366,7 @@ section.block { background: var(--panel); border: 1px solid var(--line); border-
 #name-dlg p { margin: 6px 0 0; font-size: .82rem; }
 #name-dlg .toolbar { margin-top: 12px; }
 .thing-add { width: 100%; justify-content: flex-start; font-weight: 500; }
-.self-tg { font-size: .85rem; padding-left: 4px; }
+.self-tg { font-size: .85rem; padding-left: 12px; }   /* "Themselves" / "–" start where the text inside a list starts */
 .wounds-btn { padding: 2px 6px; font-weight: 700; color: var(--ooa); flex: none; font-variant-numeric: tabular-nums; }
 .c-res:has(.wounds-btn) { display: flex; gap: 4px; align-items: center; min-width: 0; }
 .c-res:has(.wounds-btn) select { flex: 1 1 auto; min-width: 0; }
@@ -2949,7 +2949,7 @@ function renderLog(b) {
       ${handle(e, i)}
       <div class="who c-by">${gdot(S.gangs[by?.gang])}<select id="ev-${e.id}-by" data-bind="ev.${e.id}.by" aria-label="Action taker">${fighterOptions(b, e.by, { skip: bySkip(b, e.action, e.id), only: tp, tactics: true })}</select></div>
       <div class="c-act"><select id="ev-${e.id}-action" data-bind="ev.${e.id}.action" aria-label="Action">${actionOptions(actionsFor(b, e.action, !!e.by && seriouslyInjured(b, e.id).has(e.by)), a)}</select></div>
-      <div class="who c-tg">${thing ? `${gdot(S.gangs[by?.gang])}${thingSelect(b, thing, `ev-${e.id}-${thing}`, `ev.${e.id}.${thing}`, e[thing], e.id)}` : a === RECOVERY ? `<span class="muted self-tg">Themselves</span>` : `${gdot(S.gangs[tg?.gang])}<select id="ev-${e.id}-target" data-bind="ev.${e.id}.target" aria-label="Target">${a === "Coup de Grâce" ? cdgOptions(b, e.target, e.id, e.id) : fighterOptions(b, e.target, { placeholder: fall ? FLOOR : undefined, skip: a === "Assist" ? noAssist : a === MEDICATE ? medicateSkip(b, e.by, e.id) : null, only: tp })}</select>`}</div>
+      <div class="who c-tg">${thing ? `${gdot(S.gangs[by?.gang])}${thingSelect(b, thing, `ev-${e.id}-${thing}`, `ev.${e.id}.${thing}`, e[thing], e.id)}` : a === RECOVERY ? `<span class="gdot" style="visibility:hidden" aria-hidden="true"></span><span class="muted self-tg">Themselves</span>` : `${gdot(S.gangs[tg?.gang])}<select id="ev-${e.id}-target" data-bind="ev.${e.id}.target" aria-label="Target">${a === "Coup de Grâce" ? cdgOptions(b, e.target, e.id, e.id) : fighterOptions(b, e.target, { placeholder: fall ? FLOOR : undefined, skip: a === "Assist" ? noAssist : a === MEDICATE ? medicateSkip(b, e.by, e.id) : null, only: tp })}</select>`}</div>
       <div class="c-res"><select id="ev-${e.id}-result" data-bind="ev.${e.id}.result" aria-label="Result">${opts(resultsFor(b, e.result, e.action), resName(e.result))}</select>${woundsBtn(e, e.id)}</div>
       <div class="xp c-xp">${xpTag}<button class="ghost" data-act="editXp" data-id="${e.id}" title="Override XP" aria-label="Override XP">±</button></div>
       <div class="c-del"><button class="ghost danger" data-act="delEvent" data-id="${e.id}" aria-label="Remove event">✕</button></div>
