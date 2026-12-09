@@ -1661,6 +1661,8 @@ def t_priority_picker():
     if top != 5: out.append(f'the die shows {top} on top, not 5')
     after = pg.evaluate("(() => { const ch = document.querySelector(\"#view .prio-chip[data-id='kyn']\"), d = ch.querySelector('svg.prio-die'); return [...ch.childNodes].findIndex(n => n === d) > [...ch.childNodes].findIndex(n => n.nodeType === 3 && n.textContent.trim()); })()")
     if not after: out.append('the die is not after the name')
+    sz = pg.evaluate("(() => { const k = document.querySelector(\"#view .prio-chip[data-id='kyn']\"), f = document.querySelector(\"#view .prio-chip[data-id='fangs']\"), d = k.querySelector('svg.prio-die').getBoundingClientRect(), kr = k.getBoundingClientRect(); return { die: Math.round(d.height), chip: Math.round(kr.height), plain: Math.round(f.getBoundingClientRect().height), inside: d.top >= kr.top - 1 && d.bottom <= kr.bottom + 1 }; })()")
+    if sz['die'] < 26 or sz['chip'] != sz['plain'] or not sz['inside']: out.append(f'die size in its button: {sz}')
     if os.environ.get('SHOT'): pg.locator('#view .round .prio-pick').screenshot(path=os.environ['SHOT'])
     pick('fangs', 9)
     if prio() != {'1': {'gang': 'kyn', 'roll': 5}}: out.append(f'a roll of 9 was accepted: {prio()}')
