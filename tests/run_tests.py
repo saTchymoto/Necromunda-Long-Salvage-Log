@@ -1638,6 +1638,8 @@ def t_priority_picker():
     else:
         if abs(look['w'][0] - look['w'][1]) > 1: out.append(f'Won Priority and Round tags differ in width: {look["w"]}')
         if look['border'][0] == 'none' or look['border'][:2] != look['border'][2:]: out.append(f'Won Priority tag border unlike the round tag: {look["border"]}')
+    hs = pg.evaluate("(() => { const p = document.querySelector('#view .round .prio-tag'), c = document.querySelector('#view .round .prio-chip'); const a = p.getBoundingClientRect(), b = c.getBoundingClientRect(); return [Math.round(a.height), Math.round(b.height), Math.round(a.top), Math.round(b.top)]; })()")
+    if abs(hs[0] - hs[1]) > 1 or abs(hs[2] - hs[3]) > 1: out.append(f'Won Priority tag not as tall as the gang buttons (height, top): {hs}')
     chips = lambda r=1: pg.evaluate(f"[...document.querySelectorAll('#view .prio-chip[data-round=\"{r}\"]')].map(c => [c.dataset.id, c.getAttribute('aria-pressed'), c.querySelector('svg.prio-die')?.dataset.face || null])")
     if [c[0] for c in chips()] != ['kyn', 'fangs']: out.append(f'buttons: {chips()}')
     prio = lambda: pg.evaluate('id => JSON.parse(JSON.stringify(S.battles[id].prio || {}))', bid)

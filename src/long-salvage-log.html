@@ -355,7 +355,7 @@ section.block { background: var(--panel); border: 1px solid var(--line); border-
 .mark-out { padding: 6px 8px; border: 1px dashed var(--line); border-radius: var(--r); color: var(--ink); }
 .mark-out, .mark-out-btn { margin-top: 18px; }
 .prio-pick { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: .85rem; }
-.prio-pick > .prio-tag { margin-right: 2px; }
+.prio-pick > .prio-tag { margin-right: 2px; align-self: stretch; align-items: center; }   /* as tall as the gang buttons beside it */
 .round-tag { width: 9em; justify-content: center; }   /* "Round N" and "Won Priority" line up, as wide as each other */
 .prio-chip[aria-pressed="true"] { font-weight: 500; }
 .prio-die { flex: none; margin: -3px 0; }   /* a clear gap below the last gang's fighters */
