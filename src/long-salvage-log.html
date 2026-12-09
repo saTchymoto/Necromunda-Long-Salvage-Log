@@ -355,7 +355,8 @@ section.block { background: var(--panel); border: 1px solid var(--line); border-
 .mark-out { padding: 6px 8px; border: 1px dashed var(--line); border-radius: var(--r); color: var(--ink); }
 .mark-out, .mark-out-btn { margin-top: 18px; }
 .prio-pick { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: .85rem; }
-.prio-pick > .muted { margin-right: 4px; }
+.prio-pick > .prio-tag { margin-right: 2px; }
+.round-tag { width: 9em; justify-content: center; }   /* "Round N" and "Won Priority" line up, as wide as each other */
 .prio-chip[aria-pressed="true"] { font-weight: 500; }
 .prio-die { flex: none; margin: -3px 0; }   /* a clear gap below the last gang's fighters */
 #name-dlg { border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--ink); padding: 16px; width: min(380px, calc(100vw - 32px)); box-sizing: border-box; }
@@ -1426,7 +1427,7 @@ let onlinePatched = false, onlineButtons = false;
    restore point, automatic data updates, setting up the map) is one summary entry. */
 const ACT_JOIN_MS = 2 * 60 * 1000, ACT_KEEP_DAYS = 365;
 let actNote = ""; const actWhy = {}, actBuf = {};
-const ACT_LABEL = { date: "date", scenario: "scenario", kind: "battle type", location: "location", stake: "Territory at stake", winner: "winner", priority: "priority",
+const ACT_LABEL = { date: "date", scenario: "scenario", kind: "battle type", location: "location", stake: "Territory at stake", winner: "winner", priority: "priority", prio: "won priority",
   attacker: "attackers", defender: "defenders", gangs: "gangs in the battle", phase: "campaign phase", pre: "pre-battle notes", post: "post-battle notes",
   visibility: "visibility", visibilityMode: "visibility", visibilitySource: "visibility imposed by", treachRoll: "Treacherous Conditions roll", treachExtra: "extra Treacherous Conditions rolls",
   treachResult: "Treacherous Conditions notes", deployD6: "deployment roll", deployPick: "deployment", objectiveD6: "objective roll", objectivePick: "objective", crewD6: "crew roll", crewPick: "crew method",
@@ -2849,10 +2850,10 @@ async function askWounds(forId, prevResult) {
   render(); $(forId === "c" ? "#c-result" : `#ev-${forId}-result`)?.focus();
 }
 /* A small pop-up asking for a name (or a number). Resolves { action: "ok" | "remove" | "cancel", value }. */
-function askName({ title, value = "", hint = "", canRemove = false, type = "text" }) {
+function askName({ title, value = "", hint = "", canRemove = false, type = "text", max = 0 }) {
   const d = $("#name-dlg"); if (!d?.showModal) { const v = prompt(title, value); return Promise.resolve(v === null ? { action: "cancel" } : { action: "ok", value: v }); }
   $("#name-dlg-title").textContent = title; $("#name-dlg-hint").textContent = hint; $("#name-dlg-hint").hidden = !hint;
-  const inp = $("#name-dlg-input"); inp.type = type; inp.inputMode = type === "number" ? "numeric" : "text"; inp.min = type === "number" ? "1" : ""; inp.value = value; $("#name-dlg-remove").hidden = !canRemove;
+  const inp = $("#name-dlg-input"); inp.type = type; inp.inputMode = type === "number" ? "numeric" : "text"; inp.min = type === "number" ? "1" : ""; inp.max = type === "number" && max ? String(max) : ""; inp.value = value; $("#name-dlg-remove").hidden = !canRemove;
   return new Promise(ok => {
     const done = action => { d.onclose = null; if (d.open) d.close(); ok({ action, value: inp.value }); };
     d.onclose = () => done("cancel");
@@ -2887,13 +2888,57 @@ async function thingRename(kind, v, back) {
   }
   touch(b); render(); back?.focus();
 }
-/* The die after the gang that won priority: drawn here (not the 🎲 emoji), so it always shows a 6 on top on every device. */
-const DIE6 = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="20" height="20" class="prio-die" aria-hidden="true" focusable="false"><defs><linearGradient id="die6-top" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#f1efeb"/></linearGradient><linearGradient id="die6-left" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e7e4de"/><stop offset="1" stop-color="#d4d0c8"/></linearGradient><linearGradient id="die6-right" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#cfcac1"/><stop offset="1" stop-color="#b9b3a8"/></linearGradient><clipPath id="die6-body"><path d="M37.37 8.68 L50.63 15.32 Q56.00 18.00 56.00 24.00 L56.00 40.00 Q56.00 46.00 50.63 48.68 L37.37 55.32 Q32.00 58.00 26.63 55.32 L13.37 48.68 Q8.00 46.00 8.00 40.00 L8.00 24.00 Q8.00 18.00 13.37 15.32 L26.63 8.68 Q32.00 6.00 37.37 8.68 Z"/></clipPath></defs><ellipse cx="33" cy="58.5" rx="22" ry="3.2" fill="#000" opacity=".12"/><path d="M37.37 8.68 L50.63 15.32 Q56.00 18.00 56.00 24.00 L56.00 40.00 Q56.00 46.00 50.63 48.68 L37.37 55.32 Q32.00 58.00 26.63 55.32 L13.37 48.68 Q8.00 46.00 8.00 40.00 L8.00 24.00 Q8.00 18.00 13.37 15.32 L26.63 8.68 Q32.00 6.00 37.37 8.68 Z" fill="#8f897f" stroke="#8f897f" stroke-width="1.6" stroke-linejoin="round"/><g clip-path="url(#die6-body)"><g transform="matrix(2.4,-1.2,2.4,1.2,8,18)"><rect x=".25" y=".25" width="9.5" height="9.5" rx="1.6" fill="url(#die6-top)"/><g fill="#1b1a18"><circle cx="3.1" cy="2.4" r=".95"/><circle cx="6.9" cy="2.4" r=".95"/><circle cx="3.1" cy="5" r=".95"/><circle cx="6.9" cy="5" r=".95"/><circle cx="3.1" cy="7.6" r=".95"/><circle cx="6.9" cy="7.6" r=".95"/></g></g><g transform="matrix(2.4,1.2,0,2.8,8,18)"><rect x=".25" y=".25" width="9.5" height="9.5" rx="1.6" fill="url(#die6-left)"/><g fill="#1b1a18"><circle cx="3" cy="3" r=".95"/><circle cx="7" cy="7" r=".95"/></g></g><g transform="matrix(2.4,-1.2,0,2.8,32,30)"><rect x=".25" y=".25" width="9.5" height="9.5" rx="1.6" fill="url(#die6-right)"/><g fill="#1b1a18"><circle cx="3" cy="3" r=".95"/><circle cx="5" cy="5" r=".95"/><circle cx="7" cy="7" r=".95"/></g></g></g></svg>`;
-/* Won priority: one button per gang in the battle, above the XP log; the gang that won it carries a die. Click again to clear. */
-function prioPicker(b) {
+/* Dice for Won priority: the 3D die (rounded corners, ivory faces) with the roll on top, 1 to 6, and two fitting side faces
+   (opposite faces add up to 7). Drawn here rather than with the 🎲 emoji, whose faces depend on the device. Each picture gets
+   its own gradient and clip ids, so several can share a page. */
+const DIE_SIDES = { 1: [2, 3], 2: [1, 3], 3: [1, 2], 4: [5, 6], 5: [4, 6], 6: [2, 3] };
+const DIE_PIPS = { 1: [[5, 5]], 2: [[3, 3], [7, 7]], 3: [[3, 3], [5, 5], [7, 7]], 4: [[3, 3], [7, 3], [3, 7], [7, 7]],
+  5: [[3, 3], [7, 3], [5, 5], [3, 7], [7, 7]], 6: [[3.1, 2.4], [6.9, 2.4], [3.1, 5], [6.9, 5], [3.1, 7.6], [6.9, 7.6]] };
+const DIE_BODY = "M37.37 8.68 L50.63 15.32 Q56.00 18.00 56.00 24.00 L56.00 40.00 Q56.00 46.00 50.63 48.68 L37.37 55.32 Q32.00 58.00 26.63 55.32 L13.37 48.68 Q8.00 46.00 8.00 40.00 L8.00 24.00 Q8.00 18.00 13.37 15.32 L26.63 8.68 Q32.00 6.00 37.37 8.68 Z";
+let dieSeq = 0;
+function dieSvg(n, size = 20) {
+  n = Math.max(1, Math.min(6, Math.round(+n) || 1));
+  const id = `die${++dieSeq}`, [l, r] = DIE_SIDES[n];
+  const face = (cls, m, grad, v) => `<g class="${cls}" transform="matrix(${m})"><rect x=".25" y=".25" width="9.5" height="9.5" rx="1.6" fill="url(#${id}-${grad})"/><g fill="#1b1a18">${DIE_PIPS[v].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="${v === 1 ? 1.35 : .95}"/>`).join("")}</g></g>`;
+  const grad = (k, dir, a, b2) => `<linearGradient id="${id}-${k}" ${dir}><stop offset="0" stop-color="${a}"/><stop offset="1" stop-color="${b2}"/></linearGradient>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="${size}" height="${size}" class="prio-die" data-face="${n}" aria-hidden="true" focusable="false"><defs>`
+    + grad("top", 'x1="0" y1="0" x2="1" y2="1"', "#ffffff", "#f1efeb") + grad("left", 'x1="0" y1="0" x2="0" y2="1"', "#e7e4de", "#d4d0c8") + grad("right", 'x1="0" y1="0" x2="0" y2="1"', "#cfcac1", "#b9b3a8")
+    + `<clipPath id="${id}-body"><path d="${DIE_BODY}"/></clipPath></defs><ellipse cx="33" cy="58.5" rx="22" ry="3.2" fill="#000" opacity=".12"/>`
+    + `<path d="${DIE_BODY}" fill="#8f897f" stroke="#8f897f" stroke-width="1.6" stroke-linejoin="round"/><g clip-path="url(#${id}-body)">`
+    + face("die-top", "2.4,-1.2,2.4,1.2,8,18", "top", n) + face("die-left", "2.4,1.2,0,2.8,8,18", "left", l) + face("die-right", "2.4,-1.2,0,2.8,32,30", "right", r) + `</g></svg>`;
+}
+/* Won priority, logged per round: b.prio = { [round]: { gang, roll } }. A battle from before kept one gang in b.priority,
+   read as round 1. Without rounds there's one line, kept as round 1. */
+const prioOf = (b, r) => (b.prio || {})[r] || (r === 1 && b.priority ? { gang: b.priority, roll: null } : null);
+const prioRounds = b => usesRounds(b) ? Array.from({ length: roundCount(b) }, (_, k) => k + 1) : [1];
+const prioRoll = p => (p && Number.isInteger(+p.roll) && +p.roll >= 1 && +p.roll <= 6) ? +p.roll : 0;
+/* A "Won Priority" tag (like the round tag, as wide) and one button per gang; the gang that won carries a die showing its
+   roll. Clicking a gang asks for the roll; clicking the winner again changes the roll or removes it. */
+function prioPicker(b, r) {
   const gs = (b.gangs || []).filter(id => S.gangs[id]); if (!gs.length) return "";
-  return `<div class="prio-pick" role="group" aria-label="Won priority"><span class="muted">Won priority</span>${gs.map(id => { const on = b.priority === id;
-    return `<button class="chip prio-chip" data-act="setPriority" data-id="${esc(id)}" aria-pressed="${on}">${gdot(S.gangs[id])}${esc(S.gangs[id].short || S.gangs[id].name)}${on ? DIE6 : ""}</button>`; }).join("")}</div>`;
+  const p = prioOf(b, r);
+  return `<div class="prio-pick" role="group" aria-label="Won priority${usesRounds(b) ? `, round ${r}` : ""}" data-round="${r}"><span class="tag round-tag prio-tag">Won Priority</span>${gs.map(id => {
+    const on = p?.gang === id, roll = on ? prioRoll(p) : 0;
+    return `<button class="chip prio-chip" data-act="setPriority" data-id="${esc(id)}" data-round="${r}" aria-pressed="${on}"${on ? ` title="${roll ? `Rolled ${roll}. ` : ""}Click to change the roll or remove it"` : ""}>${gdot(S.gangs[id])}${esc(S.gangs[id].short || S.gangs[id].name)}${roll ? `${dieSvg(roll)}<span class="sr-only"> (rolled ${roll})</span>` : ""}</button>`; }).join("")}</div>`;
+}
+/* Clicking a gang under Won Priority: ask what it rolled (1–6). On the gang that already won: change the roll, or remove. */
+async function setPriority(b, r, gid) {
+  const p = prioOf(b, r), on = p?.gang === gid, g = S.gangs[gid], name = g ? g.short || g.name : "The gang";
+  const back = () => $(`#view .prio-chip[data-id="${gid}"][data-round="${r}"]`)?.focus();
+  const ans = await askName({ title: `What did ${name} roll to win priority${usesRounds(b) ? ` in round ${r}` : ""}?`, value: on && prioRoll(p) ? String(prioRoll(p)) : "",
+    hint: on ? "The roll, 1 to 6. Remove clears who won priority." : "The roll, 1 to 6.", canRemove: on, type: "number", max: 6 });
+  if (ans.action === "cancel") { back(); return; }
+  const v = Number(String(ans.value).trim());
+  if (ans.action === "ok" && !(Number.isInteger(v) && v >= 1 && v <= 6)) { toast("Enter the roll, from 1 to 6"); back(); return; }
+  const prio = { ...(b.prio || {}) };
+  if (b.priority) { if (!prio[1]) prio[1] = { gang: b.priority, roll: null }; b.priority = ""; }   // the old single value becomes round 1
+  if (ans.action === "remove") delete prio[r]; else prio[r] = { gang: gid, roll: v };
+  b.prio = prio; touch(b); render(); back();
+}
+/* Who won priority, for the reports: "Kyn (5)", or per round "Round 1: Kyn (5) · Round 2: Fangs (3)". */
+function prioSummary(b, fmtGang) {
+  const rs = prioRounds(b).map(r => [r, prioOf(b, r)]).filter(([, p]) => p && S.gangs[p.gang]);
+  return rs.map(([r, p]) => `${usesRounds(b) ? `Round ${r}: ` : ""}${fmtGang(p.gang)}${prioRoll(p) ? ` (${prioRoll(p)})` : ""}`).join(" · ");
 }
 function renderLog(b) {
   const evRow = (e, i) => {
@@ -2969,6 +3014,7 @@ function renderLog(b) {
           ${list.length ? `<button data-act="nextRound">End round ${r} · Start round ${r + 1}</button>` : `<button data-act="uneventfulRound">Uneventful round</button>`}
           ${r > 1 && !list.length ? `<button class="ghost" data-act="dropRound">Remove round ${r}</button>` : ""}</div>` : "";
       return `<div class="round${last ? " current" : ""}">
+        ${prioPicker(b, r)}
         <div class="round-head" data-round="${r}"><span class="tag round-tag">Round ${r}</span>${roundTags(b, r).map(([t, k]) => `<span class="tag ${k} rtag">${esc(t)}</span>`).join("")}${unev.has(r) && !list.length ? `<button class="ghost" data-act="undoUneventful" data-id="${r}" title="Log events in this round after all" style="font-size:.78rem">Undo</button>` : ""}</div>
         ${list.map(e => evRow(e, idx.get(e.id))).join("")}
         ${last ? composer + controls : ""}
@@ -2979,7 +3025,7 @@ function renderLog(b) {
     ${battleAvailNote(b)}
     <div class="block-head"><h2 id="h-log"><span class="step">2</span>Battle XP log</h2>
       ${newXpRules(b) ? `<span class="muted" style="font-size:.85rem">XP rules from ${esc(fmtDate(XP_RULES_FROM))}: +1 XP for taking a Leader, Champion, Brute or Vehicle Out of Action</span>` : `<label class="check"><input type="checkbox" id="b-ldr" data-bind="b.leaderBonus"${b.leaderBonus ? " checked" : ""}> +1 XP for taking a Leader or Champion Out of Action</label>`}</div>
-    ${prioPicker(b)}
+    ${usesRounds(b) ? "" : prioPicker(b, 1)}
     ${(b.gangs || []).length ? "" : `<p class="muted">Pick the gangs in this battle above to fill the fighter lists.</p>`}
     <div class="rows">
       <div class="row head"><span></span><span>Action Taker</span><span>Action</span><span>Target</span><span>Result</span><span>XP</span><span></span></div>
@@ -6225,7 +6271,7 @@ function act(a, el) {
     case "rollTreach": b.treachRoll = "" + d6() + d6(); if (b.treachRoll !== "66") b.treachExtra = ""; touch(b); render(); return;
     case "rollTreachExtra": { const n = d6(), out = []; while (out.length < n) { const v = "" + d6() + d6(); if (v !== "66") out.push(v); } b.treachExtra = out.join(", "); touch(b); render(); toast(`D6 = ${n}: ${n} more condition${n > 1 ? "s" : ""}`); return; }
     case "setLocation": b.location = b.location === id ? "" : id; touch(b); render(); return;
-    case "setPriority": b.priority = b.priority === id ? "" : id; touch(b); render(); $(`#view .prio-chip[data-id="${id}"]`)?.focus(); return;
+    case "setPriority": setPriority(b, +el.dataset.round || 1, id); return;
     case "addEvent": {
       const c = S.composer;
       if (isTacticEv(c)) {
@@ -6260,7 +6306,7 @@ function act(a, el) {
     case "nextRound": b.roundCount = roundCount(b) + 1; touch(b); render(); $("#c-by")?.focus(); return;
     case "uneventfulRound": { const n = roundCount(b); b.uneventful = [...new Set([...(b.uneventful || []), n])]; b.roundCount = n + 1; touch(b); render(); toast(`Round ${n} marked uneventful`); return; }
     case "undoUneventful": b.uneventful = (b.uneventful || []).filter(r => r !== +id); touch(b); render(); return;
-    case "dropRound": { const n = roundCount(b); if (n > 1 && !(b.events || []).some(e => e.round === n)) { b.roundCount = n - 1; b.uneventful = (b.uneventful || []).filter(r => r !== n); touch(b); render(); } return; }
+    case "dropRound": { const n = roundCount(b); if (n > 1 && !(b.events || []).some(e => e.round === n)) { b.roundCount = n - 1; b.uneventful = (b.uneventful || []).filter(r => r !== n); if (b.prio?.[n]) { b.prio = { ...b.prio }; delete b.prio[n]; } touch(b); render(); } return; }
     case "delEvent": b.events = b.events.filter(x => x.id !== id); for (const i of b.injuries || []) if (i.cause === id) i.cause = null; touch(b); render(); return;
     case "editXp": S.editXp = id || null; render(); if (id) $(`#ev-${id}-xp`)?.focus(); return;
     case "addInjury": b.injuries ||= []; b.injuries.push({ id: uid("i"), victim: "", roll: "", result: "", cause: null, d3: "", extra: "", outcome: "", note: "" }); touch(b); render(); return;
@@ -6454,7 +6500,7 @@ function reportBodyInner(b) {
   for (const [k] of GANG_ROLES) { const gs = byRole(k); if (gs.length) kv.push([roleTag(k, gs.length), gangsLine(gs)]); }
   if (isConflict(b)) kv.push(["Campaign phase", esc(PHASES[battlePhase(b)])]);
   if (isConflict(b) && S.territories[b.stake]) { const tr = S.territories[b.stake], r = terrRules(tr), so = outsetOwner(b); kv.push(["Territory at stake (outset)", `${so ? `${dot(so)}${esc(gName(so))} holds <strong>${esc(tr.name)}</strong>` : `<strong>${esc(tr.name)}</strong> is unclaimed`}${r.effectName || r.effect ? `<div class="muted" style="font-size:8.5pt"><b>${esc(r.effectName || "Special rule")}:</b> ${esc(r.effect)}</div>` : ""}`]); }
-  if (b.priority) kv.push(["Won priority", gangsLine([b.priority])]);
+  { const ps = prioSummary(b, g => `${dot(g)}${esc(gName(g))}`); if (ps) kv.push(["Won priority", ps]); }
   if (b.kind) kv.unshift(["Battle type", esc(KIND_LABEL[b.kind])]);
   if (usesConflictSeq(b)) {
     for (const [key, label, table] of CONFLICT_ROLLS) {
@@ -6578,7 +6624,7 @@ function reportTextInner(b) {
   for (const [k, l, ic] of [["npc", "NPC", "💀"], ["env", "Environment", "🌍"]]) { const gs = (b.gangs || []).filter(g => S.gangs[g] && roleOf(b, g) === k); if (gs.length) L.push(`${ic} ${l}: ${gs.map(gn).join(", ")}`); }
   if (isConflict(b)) L.push(`Campaign phase: ${PHASES[battlePhase(b)]}`);
   if (isConflict(b) && S.territories[b.stake]) { const tr = S.territories[b.stake], so = outsetOwner(b); L.push(`Territory at stake (outset of battle): ${so ? gName(so) + " holds " + tr.name : tr.name + " is unclaimed"}${stakeEffectText(tr) ? " – " + stakeEffectText(tr) : ""}`); }
-  if (b.priority) L.push(`${gn(b.priority)} wins priority`);
+  { const ps = prioSummary(b, gn); if (ps) L.push(`Won priority: ${ps}`); }
   if (!usesConflictSeq(b)) for (const g of (b.gangs || []).filter(g => S.gangs[g] && g !== "env")) { const t = crewText(crewOf(b, g)); if (t) L.push(`Crew selection – ${gn(g)}: ${t}`); }
   if (visText(b)) L.push(`Visibility: ${visText(b)}`);
   if (visMode(b) === "random") for (const r of visRoundLines(b)) L.push(`   ${visRoundText(r)}`);

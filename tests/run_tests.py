@@ -1616,46 +1616,100 @@ def t_medicate_targets():
     return out
 
 
+SHEET_JS = r"""() => { const d = document.createElement('div'); d.id = 'dice-sheet'; d.style.cssText = 'position:fixed;top:0;left:0;z-index:99;background:#fbfaf8;padding:16px;display:flex;gap:22px;font:600 14px system-ui;color:#555';
+  for (const n of [1, 2, 3, 4, 5, 6]) { const c = document.createElement('div'); c.style.textAlign = 'center'; c.innerHTML = dieSvg(n, 84) + '<div>' + n + '</div>'; d.appendChild(c); }
+  document.body.appendChild(d); }"""
+
+
 def t_priority_picker():
-    """Won priority sits in the Battle XP log, under its title and above the log, as one button per gang (not a dropdown, and
-    no longer in the Pre-battle sequence). The gang that won it shows a die after its name; clicking another moves it;
-    clicking it again clears it. It saves and shows in the reports. Older battles show what they had."""
+    """Won Priority is logged per round: above each round's "Round N" tag sits a "Won Priority" tag (bordered like the round
+    tag and as wide) and one button per gang. Clicking a gang asks what it rolled (1–6) in a pop-up; the winner then shows a
+    3D die with that roll on top. Clicking the winner again changes the roll or removes it. Without rounds there is one line
+    above the log. Saved, in the reports, and older battles (one gang, no roll) show as round 1."""
     out = []
     pg = page('claude')
     bid = new_battle(pg)
-    if pg.query_selector('#b-priority'): out.append('the old Won priority dropdown is still there')
     sec = "document.getElementById('h-log').closest('section')"
-    place = pg.evaluate(f"(() => {{ const s = {sec}, p = s.querySelector('.prio-pick'), h = s.querySelector('.block-head'), r = s.querySelector('.rows'); if (!p) return 'missing'; return (h.compareDocumentPosition(p) & 4) && (p.compareDocumentPosition(r) & 4) ? 'ok' : 'wrong place'; }})()")
-    if place != 'ok': out.append(f'priority picker: {place}')
-    chips = lambda: pg.evaluate("[...document.querySelectorAll('#view .prio-chip')].map(c => [c.dataset.id, c.getAttribute('aria-pressed'), c.textContent.trim(), !!c.querySelector('.gdot')])")
-    if [c[0] for c in chips()] != ['kyn', 'fangs'] or not all(c[3] for c in chips()): out.append(f'buttons: {chips()}')
-    pg.click("#view .prio-chip[data-id='kyn']"); pg.wait_for_timeout(150)
-    c = chips()
-    die = "id => { const d = document.querySelector(`#view .prio-chip[data-id='${id}'] svg.prio-die`); if (!d) return null; const r = d.getBoundingClientRect(); return { pips: d.querySelectorAll('circle').length, w: Math.round(r.width) }; }"
-    if c[0][1] != 'true' or '🎲' in c[0][2] + c[1][2]: out.append(f'after choosing Kyn: {c}')
-    dk = pg.evaluate(die, 'kyn')
-    if not dk or dk['pips'] != 11 or dk['w'] != 20: out.append(f'drawn die (6 on top, 2 and 3 on the sides, 20px): {dk}')
-    if pg.evaluate(die, 'fangs'): out.append('the other gang shows a die too')
-    if os.environ.get('SHOT'): pg.locator('#view .prio-pick').screenshot(path=os.environ['SHOT'])
-    if pg.evaluate("(() => { const ch = document.querySelector(\"#view .prio-chip[data-id='kyn']\"); return ch.lastElementChild.classList.contains('prio-die'); })()") is not True: out.append('the die is not after the name')
-    pg.click("#view .prio-chip[data-id='fangs']"); pg.wait_for_timeout(150)
-    c = chips()
-    if c[1][1] != 'true' or c[0][1] != 'false' or pg.evaluate(die, 'kyn') or not pg.evaluate(die, 'fangs'): out.append(f'after choosing the Fangs: {c}')
+    place = pg.evaluate(f"(() => {{ const s = {sec}, rd = s.querySelector('.round'), p = rd?.querySelector('.prio-pick'), h = rd?.querySelector('.round-head'); if (!p) return 'missing'; if (s.querySelectorAll('.prio-pick').length !== 1) return 'more than one'; return p.nextElementSibling === h ? 'ok' : 'not right above the round tag'; }})()")
+    if place != 'ok': out.append(f'Won Priority in round 1: {place}')
+    look = pg.evaluate("""(() => { const p = document.querySelector('#view .round .prio-tag'), r = document.querySelector('#view .round .round-head .round-tag'); if (!p || !r) return null;
+      const a = getComputedStyle(p), b = getComputedStyle(r); return { text: p.textContent, w: [Math.round(p.getBoundingClientRect().width), Math.round(r.getBoundingClientRect().width)], border: [a.borderTopStyle, a.borderTopColor, b.borderTopStyle, b.borderTopColor] }; })()""")
+    if not look or look['text'] != 'Won Priority': out.append(f'Won Priority tag: {look}')
+    else:
+        if abs(look['w'][0] - look['w'][1]) > 1: out.append(f'Won Priority and Round tags differ in width: {look["w"]}')
+        if look['border'][0] == 'none' or look['border'][:2] != look['border'][2:]: out.append(f'Won Priority tag border unlike the round tag: {look["border"]}')
+    chips = lambda r=1: pg.evaluate(f"[...document.querySelectorAll('#view .prio-chip[data-round=\"{r}\"]')].map(c => [c.dataset.id, c.getAttribute('aria-pressed'), c.querySelector('svg.prio-die')?.dataset.face || null])")
+    if [c[0] for c in chips()] != ['kyn', 'fangs']: out.append(f'buttons: {chips()}')
+    prio = lambda: pg.evaluate('id => JSON.parse(JSON.stringify(S.battles[id].prio || {}))', bid)
+    dlg = lambda: pg.evaluate("(() => { const d = document.getElementById('name-dlg'); return d.open ? { title: document.getElementById('name-dlg-title').textContent, value: document.getElementById('name-dlg-input').value, type: document.getElementById('name-dlg-input').type, max: document.getElementById('name-dlg-input').max, remove: !document.getElementById('name-dlg-remove').hidden } : null; })()")
+    def pick(gid, value=None, r=1, button='ok'):
+        pg.click(f"#view .prio-chip[data-id='{gid}'][data-round='{r}']"); pg.wait_for_timeout(150)
+        d = dlg()
+        if d is None: return None
+        if button == 'escape': pg.keyboard.press('Escape')
+        elif button == 'remove': pg.click('#name-dlg-remove')
+        else: pg.fill('#name-dlg-input', str(value)); pg.keyboard.press('Enter')
+        pg.wait_for_timeout(200); return d
+    d = pick('kyn', 5)
+    if not d: out.append('no pop-up when choosing Kyn')
+    elif 'Kyn' not in d['title'] or 'round 1' not in d['title'] or d['type'] != 'number' or d['max'] != '6' or d['remove']: out.append(f'pop-up: {d}')
+    if prio() != {'1': {'gang': 'kyn', 'roll': 5}}: out.append(f'after Kyn rolled 5: {prio()}')
+    if chips() != [['kyn', 'true', '5'], ['fangs', 'false', None]]: out.append(f'chips after Kyn rolled 5: {chips()}')
+    top = pg.evaluate("document.querySelector(\"#view .prio-chip[data-id='kyn'] svg.prio-die .die-top\")?.querySelectorAll('circle').length")
+    if top != 5: out.append(f'the die shows {top} on top, not 5')
+    after = pg.evaluate("(() => { const ch = document.querySelector(\"#view .prio-chip[data-id='kyn']\"), d = ch.querySelector('svg.prio-die'); return [...ch.childNodes].findIndex(n => n === d) > [...ch.childNodes].findIndex(n => n.nodeType === 3 && n.textContent.trim()); })()")
+    if not after: out.append('the die is not after the name')
+    if os.environ.get('SHOT'): pg.locator('#view .round .prio-pick').screenshot(path=os.environ['SHOT'])
+    pick('fangs', 9)
+    if prio() != {'1': {'gang': 'kyn', 'roll': 5}}: out.append(f'a roll of 9 was accepted: {prio()}')
+    pick('fangs', button='escape')
+    if prio() != {'1': {'gang': 'kyn', 'roll': 5}}: out.append(f'Escape changed priority: {prio()}')
+    pick('fangs', 3)
+    if chips() != [['kyn', 'false', None], ['fangs', 'true', '3']]: out.append(f'after the Fangs rolled 3: {chips()}')
+    d = pick('fangs', 4)
+    if not d or d['value'] != '3' or not d['remove']: out.append(f'changing the roll: pop-up {d}')
+    if prio() != {'1': {'gang': 'fangs', 'roll': 4}}: out.append(f'after changing the roll to 4: {prio()}')
+    pick('fangs', button='remove')
+    if prio() != {} or any(c[1] == 'true' for c in chips()): out.append(f'Remove did not clear it: {prio()}')
+    # each round has its own
+    pick('kyn', 2)
+    a = pg.evaluate("S.gangs.kyn.fighters[0].id"); v = pg.evaluate("S.gangs.fangs.fighters[0].id")
+    pg.select_option('#c-by', a); pg.select_option('#c-action', 'Shoot'); pg.select_option('#c-target', v); pg.select_option('#c-result', 'Seriously Injured')
+    pg.click('#view [data-act=addEvent]'); pg.wait_for_timeout(150); pg.click('#view [data-act=nextRound]'); pg.wait_for_timeout(200)
+    if pg.evaluate("document.querySelectorAll('#view .round .prio-pick').length") != 2: out.append('round 2 has no Won Priority line')
+    d = pick('fangs', 6, r=2)
+    if not d or 'round 2' not in d['title']: out.append(f'round 2 pop-up: {d}')
+    if prio() != {'1': {'gang': 'kyn', 'roll': 2}, '2': {'gang': 'fangs', 'roll': 6}}: out.append(f'two rounds: {prio()}')
+    if chips(1) != [['kyn', 'true', '2'], ['fangs', 'false', None]] or chips(2) != [['kyn', 'false', None], ['fangs', 'true', '6']]: out.append(f'rounds show {chips(1)} / {chips(2)}')
+    if os.environ.get('SHOT2'):
+        pg.evaluate("document.activeElement.blur()"); pg.locator("xpath=//h2[@id='h-log']/ancestor::section").screenshot(path=os.environ['SHOT2'])
+        pg.evaluate(SHEET_JS)
+        pg.locator('#dice-sheet').screenshot(path=os.environ['SHOT2'].replace('.png', '-dice.png')); pg.evaluate("document.getElementById('dice-sheet').remove()")
     pg.wait_for_timeout(1300)
-    if pg.evaluate('id => window.__store["battles/" + id].priority', bid) != 'fangs': out.append('priority not saved')
+    if pg.evaluate('id => window.__store["battles/" + id].prio?.[2]?.roll', bid) != 6: out.append('priority not saved')
+    txt = pg.evaluate('id => reportText(S.battles[id])', bid)
+    if 'Won priority: Round 1: Kyn (2) · Round 2: Fangs (6)' not in txt.replace(pg.evaluate("S.gangs.kyn.name"), "Kyn").replace(pg.evaluate("S.gangs.fangs.name"), "Fangs"): out.append('text report lacks the per-round priority')
     pg.click('#view [data-act=openPrint]'); pg.wait_for_timeout(300)
-    if 'Won priority' not in pg.inner_text('#print-paper'): out.append('print report lacks Won priority')
-    pg.keyboard.press('Escape')
-    pg.click("#view .prio-chip[data-id='fangs']"); pg.wait_for_timeout(150)
-    if any(x[1] == 'true' for x in chips()): out.append('clicking the chosen gang again did not clear it')
-    old = pg.evaluate("Object.keys(S.battles).find(id => S.battles[id].priority && !isPC(S.battles[id]))")
-    if old:
-        pg.evaluate('id => { S.sel = id; render(); }', old); pg.wait_for_timeout(150)
-        want = pg.evaluate('id => S.battles[id].priority', old)
-        if [x[0] for x in chips() if x[1] == 'true'] != [want]: out.append(f'an older battle does not show its priority ({want})')
+    if 'Round 2:' not in pg.inner_text('#print-paper') or '(6)' not in pg.inner_text('#print-paper'): out.append('print report lacks the per-round priority')
+    pg.keyboard.press('Escape'); pg.wait_for_timeout(100)
+    pg.click('#view [data-act=dropRound]'); pg.wait_for_timeout(150)
+    if '2' in prio(): out.append('removing round 2 kept its priority')
+    # every die: the roll on top, two fitting side faces
+    faces = pg.evaluate("[1,2,3,4,5,6].map(n => { const t = document.createElement('div'); t.innerHTML = dieSvg(n); const c = k => t.querySelector('.' + k).querySelectorAll('circle').length; return [n, c('die-top'), c('die-left'), c('die-right'), t.querySelector('svg').dataset.face]; })")
+    for n, tp, l, r, f in faces:
+        if tp != n or f != str(n) or l in (n, 7 - n) or r in (n, 7 - n) or l == r or l + r == 7: out.append(f'die {n}: top {tp}, sides {l}/{r}')
+    if len(set(pg.evaluate("[...document.querySelectorAll('svg.prio-die linearGradient')].map(g => g.id)"))) != pg.evaluate("document.querySelectorAll('svg.prio-die linearGradient').length"): out.append('dice share gradient ids')
+    # without rounds: one line above the log
+    pg.evaluate('id => { S.battles[id].noRounds = true; render(); }', bid); pg.wait_for_timeout(150)
+    loc = pg.evaluate(f"(() => {{ const s = {sec}, ps = s.querySelectorAll('.prio-pick'); return ps.length === 1 && !ps[0].closest('.round') && (ps[0].compareDocumentPosition(s.querySelector('.rows')) & 4) ? 'ok' : ps.length + ' lines'; }})()")
+    if loc != 'ok': out.append(f'without rounds: {loc}')
+    # an older battle: one gang, no roll, shows as round 1 without a die
+    pg.evaluate('id => { const b = S.battles[id]; delete b.noRounds; delete b.prio; b.priority = "kyn"; render(); }', bid); pg.wait_for_timeout(150)
+    if chips(1) != [['kyn', 'true', None], ['fangs', 'false', None]]: out.append(f'older battle: {chips(1)}')
+    pick('kyn', 4)
+    if prio().get('1') != {'gang': 'kyn', 'roll': 4} or pg.evaluate('id => S.battles[id].priority', bid): out.append(f'older battle after adding the roll: {prio()}')
     out += pg.errors; close(pg)
     return out
-
 
 def t_beasts_go_with_owner():
     """Who is taking part: a beast, pet or familiar always goes with its owner. Choosing the owner chooses their beasts;
