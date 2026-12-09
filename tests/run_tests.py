@@ -1657,12 +1657,12 @@ def t_priority_picker():
     elif 'Kyn' not in d['title'] or 'round 1' not in d['title'] or d['type'] != 'number' or d['max'] != '6' or d['remove']: out.append(f'pop-up: {d}')
     if prio() != {'1': {'gang': 'kyn', 'roll': 5}}: out.append(f'after Kyn rolled 5: {prio()}')
     if chips() != [['kyn', 'true', '5'], ['fangs', 'false', None]]: out.append(f'chips after Kyn rolled 5: {chips()}')
-    top = pg.evaluate("document.querySelector(\"#view .prio-chip[data-id='kyn'] svg.prio-die .die-top\")?.querySelectorAll('circle').length")
+    top = pg.evaluate("document.querySelector(\"#view .prio-chip[data-id='kyn'] svg.prio-die .die-face\")?.querySelectorAll('circle').length")
     if top != 5: out.append(f'the die shows {top} on top, not 5')
     after = pg.evaluate("(() => { const ch = document.querySelector(\"#view .prio-chip[data-id='kyn']\"), d = ch.querySelector('svg.prio-die'); return [...ch.childNodes].findIndex(n => n === d) > [...ch.childNodes].findIndex(n => n.nodeType === 3 && n.textContent.trim()); })()")
     if not after: out.append('the die is not after the name')
     sz = pg.evaluate("(() => { const k = document.querySelector(\"#view .prio-chip[data-id='kyn']\"), f = document.querySelector(\"#view .prio-chip[data-id='fangs']\"), d = k.querySelector('svg.prio-die').getBoundingClientRect(), kr = k.getBoundingClientRect(); return { die: Math.round(d.height), chip: Math.round(kr.height), plain: Math.round(f.getBoundingClientRect().height), inside: d.top >= kr.top - 1 && d.bottom <= kr.bottom + 1 }; })()")
-    if sz['die'] < 26 or sz['chip'] != sz['plain'] or not sz['inside']: out.append(f'die size in its button: {sz}')
+    if sz['die'] != 20 or sz['chip'] != sz['plain'] or not sz['inside']: out.append(f'die size in its button: {sz}')
     if os.environ.get('SHOT'): pg.locator('#view .round .prio-pick').screenshot(path=os.environ['SHOT'])
     pick('fangs', 9)
     if prio() != {'1': {'gang': 'kyn', 'roll': 5}}: out.append(f'a roll of 9 was accepted: {prio()}')
@@ -1698,10 +1698,10 @@ def t_priority_picker():
     pg.keyboard.press('Escape'); pg.wait_for_timeout(100)
     pg.click('#view [data-act=dropRound]'); pg.wait_for_timeout(150)
     if '2' in prio(): out.append('removing round 2 kept its priority')
-    # every die: the roll on top, two fitting side faces
-    faces = pg.evaluate("[1,2,3,4,5,6].map(n => { const t = document.createElement('div'); t.innerHTML = dieSvg(n); const c = k => t.querySelector('.' + k).querySelectorAll('circle').length; return [n, c('die-top'), c('die-left'), c('die-right'), t.querySelector('svg').dataset.face]; })")
-    for n, tp, l, r, f in faces:
-        if tp != n or f != str(n) or l in (n, 7 - n) or r in (n, 7 - n) or l == r or l + r == 7: out.append(f'die {n}: top {tp}, sides {l}/{r}')
+    # every die faces the screen and shows just the roll
+    faces = pg.evaluate("[1,2,3,4,5,6].map(n => { const t = document.createElement('div'); t.innerHTML = dieSvg(n); return [n, t.querySelector('.die-face').querySelectorAll('circle').length, t.querySelectorAll('circle').length, t.querySelector('svg').dataset.face]; })")
+    for n, fc, allc, f in faces:
+        if fc != n or allc != n or f != str(n): out.append(f'die {n}: {fc} pips on its face, {allc} in all')
     if len(set(pg.evaluate("[...document.querySelectorAll('svg.prio-die linearGradient')].map(g => g.id)"))) != pg.evaluate("document.querySelectorAll('svg.prio-die linearGradient').length"): out.append('dice share gradient ids')
     # without rounds: one line above the log
     pg.evaluate('id => { S.battles[id].noRounds = true; render(); }', bid); pg.wait_for_timeout(150)
