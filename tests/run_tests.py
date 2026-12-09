@@ -2006,6 +2006,34 @@ def t_themselves_aligned():
     return out
 
 
+def t_xp_box_steady():
+    """XP log: the add row's XP box sits where it will be once the event is added (in line with the logged rows' XP boxes),
+    for a fighter's action and for a Gang Tactic."""
+    out = []
+    pg = page('claude')
+    bid = new_battle(pg)
+    a = pg.evaluate("S.gangs.kyn.fighters[0].id"); v = pg.evaluate("S.gangs.fangs.fighters[0].id")
+    pg.select_option('#c-by', a); pg.select_option('#c-action', 'Shoot'); pg.select_option('#c-target', v); pg.select_option('#c-result', 'Seriously Injured'); pg.wait_for_timeout(100)
+    pos = "sel => { const t = document.querySelector(sel + ' .c-xp .tag').getBoundingClientRect(); return [Math.round(t.left), Math.round(t.right)]; }"
+    before = pg.evaluate(pos, '#view .row.composer')
+    pg.click('#view [data-act=addEvent]'); pg.wait_for_timeout(200)
+    eid = pg.evaluate('id => S.battles[id].events[0].id', bid)
+    after = pg.evaluate(pos, f"#view .row[data-ev='{eid}']")
+    if abs(before[1] - after[1]) > 1: out.append(f'XP box moved when added: add row {before}, logged {after}')
+    if pg.evaluate("[...document.querySelectorAll('#view .xp-spacer')].some(b => getComputedStyle(b).visibility !== 'hidden' || b.tabIndex !== -1 || b.dataset.act)"): out.append('the spacer is visible, focusable or does something')
+    # a Gang Tactic too
+    pg.select_option('#c-by', 'tactic:kyn'); pg.wait_for_timeout(150)
+    t = pg.evaluate("[...document.querySelectorAll('#c-tactic option')].map(o => o.value).find(Boolean)")
+    if t:
+        pg.select_option('#c-tactic', t); before = pg.evaluate(pos, '#view .row.composer')
+        pg.click('#view [data-act=addEvent]'); pg.wait_for_timeout(200)
+        eid = pg.evaluate('id => S.battles[id].events.at(-1).id', bid)
+        after = pg.evaluate(pos, f"#view .row[data-ev='{eid}']")
+        if abs(before[1] - after[1]) > 1: out.append(f'Gang Tactic XP box moved when added: add row {before}, logged {after}')
+    out += pg.errors; close(pg)
+    return out
+
+
 TESTS = {'syntax': t_syntax, 'equipment': t_equipment, 'every-view': t_every_view, 'injection': t_injection,
          'typing-during-save': t_typing_during_save, 'two-editors': t_two_editors, 'critical-injury': t_critical_injury,
          'map-setup': t_map_setup, 'missing-gang': t_missing_gang, 'log-record-purchases': t_log_record_purchases, 'laptop-build': t_laptop_build,
@@ -2025,7 +2053,7 @@ TESTS = {'syntax': t_syntax, 'equipment': t_equipment, 'every-view': t_every_vie
          'avail-note-spacing': t_avail_note_spacing, 'unavailable-chips': t_unavailable_chips,
          'history-out': t_history_out, 'wounded': t_wounded, 'medicate-recovery': t_medicate_recovery,
          'medicate-targets': t_medicate_targets, 'priority-picker': t_priority_picker,
-         'beasts-go-with-owner': t_beasts_go_with_owner, 'gang-tactics': t_gang_tactics, 'gang-box-player': t_gang_box_player, 'location-icons': t_location_icons, 'xp-log-zero': t_xp_log_zero, 'add-row-fresh': t_add_row_fresh, 'themselves-aligned': t_themselves_aligned}
+         'beasts-go-with-owner': t_beasts_go_with_owner, 'gang-tactics': t_gang_tactics, 'gang-box-player': t_gang_box_player, 'location-icons': t_location_icons, 'xp-log-zero': t_xp_log_zero, 'add-row-fresh': t_add_row_fresh, 'themselves-aligned': t_themselves_aligned, 'xp-box-steady': t_xp_box_steady}
 
 failed = 0
 for name, fn in TESTS.items():

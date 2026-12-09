@@ -7,7 +7,7 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script>window.FB_CONFIG = {"apiKey": "AIzaSyBzlJ3VWoea5h9DXxR9F1MjSQWxu5GafVA", "authDomain": "necromunda-long-salvage.firebaseapp.com", "projectId": "necromunda-long-salvage", "storageBucket": "necromunda-long-salvage.firebasestorage.app", "messagingSenderId": "130016889877", "appId": "1:130016889877:web:fa20c31d89bb5757cd121c"}; window.HOSTED_BUILD = "20261209142451";</script>
+<script>window.FB_CONFIG = {"apiKey": "AIzaSyBzlJ3VWoea5h9DXxR9F1MjSQWxu5GafVA", "authDomain": "necromunda-long-salvage.firebaseapp.com", "projectId": "necromunda-long-salvage", "storageBucket": "necromunda-long-salvage.firebasestorage.app", "messagingSenderId": "130016889877", "appId": "1:130016889877:web:fa20c31d89bb5757cd121c"}; window.HOSTED_BUILD = "20261209143553";</script>
 <title>Long Salvage Battle Log</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -484,6 +484,7 @@ optgroup { font-weight: 700; }
 .row > .c-del { display: flex; justify-content: flex-end; }
 .row.composer { border-style: dashed; background: none; }
 .xp { display: flex; gap: 4px; align-items: center; justify-content: flex-end; }
+.xp-spacer { visibility: hidden; }   /* the add row keeps room for the logged rows' ± button, so its XP box sits where it will once added */
 .xp input { width: 44px; text-align: center; font-family: var(--font-mono); padding: 4px 2px; }
 .tag { display: inline-flex; align-items: center; gap: 4px; font-family: var(--font-mono); font-size: .76rem; font-weight: 600; padding: 2px 7px; border-radius: 3px; border: 1px solid currentColor; white-space: nowrap; }
 .tag.xpv { color: var(--ok); }
@@ -3009,10 +3010,10 @@ function renderLog(b) {
         ${cTac ? `<div class="c-act"><select id="c-tactic" data-bind="c.tactic" aria-label="Gang Tactic played">${tacticOptions(b, c.gang, c.tactic, null)}</select></div>
         <div class="who c-tg"><span class="gdot" style="visibility:hidden" aria-hidden="true"></span><span class="muted self-tg">–</span></div>
         <div class="c-res"><span class="muted self-tg">–</span></div>
-        <div class="xp c-xp"><span class="tag zero" title="Gang Tactics give no XP">N/A</span></div>` : `<div class="c-act"><select id="c-action" data-bind="c.action" aria-label="New action"><option value="">Action</option>${actionOptions(actionsFor(b, null, cSI), actName(c.action))}</select></div>
+        <div class="xp c-xp"><span class="tag zero" title="Gang Tactics give no XP">N/A</span><button class="ghost xp-spacer" type="button" tabindex="-1" aria-hidden="true">✎</button></div>` : `<div class="c-act"><select id="c-action" data-bind="c.action" aria-label="New action"><option value="">Action</option>${actionOptions(actionsFor(b, null, cSI), actName(c.action))}</select></div>
         <div class="who c-tg"><span class="gdot" style="visibility:hidden" aria-hidden="true"></span>${cThing ? thingSelect(b, cThing, `c-${cThing}`, `c.${cThing}`, c[cThing], "c") : actName(c.action) === RECOVERY ? `<span class="muted self-tg">Themselves</span>` : `<select id="c-target" data-bind="c.target" aria-label="New target">${actName(c.action) === "Coup de Grâce" ? cdgOptions(b, c.target, null, "c") : fighterOptions(b, c.target, { placeholder: cFall ? FLOOR : tp.size ? "Target" : PICK_PART, skip: actName(c.action) === "Assist" ? noAssist : actName(c.action) === MEDICATE ? medicateSkip(b, c.by, null) : null, only: tp })}</select>`}</div>
         <div class="c-res"><select id="c-result" data-bind="c.result" aria-label="New result">${c.action ? opts(resultsFor(b, null, c.action), resName(c.result), "Result") : `<option value="">Result</option>`}</select>${woundsBtn(c, "c")}</div>
-        <div class="xp c-xp"><span class="tag zero" title="XP this event will give">${c.by && c.action && c.result ? (preview.na ? "N/A" : preview.xp + " XP") : "–"}</span></div>`}
+        <div class="xp c-xp"><span class="tag zero" title="XP this event will give">${c.by && c.action && c.result ? (preview.na ? "N/A" : preview.xp + " XP") : "–"}</span><button class="ghost xp-spacer" type="button" tabindex="-1" aria-hidden="true">±</button></div>`}
         <div class="c-del"><button class="primary" data-act="addEvent" aria-label="Add event" style="padding-inline:10px">Add</button></div>
       </div>`;
   let body;
