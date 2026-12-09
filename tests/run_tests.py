@@ -2147,7 +2147,7 @@ def t_dice_fields():
     """Every D6, D3 and D66 field is dice (two for a D66) facing the screen: blank until a roll is in, the faces as tall as a
     field. Clicking opens a pop-up that only takes rolls the dice can give (D6 one digit 1–6, D3 1–3, D66 two digits each
     1–6), and the Roll buttons show their result as dice. Lists of D66 rolls are one pair per roll plus a blank pair to add.
-    Post-cycle actions with a D3/D6/D66 roll type use dice; other roll types keep a text box. No dice text box is left
+    Post-cycle actions with a D3/D6/D66 roll type use dice; a custom roll type keeps a text box. No dice text box is left
     anywhere in the campaign's battles."""
     out = []
     pg = page('claude')
@@ -2221,8 +2221,8 @@ def t_dice_fields():
     if pg.evaluate("S.battles[cur().id].actions[0].roll") != '5': out.append('D6 action roll not saved')
     pg.select_option('#pa-pa1-rollType', 'D66'); pg.wait_for_timeout(150)
     if faces('#pa-pa1-roll') != ['blank', 'blank']: out.append(f'D66 action roll with an old value of 5: {faces("#pa-pa1-roll")}')
-    pg.select_option('#pa-pa1-rollType', '2D6'); pg.wait_for_timeout(150)
-    if pg.evaluate("document.getElementById('pa-pa1-roll')?.tagName") != 'INPUT': out.append('2D6 action roll is not a text box')
+    pg.select_option('#pa-pa1-rollType', 'custom'); pg.wait_for_timeout(150)
+    if pg.evaluate("document.getElementById('pa-pa1-roll')?.tagName") != 'INPUT': out.append('a custom roll type is not a text box')
     if os.environ.get('SHOT'):
         pg.evaluate("id => { const b = S.battles[id]; b.injuries[0].d3 = '2'; render(); }", bid); pg.wait_for_timeout(100)
         pg.locator('#view .conflict').screenshot(path=os.environ['SHOT']); pg.locator('#view .inj').nth(1).screenshot(path=os.environ['SHOT'].replace('.png', '-inj.png'))
@@ -2232,6 +2232,69 @@ def t_dice_fields():
         for (const i of document.querySelectorAll('#view input')) { const p = (i.placeholder || '') + ' ' + (i.getAttribute('aria-label') || ''); if (/\\b(D6|D3|D66)\\b|11–66/.test(p) && !/×|e\\.g\\. D6|Custom roll|Note/.test(p)) bad.push(id + ': ' + p.trim()); } }
       return [...new Set(bad)].slice(0, 6); }""")
     if left: out.append(f'dice text boxes left: {left}')
+    out += pg.errors; close(pg)
+    return out
+
+
+def t_dice_2d6():
+    """Post-battle actions and steps with a 2D6 roll type (2D6 and the Leadership, Cool, Willpower and Intelligence tests)
+    show two blank dice, 3D6 three. Clicking opens a pop-up with a box per dice (Dice 1, Dice 2…) that only takes a single
+    digit 1–6; the end result is the total (2–12, 3–18), shown after the dice and in the reports. A total logged before
+    without the dice still shows."""
+    out = []
+    pg = page('claude')
+    bid = new_battle(pg)
+    pg.evaluate("id => { const b = S.battles[id]; b.actions = [{ id: 'pa1', fighter: '', name: 'Test', rollType: '2D6', rollCustom: '', roll: '', result: '', steps: [{ id: 's1', name: 'Step', rollType: '3D6', rollCustom: '', roll: '', result: '' }] }, { id: 'pa2', fighter: '', name: 'Old', rollType: 'Leadership test (2D6)', rollCustom: '', roll: '5', result: '', steps: [] }]; render(); }", bid)
+    pg.wait_for_timeout(150)
+    faces = lambda sel: pg.evaluate(f"[...document.querySelectorAll('{sel} svg.prio-die')].map(d => d.dataset.face)")
+    total = lambda sel: pg.evaluate(f"(() => {{ const t = document.querySelector('{sel}')?.closest('.pa-roll')?.querySelector('.dice-total'); return t ? t.textContent : null; }})()")
+    roll = lambda: pg.evaluate("id => [S.battles[id].actions[0].roll, S.battles[id].actions[0].steps[0].roll]", bid)
+    if faces('#pa-pa1-roll') != ['blank', 'blank'] or total('#pa-pa1-roll') is not None: out.append(f'2D6 starts as {faces("#pa-pa1-roll")} {total("#pa-pa1-roll")}')
+    if faces('#pas-pa1-s1-roll') != ['blank'] * 3: out.append(f'3D6 step starts as {faces("#pas-pa1-s1-roll")}')
+    for t in ('Leadership test (2D6)', 'Cool test (2D6)', 'Willpower test (2D6)', 'Intelligence test (2D6)'):
+        pg.select_option('#pa-pa2-rollType', t); pg.wait_for_timeout(120)
+        if len(faces('#pa-pa2-roll')) != 2: out.append(f'{t}: {faces("#pa-pa2-roll")}')
+    if total('#pa-pa2-roll') != '= 5': out.append(f'an old total of 5 shows as {total("#pa-pa2-roll")}')
+    # the pop-up: two boxes
+    pg.click('#pa-pa1-roll'); pg.wait_for_timeout(150)
+    d = pg.evaluate("(() => { const d = document.getElementById('dice-dlg'); return d.open ? [...d.querySelectorAll('.dice-dlg-fields label')].map(l => [l.firstChild.textContent.trim(), l.querySelector('input').maxLength, l.querySelector('input').inputMode]) : null; })()")
+    if d != [['Dice 1', 1, 'numeric'], ['Dice 2', 1, 'numeric']]: out.append(f'2D6 pop-up boxes: {d}')
+    pg.keyboard.type('7a0'); pg.wait_for_timeout(50)
+    if pg.input_value('#dice-dlg-1') != '': out.append(f'Dice 1 took {pg.input_value("#dice-dlg-1")!r}')
+    pg.keyboard.type('3'); pg.wait_for_timeout(50)
+    if pg.evaluate("document.activeElement.id") != 'dice-dlg-2': out.append('focus did not move on to Dice 2')
+    pg.keyboard.press('Enter'); pg.wait_for_timeout(100)
+    if not pg.evaluate("document.getElementById('dice-dlg').open") or 'Dice 2' not in pg.inner_text('#dice-dlg-hint'): out.append('saved without Dice 2')
+    pg.keyboard.type('4'); pg.wait_for_timeout(50)
+    if 'Total: 7' not in pg.inner_text('#dice-dlg-hint'): out.append(f'pop-up total: {pg.inner_text("#dice-dlg-hint")!r}')
+    pg.keyboard.press('Enter'); pg.wait_for_timeout(200)
+    if roll()[0] != '3, 4' or faces('#pa-pa1-roll') != ['3', '4'] or total('#pa-pa1-roll') != '= 7': out.append(f'2D6 of 3 and 4: {roll()} {faces("#pa-pa1-roll")} {total("#pa-pa1-roll")}')
+    # 3D6
+    pg.click('#pas-pa1-s1-roll'); pg.wait_for_timeout(150)
+    if pg.evaluate("document.querySelectorAll('#dice-dlg-fields input').length") != 3: out.append('3D6 pop-up has not three boxes')
+    pg.keyboard.type('666'); pg.keyboard.press('Enter'); pg.wait_for_timeout(200)
+    if roll()[1] != '6, 6, 6' or total('#pas-pa1-s1-roll') != '= 18': out.append(f'3D6 of 6s: {roll()} {total("#pas-pa1-s1-roll")}')
+    pg.click('#pas-pa1-s1-roll'); pg.wait_for_timeout(150); pg.keyboard.type('11'); pg.wait_for_timeout(50)
+    if [pg.input_value(f'#dice-dlg-{i}') for i in (1, 2, 3)] != ['1', '1', '6']: out.append(f'changing: {[pg.input_value(f"#dice-dlg-{i}") for i in (1, 2, 3)]}')
+    pg.keyboard.press('Enter'); pg.wait_for_timeout(200)
+    if total('#pas-pa1-s1-roll') != '= 8': out.append(f'3D6 of 1, 1, 6: {total("#pas-pa1-s1-roll")}')
+    # reports
+    txt = pg.evaluate('id => reportText(S.battles[id])', bid)
+    if '2D6: 7 (3 + 4)' not in txt or '3D6: 8 (1 + 1 + 6)' not in txt: out.append('text report lacks the totals')
+    pg.click('#view [data-act=openPrint]'); pg.wait_for_timeout(300)
+    if '7 (3 + 4)' not in pg.inner_text('#print-paper'): out.append('print report lacks the total')
+    pg.keyboard.press('Escape'); pg.wait_for_timeout(100)
+    # the dice and total fit in the Rolled column (nothing runs into the result box)
+    fit = pg.evaluate("[...document.querySelectorAll('#view .pa-roll.dice')].map(c => { const r = c.querySelector('textarea, .pa-res') ; const res = c.parentElement.querySelector('.pa-res').getBoundingClientRect(); const last = [...c.children].at(-1).getBoundingClientRect(); return Math.round(res.left - last.right); })")
+    if any(g < 0 for g in fit): out.append(f'dice or total run into the result box: gaps {fit}')
+    if os.environ.get('SHOT'):
+        pg.locator('#pa-pa1-roll').locator('xpath=ancestor::section[1]').screenshot(path=os.environ['SHOT'])
+        pg.click('#pa-pa1-roll'); pg.wait_for_timeout(150); pg.locator('#dice-dlg').screenshot(path=os.environ['SHOT'].replace('.png', '-dlg.png')); pg.keyboard.press('Escape'); pg.wait_for_timeout(150)
+    # remove, and Escape changes nothing
+    pg.click('#pa-pa1-roll'); pg.wait_for_timeout(150); pg.keyboard.press('Escape'); pg.wait_for_timeout(150)
+    if roll()[0] != '3, 4': out.append('Escape changed the roll')
+    pg.click('#pa-pa1-roll'); pg.wait_for_timeout(150); pg.click('#dice-dlg-remove'); pg.wait_for_timeout(200)
+    if roll()[0] != '' or faces('#pa-pa1-roll') != ['blank', 'blank']: out.append('Remove did not blank the dice')
     out += pg.errors; close(pg)
     return out
 
@@ -2255,7 +2318,7 @@ TESTS = {'syntax': t_syntax, 'equipment': t_equipment, 'every-view': t_every_vie
          'avail-note-spacing': t_avail_note_spacing, 'unavailable-chips': t_unavailable_chips,
          'history-out': t_history_out, 'wounded': t_wounded, 'medicate-recovery': t_medicate_recovery,
          'medicate-targets': t_medicate_targets, 'priority-picker': t_priority_picker,
-         'beasts-go-with-owner': t_beasts_go_with_owner, 'gang-tactics': t_gang_tactics, 'gang-box-player': t_gang_box_player, 'location-icons': t_location_icons, 'xp-log-zero': t_xp_log_zero, 'add-row-fresh': t_add_row_fresh, 'themselves-aligned': t_themselves_aligned, 'xp-box-steady': t_xp_box_steady, 'injury-dice': t_injury_dice, 'ooa-off-table': t_ooa_off_table, 'dice-fields': t_dice_fields}
+         'beasts-go-with-owner': t_beasts_go_with_owner, 'gang-tactics': t_gang_tactics, 'gang-box-player': t_gang_box_player, 'location-icons': t_location_icons, 'xp-log-zero': t_xp_log_zero, 'add-row-fresh': t_add_row_fresh, 'themselves-aligned': t_themselves_aligned, 'xp-box-steady': t_xp_box_steady, 'injury-dice': t_injury_dice, 'ooa-off-table': t_ooa_off_table, 'dice-fields': t_dice_fields, 'dice-2d6': t_dice_2d6}
 
 failed = 0
 for name, fn in TESTS.items():

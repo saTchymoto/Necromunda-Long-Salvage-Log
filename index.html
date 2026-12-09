@@ -7,7 +7,7 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script>window.FB_CONFIG = {"apiKey": "AIzaSyBzlJ3VWoea5h9DXxR9F1MjSQWxu5GafVA", "authDomain": "necromunda-long-salvage.firebaseapp.com", "projectId": "necromunda-long-salvage", "storageBucket": "necromunda-long-salvage.firebasestorage.app", "messagingSenderId": "130016889877", "appId": "1:130016889877:web:fa20c31d89bb5757cd121c"}; window.HOSTED_BUILD = "20261209165714";</script>
+<script>window.FB_CONFIG = {"apiKey": "AIzaSyBzlJ3VWoea5h9DXxR9F1MjSQWxu5GafVA", "authDomain": "necromunda-long-salvage.firebaseapp.com", "projectId": "necromunda-long-salvage", "storageBucket": "necromunda-long-salvage.firebasestorage.app", "messagingSenderId": "130016889877", "appId": "1:130016889877:web:fa20c31d89bb5757cd121c"}; window.HOSTED_BUILD = "20261209175400";</script>
 <title>Long Salvage Battle Log</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -375,6 +375,15 @@ section.block { background: var(--panel); border: 1px solid var(--line); border-
 #name-dlg input { width: 100%; box-sizing: border-box; }
 #name-dlg p { margin: 6px 0 0; font-size: .82rem; }
 #name-dlg .toolbar { margin-top: 12px; }
+#dice-dlg { border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--ink); padding: 16px; width: min(380px, calc(100vw - 32px)); box-sizing: border-box; }
+#dice-dlg::backdrop { background: rgba(0,0,0,.35); }
+#dice-dlg h3 { margin: 0 0 10px; font-size: 1rem; }
+#dice-dlg p { margin: 8px 0 0; font-size: .82rem; }
+#dice-dlg p.bad { color: var(--ooa); }
+#dice-dlg .toolbar { margin-top: 12px; }
+.dice-dlg-fields { display: flex; gap: 10px; }
+.dice-dlg-fields input { width: 64px; text-align: center; font-family: var(--font-mono); font-size: 1.05rem; }
+.dice-total { font-family: var(--font-mono); font-weight: 600; color: var(--ink); white-space: nowrap; }
 .thing-add { width: 100%; justify-content: flex-start; font-weight: 500; }
 .self-tg { font-size: .85rem; padding-left: 12px; }   /* "Themselves" / "–" start where the text inside a list starts */
 .wounds-btn { padding: 2px 6px; font-weight: 700; color: var(--ooa); flex: none; font-variant-numeric: tabular-nums; }
@@ -524,7 +533,7 @@ optgroup { font-weight: 700; }
 .res .extra input.wide, .res .extra textarea.wide { width: 100%; flex: 1 1 200px; }
 
 /* rewards */
-.pa-row { display: grid; grid-template-columns: minmax(0,1.1fr) minmax(0,1.2fr) minmax(0,.9fr) minmax(0,.6fr) minmax(0,1.4fr) 30px; gap: 6px; align-items: start; }
+.pa-row { display: grid; grid-template-columns: minmax(0,1.1fr) minmax(0,1.2fr) minmax(0,.9fr) 168px minmax(0,1.4fr) 30px; gap: 6px; align-items: start; }   /* Rolled: room for three dice and their total */
 .pa-row > * { min-height: 30px; }
 .pa-type { display: grid; gap: 4px; min-width: 0; }
 textarea.grow { min-height: 0; resize: none; overflow: hidden; line-height: 1.35; display: block; width: 100%; }
@@ -785,6 +794,12 @@ td.total { font-weight: 600; color: var(--ok); }
   <input type="text" id="name-dlg-input" maxlength="60" autocomplete="off" aria-labelledby="name-dlg-title">
   <p class="muted" id="name-dlg-hint"></p>
   <div class="toolbar" style="justify-content:flex-end"><button type="button" class="ghost danger" id="name-dlg-remove" hidden>Remove</button><button type="button" class="ghost" id="name-dlg-cancel">Cancel</button><button type="button" class="primary" id="name-dlg-ok">Save</button></div>
+</dialog>
+<dialog id="dice-dlg" aria-labelledby="dice-dlg-title">
+  <h3 id="dice-dlg-title"></h3>
+  <div class="dice-dlg-fields" id="dice-dlg-fields"></div>
+  <p class="muted" id="dice-dlg-hint"></p>
+  <div class="toolbar" style="justify-content:flex-end"><button type="button" class="ghost danger" id="dice-dlg-remove" hidden>Remove</button><button type="button" class="ghost" id="dice-dlg-cancel">Cancel</button><button type="button" class="primary" id="dice-dlg-ok">Save</button></div>
 </dialog>
 <div class="toast" id="toast" hidden title="Click to dismiss"></div>
 <div class="sr-only" id="sr-status" role="status" aria-live="polite"></div>
@@ -2770,11 +2785,14 @@ function actionFighterOptions(b, selected) {
   if (sf && !gids.includes(sf.gang)) h += `<option value="${esc(sf.id)}" selected>${esc(nameAt(sf))}</option>`;
   return h;
 }
-/* Roll types whose result is entered as dice (the others, such as 2D6 or a test, stay a text box). */
-const ROLL_DICE = { D3: "d3", D6: "d6", D66: "d66" };
+/* Roll types whose result is entered as dice (a custom roll type stays a text box). 2D6 / 3D6 show the total too. */
+const ROLL_DICE = { D3: "d3", D6: "d6", D66: "d66", "2D6": "2d6", "3D6": "3d6", "Leadership test (2D6)": "2d6", "Cool test (2D6)": "2d6", "Willpower test (2D6)": "2d6", "Intelligence test (2D6)": "2d6" };
 const ROLL_TYPES = ["D3", "D6", "2D6", "3D6", "D66", "Leadership test (2D6)", "Cool test (2D6)", "Willpower test (2D6)", "Intelligence test (2D6)"];
 function rollTypeText(a) { return a.rollType === "custom" ? (a.rollCustom || "") : (a.rollType || ""); }
-function rollText(a) { const t = rollTypeText(a); return [t, a.roll].filter(Boolean).join(": "); }
+function rollText(a) {
+  const t = rollTypeText(a), k = ROLL_DICE[a.rollType], d = k && DICE[k].n ? diceN(a.roll, DICE[k].n) : null;
+  return [t, d ? `${d.reduce((s, x) => s + x, 0)} (${d.join(" + ")})` : a.roll].filter(Boolean).join(": ");
+}
 /* The boxes every action row and step row share. key = binding prefix ("pa.<aid>" or "pas.<aid>.<sid>"), idp = id prefix. */
 function actionFields(x, key, idp, namePh) {
   return `<input type="text" class="pa-name" id="${idp}-name" data-bind="${key}.name" value="${esc(x.name)}" list="post-actions" placeholder="${namePh}" aria-label="Action or step">
@@ -2782,7 +2800,7 @@ function actionFields(x, key, idp, namePh) {
         <select id="${idp}-rollType" data-bind="${key}.rollType" aria-label="Roll type">${opts([...ROLL_TYPES.map(t => [t, t]), ["custom", "Custom…"]], x.rollType || "", "Roll type")}</select>
         ${x.rollType === "custom" ? `<input type="text" id="${idp}-rollCustom" data-bind="${key}.rollCustom" value="${esc(x.rollCustom)}" placeholder="e.g. D6×10" aria-label="Custom roll type">` : ""}
       </div>
-      ${ROLL_DICE[x.rollType] ? `<span class="pa-roll dice">${diceBox(ROLL_DICE[x.rollType], `${idp}-roll`, `${key}.roll`, x.roll, `${x.rollType} roll`)}</span>` : `<input type="text" class="pa-roll" id="${idp}-roll" data-bind="${key}.roll" value="${esc(x.roll)}" placeholder="e.g. 4 or 3, 1" aria-label="Roll result">`}
+      ${ROLL_DICE[x.rollType] ? `<span class="pa-roll dice">${diceBox(ROLL_DICE[x.rollType], `${idp}-roll`, `${key}.roll`, x.roll, `${x.rollType} roll`)}${diceTotal(ROLL_DICE[x.rollType], x.roll) !== null ? `<span class="dice-total" title="End result">= ${diceTotal(ROLL_DICE[x.rollType], x.roll)}</span>` : ""}</span>` : `<input type="text" class="pa-roll" id="${idp}-roll" data-bind="${key}.roll" value="${esc(x.roll)}" placeholder="e.g. 4 or 3, 1" aria-label="Roll result">`}
       <textarea class="pa-res grow" rows="1" id="${idp}-result" data-bind="${key}.result" placeholder="Result" aria-label="End result">${esc(x.result)}</textarea>`;
 }
 function stepBox(a, idx) {
@@ -2963,13 +2981,23 @@ async function editD66(b, id) {
 const DICE = {
   d6: { word: "D6", max: 1, hint: "One dice: 1 to 6.", ok: v => /^[1-6]$/.test(v), faces: v => [+v] },
   d3: { word: "D3", max: 1, hint: "1 to 3.", ok: v => /^[1-3]$/.test(v), faces: v => [+v] },
-  d66: { word: "D66", max: 2, hint: "Two dice, 1–6 each, e.g. 35.", ok: v => /^[1-6]{2}$/.test(v), faces: v => [+v[0], +v[1]] }
+  d66: { word: "D66", max: 2, hint: "Two dice, 1–6 each, e.g. 35.", ok: v => /^[1-6]{2}$/.test(v), faces: v => [+v[0], +v[1]] },
+  "2d6": { word: "2D6", n: 2, hint: "Each dice: 1 to 6.", ok: v => !!diceN(v, 2), faces: v => diceN(v, 2) },
+  "3d6": { word: "3D6", n: 3, hint: "Each dice: 1 to 6.", ok: v => !!diceN(v, 3), faces: v => diceN(v, 3) }
 };
-const diceFaces = (kind, v) => DICE[kind].ok(v) ? DICE[kind].faces(v) : kind === "d66" ? [0, 0] : [0];
+/* 2D6 / 3D6: kept as the dice, "3, 4"; the end result is their total. A roll logged before as just a total ("7") keeps it. */
+function diceN(v, n) { const p = String(v ?? "").split(/[^0-9]+/).filter(Boolean); return p.length === n && p.every(x => /^[1-6]$/.test(x)) ? p.map(Number) : null; }
+function diceTotal(kind, v) {
+  const D = DICE[kind]; if (!D?.n) return null;
+  const d = diceN(v, D.n); if (d) return d.reduce((a, x) => a + x, 0);
+  const t = String(v ?? "").trim(); return /^\d+$/.test(t) && +t >= D.n && +t <= 6 * D.n ? +t : null;
+}
+const diceFaces = (kind, v) => DICE[kind].ok(v) ? DICE[kind].faces(v) : Array(DICE[kind].n || (kind === "d66" ? 2 : 1)).fill(0);
 function diceBox(kind, id, bind, value, label, item = null) {
   const v = String(value ?? "").trim(), ok = DICE[kind].ok(v), add = item !== null && !v;
-  const what = ok ? `Rolled ${v}: click to change` : v ? `"${v}" isn't a ${DICE[kind].word} roll: click to fix` : add ? "Click to add a roll" : "Click to enter the roll";
-  return `<button type="button" class="dice-box" id="${id}" data-act="editDice" data-kind="${kind}" data-to="${esc(bind)}" data-label="${esc(label)}" data-value="${esc(v)}"${item !== null ? ` data-item="${item}"` : ""} title="${esc(what)}" aria-label="${esc(label)}: ${ok ? v : v ? `${esc(v)}, not a valid roll` : add ? "add a roll" : "not entered yet"}. ${v ? "Click to change it" : add ? "Click to add one" : "Click to enter it"}">${diceFaces(kind, v).map(f => dieSvg(f, 39)).join("")}</button>`;
+  const tot = diceTotal(kind, v), shown = ok && DICE[kind].n ? `${DICE[kind].faces(v).join(" + ")} = ${tot}` : v;
+  const what = ok ? `Rolled ${shown}: click to change` : tot !== null ? `Total ${tot} logged, without the dice: click to enter them` : v ? `"${v}" isn't a ${DICE[kind].word} roll: click to fix` : add ? "Click to add a roll" : "Click to enter the roll";
+  return `<button type="button" class="dice-box" id="${id}" data-act="editDice" data-kind="${kind}" data-to="${esc(bind)}" data-label="${esc(label)}" data-value="${esc(v)}"${item !== null ? ` data-item="${item}"` : ""} title="${esc(what)}" aria-label="${esc(label)}: ${ok ? esc(shown) : tot !== null ? `total ${tot}, dice not logged` : v ? `${esc(v)}, not a valid roll` : add ? "add a roll" : "not entered yet"}. ${v ? "Click to change it" : add ? "Click to add one" : "Click to enter it"}">${diceFaces(kind, v).map(f => dieSvg(f, 39)).join("")}</button>`;
 }
 /* A list of D66 rolls ("44, 52"): one pair of dice per roll, then a blank pair to add another. */
 const diceItems = v => String(v ?? "").split(/[,\s]+/).filter(Boolean);
@@ -2981,6 +3009,12 @@ async function editDice(el) {
   const kind = el.dataset.kind, D = DICE[kind], id = el.id, bind = el.dataset.to, cur = el.dataset.value || "", label = el.dataset.label;
   const item = el.dataset.item !== undefined ? +el.dataset.item : null;
   const back = () => document.getElementById(id)?.focus();
+  if (D.n) {   // 2D6 / 3D6: one box per dice
+    const ans = await askDice({ title: `${cur ? "Change" : "Enter"} the ${label}`, n: D.n, values: diceN(cur, D.n) || [], canRemove: !!cur });
+    if (ans.action === "cancel") { back(); return; }
+    after(setBound({ dataset: { bind }, value: ans.action === "remove" ? "" : ans.values.join(", "), type: "text", tagName: "INPUT" }));
+    render(); back(); return;
+  }
   const ans = await askName({ title: `${cur ? "Change" : item !== null ? "Add" : "Enter"} the ${label.replace(/: another roll$/, " roll")}`, value: cur, hint: `${D.hint}${cur ? " Remove clears it." : ""}`, canRemove: !!cur, maxLength: D.max, numeric: true });
   if (ans.action === "cancel") { back(); return; }
   let v = "";
@@ -2992,6 +3026,30 @@ async function editDice(el) {
   }
   after(setBound({ dataset: { bind }, value: v, type: "text", tagName: "INPUT" }));
   render(); back();
+}
+/* The pop-up for 2D6 / 3D6: one box per dice (Dice 1, Dice 2…), each taking a single digit 1–6 (anything else is ignored as
+   it's typed, and the next box gets the focus). Save needs every dice; the total shows as it's filled in. */
+function askDice({ title, n, values = [], canRemove = false }) {
+  const d = $("#dice-dlg"), box = $("#dice-dlg-fields"), hint = $("#dice-dlg-hint");
+  if (!d?.showModal) { const v = prompt(`${title} (dice separated by commas)`, values.join(", ")); const p = v === null ? null : diceN(v, n); return Promise.resolve(p ? { action: "ok", values: p } : { action: "cancel" }); }
+  $("#dice-dlg-title").textContent = title; $("#dice-dlg-remove").hidden = !canRemove;
+  box.innerHTML = Array.from({ length: n }, (_, i) => `<label class="field">Dice ${i + 1}<input type="text" inputmode="numeric" maxlength="1" autocomplete="off" id="dice-dlg-${i + 1}" value="${values[i] ? esc(values[i]) : ""}"></label>`).join("");
+  const ins = [...box.querySelectorAll("input")], vals = () => ins.map(i => i.value);
+  const show = (msg, bad) => { hint.textContent = msg; hint.classList.toggle("bad", !!bad); };
+  const status = () => { const v = vals(); show(v.every(x => /^[1-6]$/.test(x)) ? `Total: ${v.reduce((a, x) => a + +x, 0)}` : "Each dice: 1 to 6."); };
+  status();
+  return new Promise(ok => {
+    const done = action => { d.onclose = null; if (d.open) d.close(); ok({ action, values: vals().map(Number) }); };
+    const save = () => { const k = ins.findIndex(i => !/^[1-6]$/.test(i.value)); if (k >= 0) { show(`Enter Dice ${k + 1}: 1 to 6.`, true); ins[k].focus(); return; } done("ok"); };
+    d.onclose = () => done("cancel");
+    $("#dice-dlg-ok").onclick = save; $("#dice-dlg-cancel").onclick = () => done("cancel"); $("#dice-dlg-remove").onclick = () => done("remove");
+    ins.forEach((inp, i) => {
+      inp.oninput = () => { inp.value = inp.value.replace(/[^1-6]/g, "").slice(-1); status(); if (inp.value && ins[i + 1]) { ins[i + 1].focus(); ins[i + 1].select(); } };
+      inp.onkeydown = ev => { if (ev.key === "Enter") { ev.preventDefault(); save(); } else if (ev.key === "Backspace" && !inp.value && ins[i - 1]) { ev.preventDefault(); ins[i - 1].focus(); } };
+      inp.onfocus = () => inp.select();
+    });
+    d.showModal(); (ins.find(i => !i.value) || ins[0]).focus();
+  });
 }
 /* The current value at a data-bind path, for the lists of rolls (b.treachExtra, in.<id>.extra). */
 function listValue(bind) {
