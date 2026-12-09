@@ -2092,6 +2092,57 @@ def t_injury_dice():
     out += pg.errors; close(pg)
     return out
 
+def t_ooa_off_table():
+    """XP log: a fighter taken Out of Action (or Wrecked, or Out of Action on their own recovery roll) is off the battlefield:
+    from then on they aren't offered as action taker or target (add row, later rows, Coup de Grâce's other fighters). Rows
+    before it still offer them, and removing the event brings them back."""
+    out = []
+    pg = page('claude')
+    bid = new_battle(pg)
+    a, a2 = pg.evaluate("Object.values(FIDX).filter(f => f.gang === 'kyn' && !isGone(f) && !isBeast(f) && !['crew','vehicle'].includes(f.role)).slice(0, 2).map(f => f.id)")
+    v, w, x = pg.evaluate("Object.values(FIDX).filter(f => f.gang === 'fangs' && !isGone(f) && !isBeast(f) && !['crew','vehicle'].includes(f.role)).slice(0, 3).map(f => f.id)")
+    offered = lambda sel: pg.evaluate(f"[...document.querySelectorAll('{sel} option')].map(o => o.value).filter(v => v && !v.startsWith('tactic:') && !v.startsWith('__'))")
+    def log(by, action, target, result):
+        pg.select_option('#c-by', by); pg.select_option('#c-action', action)
+        if target: pg.select_option('#c-target', target)
+        pg.select_option('#c-result', result); pg.click('#view [data-act=addEvent]'); pg.wait_for_timeout(200)
+    if v not in offered('#c-by') or v not in offered('#c-target') if pg.query_selector('#c-target') else False: out.append('fighter not offered before going Out of Action')
+    log(a, 'Shoot', v, 'Out of Action')
+    if v in offered('#c-by'): out.append('Out of Action fighter still offered as action taker')
+    pg.select_option('#c-action', 'Shoot'); pg.wait_for_timeout(100)
+    if v in offered('#c-target'): out.append('Out of Action fighter still offered as target')
+    pg.select_option('#c-action', 'Coup de Grâce'); pg.wait_for_timeout(100)
+    pg.select_option('#c-target', '__other'); pg.wait_for_timeout(150)
+    if v in offered('#c-target'): out.append("Out of Action fighter offered under Coup de Grâce's other fighters")
+    pg.select_option('#c-action', ''); pg.wait_for_timeout(100)
+    e1 = pg.evaluate('id => S.battles[id].events[0].id', bid)
+    if pg.evaluate(f"document.getElementById('ev-{e1}-target').value") != v: out.append('the row that took them out no longer shows them')
+    # a later row doesn't offer them, the earlier row does
+    log(w, 'Shoot', a, 'Seriously Injured')
+    e2 = pg.evaluate('id => S.battles[id].events[1].id', bid)
+    if v in offered(f'#ev-{e2}-by') or v in offered(f'#ev-{e2}-target'): out.append('a later row still offers the Out of Action fighter')
+    if v not in offered(f'#ev-{e1}-by'): out.append('the earlier row no longer offers them as action taker')
+    # Out of Action on their own recovery roll
+    log(a2, 'Shoot', x, 'Seriously Injured')
+    pg.select_option('#c-by', x); pg.wait_for_timeout(100); pg.select_option('#c-action', 'Attempt Recovery'); pg.select_option('#c-result', 'Out of Action'); pg.click('#view [data-act=addEvent]'); pg.wait_for_timeout(200)
+    if x in offered('#c-by') or x in offered('#c-target'): out.append('fighter Out of Action from a recovery roll still offered')
+    # Wrecked vehicle
+    veh = pg.evaluate("Object.values(FIDX).find(f => (f.gang === 'kyn' || f.gang === 'fangs') && ['crew', 'vehicle'].includes(f.role) && !isGone(f))?.id")
+    if not veh: out.append('no vehicle in the test gangs, so Wrecked was not checked')
+    else:
+        pg.evaluate("([id, f]) => { const b = S.battles[id]; b.location = 'wastes'; b.participants = [...new Set([...(b.participants || []), f])]; render(); }", [bid, veh]); pg.wait_for_timeout(150)
+        if veh not in offered('#c-by'): out.append(f'vehicle {veh} not offered in the Ash Wastes, so Wrecked was not checked')
+        else:
+            log(w if pg.evaluate(f"FIDX['{veh}'].gang") == 'kyn' else a2, 'Shoot', veh, 'Wrecked')   # (a is Seriously Injured by now)
+            if veh in offered('#c-by') or veh in offered('#c-target'): out.append('Wrecked vehicle still offered')
+            if pg.evaluate("id => S.battles[id].events.at(-1).result", bid) != 'Wrecked': out.append('could not log the vehicle as Wrecked')
+    # removing the event brings them back
+    pg.click(f"#view .row[data-ev='{e1}'] [data-act=delEvent]"); pg.wait_for_timeout(200)
+    if v not in offered('#c-by'): out.append('removing the Out of Action event did not bring them back')
+    out += pg.errors; close(pg)
+    return out
+
+
 TESTS = {'syntax': t_syntax, 'equipment': t_equipment, 'every-view': t_every_view, 'injection': t_injection,
          'typing-during-save': t_typing_during_save, 'two-editors': t_two_editors, 'critical-injury': t_critical_injury,
          'map-setup': t_map_setup, 'missing-gang': t_missing_gang, 'log-record-purchases': t_log_record_purchases, 'laptop-build': t_laptop_build,
@@ -2111,7 +2162,7 @@ TESTS = {'syntax': t_syntax, 'equipment': t_equipment, 'every-view': t_every_vie
          'avail-note-spacing': t_avail_note_spacing, 'unavailable-chips': t_unavailable_chips,
          'history-out': t_history_out, 'wounded': t_wounded, 'medicate-recovery': t_medicate_recovery,
          'medicate-targets': t_medicate_targets, 'priority-picker': t_priority_picker,
-         'beasts-go-with-owner': t_beasts_go_with_owner, 'gang-tactics': t_gang_tactics, 'gang-box-player': t_gang_box_player, 'location-icons': t_location_icons, 'xp-log-zero': t_xp_log_zero, 'add-row-fresh': t_add_row_fresh, 'themselves-aligned': t_themselves_aligned, 'xp-box-steady': t_xp_box_steady, 'injury-dice': t_injury_dice}
+         'beasts-go-with-owner': t_beasts_go_with_owner, 'gang-tactics': t_gang_tactics, 'gang-box-player': t_gang_box_player, 'location-icons': t_location_icons, 'xp-log-zero': t_xp_log_zero, 'add-row-fresh': t_add_row_fresh, 'themselves-aligned': t_themselves_aligned, 'xp-box-steady': t_xp_box_steady, 'injury-dice': t_injury_dice, 'ooa-off-table': t_ooa_off_table}
 
 failed = 0
 for name, fn in TESTS.items():

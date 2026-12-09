@@ -7,7 +7,7 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script>window.FB_CONFIG = {"apiKey": "AIzaSyBzlJ3VWoea5h9DXxR9F1MjSQWxu5GafVA", "authDomain": "necromunda-long-salvage.firebaseapp.com", "projectId": "necromunda-long-salvage", "storageBucket": "necromunda-long-salvage.firebasestorage.app", "messagingSenderId": "130016889877", "appId": "1:130016889877:web:fa20c31d89bb5757cd121c"}; window.HOSTED_BUILD = "20261209151338";</script>
+<script>window.FB_CONFIG = {"apiKey": "AIzaSyBzlJ3VWoea5h9DXxR9F1MjSQWxu5GafVA", "authDomain": "necromunda-long-salvage.firebaseapp.com", "projectId": "necromunda-long-salvage", "storageBucket": "necromunda-long-salvage.firebasestorage.app", "messagingSenderId": "130016889877", "appId": "1:130016889877:web:fa20c31d89bb5757cd121c"}; window.HOSTED_BUILD = "20261209155335";</script>
 <title>Long Salvage Battle Log</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -2265,6 +2265,8 @@ function lastStates(b, beforeId) {
   return last;
 }
 function seriouslyInjured(b, beforeId) { return new Set([...lastStates(b, beforeId)].filter(([, r]) => r === "Seriously Injured").map(([id]) => id)); }
+/* Taken Out of Action (or Wrecked) by this point in the XP log: off the battlefield, so not offered to act or to be targeted again. */
+function offTable(b, beforeId) { return new Set([...lastStates(b, beforeId)].filter(([, r]) => r === "Out of Action" || r === "Wrecked").map(([id]) => id)); }
 /* Medicate: only fighters of the action taker's own gang who are still up (active or Suppressed): not Seriously Injured, nor
    taken Out of Action, at that point in the battle. */
 function medicateSkip(b, by, beforeId) {
@@ -2273,10 +2275,10 @@ function medicateSkip(b, by, beforeId) {
 }
 const CDG_OTHER = "__other";
 function cdgOptions(b, selected, beforeId, forId) {
-  const si = seriouslyInjured(b, beforeId), tp = takingPart(b), all = S.cdgAll === forId || (selected && !si.has(selected));
+  const si = seriouslyInjured(b, beforeId), off = offTable(b, beforeId), tp = takingPart(b), all = S.cdgAll === forId || (selected && !si.has(selected));
   const own = fighterOptions(b, si.has(selected) ? selected : "", { only: new Set([...si].filter(id => !tp || tp.has(id))), placeholder: !(tp && tp.size) ? PICK_PART : si.size ? "Seriously Injured fighter" : "No one is Seriously Injured" });
   if (!all) return own + `<option value="${CDG_OTHER}">Choose another fighter…</option>`;
-  const rest = fighterOptions(b, si.has(selected) ? "" : selected, { only: tp, skip: id => si.has(id) }).replace(/^<option value="">[^<]*<\/option>/, "").replace(/<optgroup label="/g, '<optgroup label="Not Seriously Injured: ');
+  const rest = fighterOptions(b, si.has(selected) ? "" : selected, { only: tp, skip: id => si.has(id) || off.has(id) }).replace(/^<option value="">[^<]*<\/option>/, "").replace(/<optgroup label="/g, '<optgroup label="Not Seriously Injured: ');
   return own + rest;
 }
 function opts(list, sel, blank) {
@@ -2986,6 +2988,7 @@ function prioSummary(b, fmtGang) {
 function renderLog(b) {
   const evRow = (e, i) => {
     if (isTacticEv(e)) return tacticRow(e, i);
+    const tpe = inPlay(e.id);   // who is still on the battlefield at this row
     const x = eventXp(e, b);
     const by = fighter(e.by), tg = fighter(e.target), a = actName(e.action), thing = thingKindOf(a), fall = a === FALL;
     const xpTag = x.manual ? `<span class="tag xpv" title="Set by hand">${x.xp} XP</span>`
@@ -2993,9 +2996,9 @@ function renderLog(b) {
       : `<span class="tag ${x.xp ? "xpv" : "zero"}" title="${x.bonus ? `Includes +1 for taking ${bonusText(b)} Out of Action` : esc(x.why || "")}">${x.xp}${x.bonus ? "*" : ""} XP</span>`;
     return `<div class="row" data-ev="${e.id}">
       ${handle(e, i)}
-      <div class="who c-by">${gdot(S.gangs[by?.gang])}<select id="ev-${e.id}-by" data-bind="ev.${e.id}.by" aria-label="Action taker">${fighterOptions(b, e.by, { skip: bySkip(b, e.action, e.id), only: tp, tactics: true })}</select></div>
+      <div class="who c-by">${gdot(S.gangs[by?.gang])}<select id="ev-${e.id}-by" data-bind="ev.${e.id}.by" aria-label="Action taker">${fighterOptions(b, e.by, { skip: bySkip(b, e.action, e.id), only: tpe, tactics: true })}</select></div>
       <div class="c-act"><select id="ev-${e.id}-action" data-bind="ev.${e.id}.action" aria-label="Action">${actionOptions(actionsFor(b, e.action, !!e.by && seriouslyInjured(b, e.id).has(e.by)), a)}</select></div>
-      <div class="who c-tg">${thing ? `${gdot(S.gangs[by?.gang])}${thingSelect(b, thing, `ev-${e.id}-${thing}`, `ev.${e.id}.${thing}`, e[thing], e.id)}` : a === RECOVERY ? `<span class="gdot" style="visibility:hidden" aria-hidden="true"></span><span class="muted self-tg">Themselves</span>` : `${gdot(S.gangs[tg?.gang])}<select id="ev-${e.id}-target" data-bind="ev.${e.id}.target" aria-label="Target">${a === "Coup de Grâce" ? cdgOptions(b, e.target, e.id, e.id) : fighterOptions(b, e.target, { placeholder: fall ? FLOOR : undefined, skip: a === "Assist" ? noAssist : a === MEDICATE ? medicateSkip(b, e.by, e.id) : null, only: tp })}</select>`}</div>
+      <div class="who c-tg">${thing ? `${gdot(S.gangs[by?.gang])}${thingSelect(b, thing, `ev-${e.id}-${thing}`, `ev.${e.id}.${thing}`, e[thing], e.id)}` : a === RECOVERY ? `<span class="gdot" style="visibility:hidden" aria-hidden="true"></span><span class="muted self-tg">Themselves</span>` : `${gdot(S.gangs[tg?.gang])}<select id="ev-${e.id}-target" data-bind="ev.${e.id}.target" aria-label="Target">${a === "Coup de Grâce" ? cdgOptions(b, e.target, e.id, e.id) : fighterOptions(b, e.target, { placeholder: fall ? FLOOR : undefined, skip: a === "Assist" ? noAssist : a === MEDICATE ? medicateSkip(b, e.by, e.id) : null, only: tpe })}</select>`}</div>
       <div class="c-res"><select id="ev-${e.id}-result" data-bind="ev.${e.id}.result" aria-label="Result">${opts(resultsFor(b, e.result, e.action), resName(e.result))}</select>${woundsBtn(e, e.id)}</div>
       <div class="xp c-xp">${xpTag}<button class="ghost" data-act="editXp" data-id="${e.id}" title="Override XP" aria-label="Override XP">±</button></div>
       <div class="c-del"><button class="ghost danger" data-act="delEvent" data-id="${e.id}" aria-label="Remove event">✕</button></div>
@@ -3009,7 +3012,7 @@ function renderLog(b) {
   /* A Gang Tactic played: the gang, then the tactic. No target, result or XP; the ✎ button adds a note. */
   const tacticRow = (e, i) => `<div class="row tactic-row" data-ev="${e.id}">
       ${handle(e, i)}
-      <div class="who c-by">${gdot(S.gangs[e.gang])}<select id="ev-${e.id}-by" data-bind="ev.${e.id}.by" aria-label="Action taker">${fighterOptions(b, TACTIC_BY + e.gang, { only: tp, tactics: true })}</select></div>
+      <div class="who c-by">${gdot(S.gangs[e.gang])}<select id="ev-${e.id}-by" data-bind="ev.${e.id}.by" aria-label="Action taker">${fighterOptions(b, TACTIC_BY + e.gang, { only: inPlay(e.id), tactics: true })}</select></div>
       <div class="c-act"><select id="ev-${e.id}-tactic" data-bind="ev.${e.id}.tactic" aria-label="Gang Tactic played">${tacticOptions(b, e.gang, e.tactic, e.id)}</select></div>
       <div class="who c-tg"><span class="gdot" style="visibility:hidden" aria-hidden="true"></span><span class="muted self-tg">–</span></div>
       <div class="c-res"><span class="muted self-tg">–</span></div>
@@ -3019,6 +3022,9 @@ function renderLog(b) {
         : e.note ? `<div class="note-in muted">${esc(e.note)}</div>` : ""}
     </div>`;
   const tp = takingPart(b);
+  /* Those taking part who are still on the battlefield before an event (null: after the whole log, for the add row). */
+  const inPlay = beforeId => { const off = offTable(b, beforeId); return off.size ? new Set([...tp].filter(id => !off.has(id))) : tp; };
+  const tpC = inPlay(null);
   const evs = b.events || [], idx = new Map(evs.map((e, i) => [e.id, i]));
   const c = S.composer || (S.composer = freshComposer());
 
@@ -3038,12 +3044,12 @@ function renderLog(b) {
   const preview = eventXp({ ...c, xp: null, bonus: null, round: usesRounds(b) ? roundCount(b) : undefined }, b);
   const composer = `<div class="row composer">
         <span class="n">+</span>
-        <div class="who c-by">${cTac ? gdot(S.gangs[c.gang]) : `<span class="gdot" style="visibility:hidden" aria-hidden="true"></span>`}<select id="c-by" data-bind="c.by" aria-label="New action taker">${fighterOptions(b, cTac ? TACTIC_BY + c.gang : c.by, { placeholder: tp.size ? "Action Taker" : PICK_PART, skip: bySkip(b, c.action, null), only: tp, tactics: true })}</select></div>
+        <div class="who c-by">${cTac ? gdot(S.gangs[c.gang]) : `<span class="gdot" style="visibility:hidden" aria-hidden="true"></span>`}<select id="c-by" data-bind="c.by" aria-label="New action taker">${fighterOptions(b, cTac ? TACTIC_BY + c.gang : c.by, { placeholder: tp.size ? "Action Taker" : PICK_PART, skip: bySkip(b, c.action, null), only: tpC, tactics: true })}</select></div>
         ${cTac ? `<div class="c-act"><select id="c-tactic" data-bind="c.tactic" aria-label="Gang Tactic played">${tacticOptions(b, c.gang, c.tactic, null)}</select></div>
         <div class="who c-tg"><span class="gdot" style="visibility:hidden" aria-hidden="true"></span><span class="muted self-tg">–</span></div>
         <div class="c-res"><span class="muted self-tg">–</span></div>
         <div class="xp c-xp"><span class="tag zero" title="Gang Tactics give no XP">N/A</span><button class="ghost xp-spacer" type="button" tabindex="-1" aria-hidden="true">✎</button></div>` : `<div class="c-act"><select id="c-action" data-bind="c.action" aria-label="New action"><option value="">Action</option>${actionOptions(actionsFor(b, null, cSI), actName(c.action))}</select></div>
-        <div class="who c-tg"><span class="gdot" style="visibility:hidden" aria-hidden="true"></span>${cThing ? thingSelect(b, cThing, `c-${cThing}`, `c.${cThing}`, c[cThing], "c") : actName(c.action) === RECOVERY ? `<span class="muted self-tg">Themselves</span>` : `<select id="c-target" data-bind="c.target" aria-label="New target">${actName(c.action) === "Coup de Grâce" ? cdgOptions(b, c.target, null, "c") : fighterOptions(b, c.target, { placeholder: cFall ? FLOOR : tp.size ? "Target" : PICK_PART, skip: actName(c.action) === "Assist" ? noAssist : actName(c.action) === MEDICATE ? medicateSkip(b, c.by, null) : null, only: tp })}</select>`}</div>
+        <div class="who c-tg"><span class="gdot" style="visibility:hidden" aria-hidden="true"></span>${cThing ? thingSelect(b, cThing, `c-${cThing}`, `c.${cThing}`, c[cThing], "c") : actName(c.action) === RECOVERY ? `<span class="muted self-tg">Themselves</span>` : `<select id="c-target" data-bind="c.target" aria-label="New target">${actName(c.action) === "Coup de Grâce" ? cdgOptions(b, c.target, null, "c") : fighterOptions(b, c.target, { placeholder: cFall ? FLOOR : tp.size ? "Target" : PICK_PART, skip: actName(c.action) === "Assist" ? noAssist : actName(c.action) === MEDICATE ? medicateSkip(b, c.by, null) : null, only: tpC })}</select>`}</div>
         <div class="c-res"><select id="c-result" data-bind="c.result" aria-label="New result">${c.action ? opts(resultsFor(b, null, c.action), resName(c.result), "Result") : `<option value="">Result</option>`}</select>${woundsBtn(c, "c")}</div>
         <div class="xp c-xp"><span class="tag zero" title="XP this event will give">${c.by && c.action && c.result ? (preview.na ? "N/A" : preview.xp + " XP") : "–"}</span><button class="ghost xp-spacer" type="button" tabindex="-1" aria-hidden="true">±</button></div>`}
         <div class="c-del"><button class="primary" data-act="addEvent" aria-label="Add event" style="padding-inline:10px">Add</button></div>
