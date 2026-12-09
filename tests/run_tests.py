@@ -2035,24 +2035,41 @@ def t_xp_box_steady():
 
 
 def t_injury_dice():
-    """Lasting injuries: a D66 roll, typed or rolled, shows as two dice facing the screen with the right faces, as tall as the
-    field. Clicking them asks for the whole roll again (change or remove); rolling again shows the new roll as dice."""
+    """Lasting injuries: the D66 roll shows as two dice facing the screen, as tall as the field and lined up under the "D66 roll"
+    text: blank until a roll is in, then the right faces (from the pop-up or the Roll button). Clicking them enters, changes
+    or clears the whole roll. "Fighter" sits over the name in the list. "Caused by" names events in words, e.g.
+    "Renascor shooting Walter"."""
     out = []
     pg = page('claude')
     bid = new_battle(pg)
-    v = pg.evaluate("S.gangs.fangs.fighters[0].id")
-    iid = pg.evaluate("([id, v]) => { const b = S.battles[id]; b.injuries = [{ id: 'i1', victim: v, roll: '', result: '', cause: null, d3: '', extra: '', outcome: '', note: '' }]; render(); return 'i1'; }", [bid, v])
+    a = pg.evaluate("S.gangs.kyn.fighters[0].id"); v = pg.evaluate("S.gangs.fangs.fighters[0].id")
+    an, vn = pg.evaluate("([a, v]) => [fname(a), fname(v)]", [a, v])
+    pg.evaluate("([id, a, v]) => { const b = S.battles[id]; b.events = [{ id: 'e1', action: 'Shoot', by: a, target: v, result: 'Out of Action', round: 1, xp: null, bonus: null, note: '' }, { id: 'e2', action: 'Charge', by: v, target: a, result: 'Out of Action', round: 1, xp: null, bonus: null, note: '' }, { id: 'e3', action: 'Shoot', by: a, target: v, result: 'Out of Action', round: 2, xp: null, bonus: null, note: '' }]; b.roundCount = 2; b.injuries = [{ id: 'i1', victim: v, roll: '', result: '', cause: 'e1', d3: '', extra: '', outcome: '', note: '' }]; render(); }", [bid, a, v])
     pg.wait_for_timeout(150)
-    faces = lambda: pg.evaluate("[...document.querySelectorAll('#view .inj-dice svg.prio-die')].map(d => d.dataset.face)")
-    pg.click('#in-i1-roll'); pg.keyboard.type('35'); pg.wait_for_timeout(900)
-    if faces() != ['3', '5']: out.append(f'typing 35 shows {faces()}')
-    if pg.evaluate("document.activeElement?.classList.contains('inj-dice')") is not True: out.append('focus not on the dice after typing the roll')
-    m = pg.evaluate("""() => { const b = document.querySelector('#view .inj-dice'), d = b.querySelector('svg').getBoundingClientRect(), r = document.querySelector("#view [data-act=rollD66]").getBoundingClientRect(), s = b.closest('.dice').getBoundingClientRect();
-      const top = d.top + d.height * 3 / 64, bottom = d.top + d.height * 59 / 64; return { face: [Math.round(top), Math.round(bottom)], field: [Math.round(r.top), Math.round(r.bottom)], row: Math.round(s.height) }; }""")
-    if abs(m['face'][0] - m['field'][0]) > 2 or abs(m['face'][1] - m['field'][1]) > 2 or m['row'] > 35: out.append(f'dice not the size of the field: {m}')
+    faces = lambda: pg.evaluate("[...document.querySelectorAll(\"#view .inj-dice svg.prio-die\")].map(d => d.dataset.face)")
+    if pg.query_selector('input#in-i1-roll'): out.append('the roll is still a text field')
+    if faces() != ['blank', 'blank']: out.append(f'no roll yet shows {faces()}, not two blank dice')
+    if pg.evaluate("document.querySelectorAll('#view .inj-dice svg circle').length"): out.append('blank dice have pips')
+    # the dice line up under the "D66 roll" text, and are as tall as the field
+    m = pg.evaluate("""() => { const b = document.querySelector('#view .inj-dice'), lab = b.closest('label.field'), t = document.createRange(); t.setStart(lab.firstChild, 0); t.setEnd(lab.firstChild, lab.firstChild.textContent.length);
+      const d = b.querySelector('svg').getBoundingClientRect(), r = document.querySelector("#view [data-act=rollD66]").getBoundingClientRect();
+      return { text: Math.round(t.getBoundingClientRect().left), face: Math.round(d.left + d.width * 3 / 63), top: Math.round(d.top + d.height * 3 / 64), bottom: Math.round(d.top + d.height * 59 / 64), field: [Math.round(r.top), Math.round(r.bottom)] }; }""")
+    if abs(m['text'] - m['face']) > 1: out.append(f'the dice start at {m["face"]}, the "D66 roll" text at {m["text"]}')
+    if abs(m['top'] - m['field'][0]) > 2 or abs(m['bottom'] - m['field'][1]) > 2: out.append(f'dice not the size of the field: {m}')
+    # "Fighter" over the name in the list
+    f = pg.evaluate("""() => { const l = document.querySelector('#view .victim-field'), s = l.querySelector('select'), t = l.querySelector('.lbl'), d = l.querySelector('.gdot');
+      const r = document.createRange(); r.selectNodeContents(t); return { text: Math.round(r.getBoundingClientRect().left), list: Math.round(s.getBoundingClientRect().left), dot: Math.round(d.getBoundingClientRect().left), dotBelow: d.getBoundingClientRect().top > t.getBoundingClientRect().bottom - 2 }; }""")
+    if f['text'] - f['list'] != 12 or f['dot'] >= f['list'] or not f['dotBelow']: out.append(f'"Fighter" not over the name in the list: {f}')
+    # enter a roll
     pg.click('#view .inj-dice svg:last-child'); pg.wait_for_timeout(150)
-    d = pg.evaluate("document.getElementById('name-dlg').open ? [document.getElementById('name-dlg-input').value, !document.getElementById('name-dlg-remove').hidden] : null")
-    if d != ['35', True]: out.append(f'clicking a die: pop-up {d}')
+    d = pg.evaluate("document.getElementById('name-dlg').open ? [document.getElementById('name-dlg-title').textContent, document.getElementById('name-dlg-input').value, !document.getElementById('name-dlg-remove').hidden] : null")
+    if not d or d[1] != '' or d[2] or 'Enter' not in d[0]: out.append(f'clicking the blank dice: pop-up {d}')
+    pg.fill('#name-dlg-input', '35'); pg.keyboard.press('Enter'); pg.wait_for_timeout(200)
+    if faces() != ['3', '5']: out.append(f'entering 35 shows {faces()}')
+    if pg.evaluate("document.activeElement?.classList.contains('inj-dice')") is not True: out.append('focus not back on the dice')
+    pg.click('#view .inj-dice'); pg.wait_for_timeout(150)
+    d = pg.evaluate("[document.getElementById('name-dlg-input').value, !document.getElementById('name-dlg-remove').hidden]")
+    if d != ['35', True]: out.append(f'changing the roll: pop-up {d}')
     pg.fill('#name-dlg-input', '71'); pg.keyboard.press('Enter'); pg.wait_for_timeout(200)
     if pg.evaluate('id => S.battles[id].injuries[0].roll', bid) != '35': out.append('a roll of 71 was accepted')
     pg.click('#view .inj-dice'); pg.wait_for_timeout(150); pg.fill('#name-dlg-input', '6 2'); pg.keyboard.press('Enter'); pg.wait_for_timeout(200)
@@ -2063,14 +2080,17 @@ def t_injury_dice():
         pg.click('#view [data-act=rollD66]'); pg.wait_for_timeout(150)
         r = pg.evaluate('id => S.battles[id].injuries[0].roll', bid)
         if faces() != [r[0], r[1]]: out.append(f'rolled {r}, dice show {faces()}')
-    if os.environ.get('SHOT'): pg.locator('#view .inj').first.screenshot(path=os.environ['SHOT'])
     pg.click('#view .inj-dice'); pg.wait_for_timeout(150); pg.click('#name-dlg-remove'); pg.wait_for_timeout(200)
-    if pg.evaluate('id => S.battles[id].injuries[0].roll', bid) != '' or not pg.query_selector('input#in-i1-roll'): out.append('Remove did not bring back the empty field')
-    pg.fill('#in-i1-roll', '7'); pg.wait_for_timeout(700)
-    if not pg.query_selector('input#in-i1-roll') or faces(): out.append('an invalid roll turned into dice')
+    if pg.evaluate('id => S.battles[id].injuries[0].roll', bid) != '' or faces() != ['blank', 'blank']: out.append('Remove did not go back to blank dice')
+    # Caused by, in words; the same words twice get their round
+    cause = pg.evaluate("[...document.querySelectorAll('#in-i1-cause option')].map(o => [o.value, o.textContent])")
+    want = {'e1': f'{an} shooting {vn} (round 1, #1)', 'e2': f'{vn} charging {an}', 'e3': f'{an} shooting {vn} (round 2, #3)'}
+    got = {k: t for k, t in cause if k.startswith('e')}
+    if got != want: out.append(f'Caused by options: {got}')
+    if pg.evaluate("document.getElementById('in-i1-cause').value") != 'e1': out.append('Caused by lost its choice')
+    if os.environ.get('SHOT'): pg.locator('#view .inj').first.screenshot(path=os.environ['SHOT'])
     out += pg.errors; close(pg)
     return out
-
 
 TESTS = {'syntax': t_syntax, 'equipment': t_equipment, 'every-view': t_every_view, 'injection': t_injection,
          'typing-during-save': t_typing_during_save, 'two-editors': t_two_editors, 'critical-injury': t_critical_injury,

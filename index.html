@@ -7,7 +7,7 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script>window.FB_CONFIG = {"apiKey": "AIzaSyBzlJ3VWoea5h9DXxR9F1MjSQWxu5GafVA", "authDomain": "necromunda-long-salvage.firebaseapp.com", "projectId": "necromunda-long-salvage", "storageBucket": "necromunda-long-salvage.firebasestorage.app", "messagingSenderId": "130016889877", "appId": "1:130016889877:web:fa20c31d89bb5757cd121c"}; window.HOSTED_BUILD = "20261209144839";</script>
+<script>window.FB_CONFIG = {"apiKey": "AIzaSyBzlJ3VWoea5h9DXxR9F1MjSQWxu5GafVA", "authDomain": "necromunda-long-salvage.firebaseapp.com", "projectId": "necromunda-long-salvage", "storageBucket": "necromunda-long-salvage.firebasestorage.app", "messagingSenderId": "130016889877", "appId": "1:130016889877:web:fa20c31d89bb5757cd121c"}; window.HOSTED_BUILD = "20261209151338";</script>
 <title>Long Salvage Battle Log</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -501,10 +501,16 @@ optgroup { font-weight: 700; }
 .toolbar { display: flex; gap: 10px 16px; flex-wrap: wrap; align-items: center; }
 
 /* injuries */
+/* Lasting injuries: "Fighter" sits over the name in the list (after the gang colour square), where the list's text starts. */
+.victim-field { grid-template-columns: auto minmax(0, 1fr); column-gap: 6px; align-items: center; }
+.victim-field > .lbl { grid-column: 2; padding-left: 12px; }
+.victim-field > .gdot { grid-column: 1; grid-row: 2; font-size: .9rem; }
+.victim-field > select { grid-column: 2; grid-row: 2; width: 100%; }
 .inj { display: grid; grid-template-columns: minmax(0,1.1fr) 150px minmax(0,1.6fr) 30px; gap: 8px 10px; align-items: start; padding: 10px; border: 1px solid var(--line); border-radius: var(--r); background: var(--bg); }
 .dice { display: flex; gap: 4px; align-items: center; }
-.inj-dice { display: inline-flex; gap: 3px; align-items: center; padding: 0 2px; border: 0; background: none; border-radius: var(--r); cursor: pointer; }
+.inj-dice { display: inline-flex; gap: 3px; align-items: center; padding: 0; border: 0; background: none; border-radius: var(--r); cursor: pointer; }
 .inj-dice .prio-die { margin: -2px 0 -3px; }   /* the die's face is as tall as the field; its shadow hangs below */
+.inj-dice .prio-die:first-child { margin-left: -2px; }   /* the first die's face starts under the "D66 roll" text */
 .dice input { width: 58px; font-family: var(--font-mono); font-size: 1.05rem; text-align: center; letter-spacing: .1em; }
 .res { display: grid; grid-template-columns: minmax(0, 1fr); gap: 5px; min-width: 0; }
 .res select, .res textarea, .res input:not([type=checkbox]) { max-width: 100%; }
@@ -1044,6 +1050,18 @@ function captureText(i) {
     if (i.ransomPaid === "unpaid") t += " – not paid, fighter dies";
   }
   return t;
+}
+/* An XP log event in words, for "Caused by" in Lasting injuries: "Renascor shooting Walter", "Walter charging Renascor". */
+const ACTION_ING = { "Shoot": "shooting", "Fight": "fighting", "Charge": "charging", "Coup de Grâce": "giving the Coup de Grâce to", "Overwatch": "shooting on Overwatch at",
+  "Run Over": "running over", "Ram": "ramming", "Webbed": "webbing", "Crushed": "crushing", "Fall": "falling on", "Hazard": "hitting", "Assist": "assisting", "Rally": "rallying",
+  "Control Objective": "controlling an objective against", "Interact": "interacting with", "Medicate": "medicating", "Attempt Recovery": "attempting recovery", "Other": "against" };
+function causeText(e) {
+  const a = actName(e.action), by = e.by ? fname(e.by) : "", tg = e.target ? fname(e.target) : "";
+  if (isFall(e)) return tg ? `${by} falling on ${tg}` : `${by} falling`;
+  const ing = ACTION_ING[a] || String(actLabel(a)).toLowerCase();
+  if (by && tg) return `${by} ${ing} ${tg}`;
+  if (tg) return `${tg} (${actLabel(a)})`;
+  return by ? `${by} ${ing.replace(/ (to|at|on|against|with)$/, "")}` : actLabel(a);
 }
 /* "Caused by" for a fighter who went Out of Action from their own failed recovery roll while Seriously Injured:
    nobody took them out, so nobody gains XP for it (not even for a Memorable Death). */
@@ -2907,26 +2925,26 @@ async function thingRename(kind, v, back) {
 /* Dice for Won priority: a die facing the screen showing the roll, 1 to 6 (ivory face, rounded corners, grey edge, soft
    shading and shadow). Drawn here rather than with the 🎲 emoji, whose faces depend on the device. Each picture gets its own
    gradient ids, so several can share a page. */
-const DIE_PIPS = { 1: [[32, 32]], 2: [[19, 19], [45, 45]], 3: [[19, 19], [32, 32], [45, 45]], 4: [[19, 19], [45, 19], [19, 45], [45, 45]],
+const DIE_PIPS = { 0: [], 1: [[32, 32]], 2: [[19, 19], [45, 45]], 3: [[19, 19], [32, 32], [45, 45]], 4: [[19, 19], [45, 19], [19, 45], [45, 45]],
   5: [[19, 19], [45, 19], [32, 32], [19, 45], [45, 45]], 6: [[20, 17.5], [44, 17.5], [20, 32], [44, 32], [20, 46.5], [44, 46.5]] };
 let dieSeq = 0;
 function dieSvg(n, size = 20) {
-  n = Math.max(1, Math.min(6, Math.round(+n) || 1));
+  n = Number.isInteger(+n) && +n >= 1 && +n <= 6 ? +n : 0;   // 0: a blank die (nothing rolled yet)
   const id = `die${++dieSeq}`;
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="1 1 62 64" width="${Math.round(size * 62 / 64)}" height="${size}" class="prio-die" data-face="${n}" aria-hidden="true" focusable="false"><defs>`
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="1 1 62 64" width="${Math.round(size * 62 / 64)}" height="${size}" class="prio-die" data-face="${n || "blank"}" aria-hidden="true" focusable="false"><defs>`
     + `<linearGradient id="${id}-face" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset=".6" stop-color="#f3f1ec"/><stop offset="1" stop-color="#e2ded6"/></linearGradient>`
     + `<radialGradient id="${id}-pip" cx=".38" cy=".35" r=".75"><stop offset="0" stop-color="#3a3835"/><stop offset="1" stop-color="#121110"/></radialGradient></defs>`
     + `<ellipse cx="33" cy="61.5" rx="25" ry="2.6" fill="#000" opacity=".13"/><rect x="4" y="4" width="56" height="56" rx="13" fill="#8f897f"/>`
     + `<rect x="5" y="5" width="54" height="54" rx="12" fill="url(#${id}-face)"/><rect x="6.5" y="6.5" width="51" height="51" rx="10.5" fill="none" stroke="#fff" stroke-opacity=".7" stroke-width="1"/>`
     + `<g class="die-face">${DIE_PIPS[n].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="${n === 1 ? 7 : 5.2}" fill="url(#${id}-pip)"/>`).join("")}</g></svg>`;
 }
-/* Lasting injuries: a valid D66 roll shows as two dice (the same faces as Won priority), as tall as the field. The button
-   takes the field's id, so typing a roll keeps the focus on it; clicking it changes (or clears) the whole roll. */
-const d66Dice = (id, n) => `<button type="button" class="inj-dice" id="in-${id}-roll" data-act="editD66" data-id="${id}" title="Rolled ${n}: click to change" aria-label="D66 roll ${Math.floor(n / 10)} and ${n % 10}. Click to change">${dieSvg(Math.floor(n / 10), 39)}${dieSvg(n % 10, 39)}</button>`;
+/* Lasting injuries: the D66 roll shows as two dice (the same faces as Won priority), as tall as a field: blank until a roll is
+   in. Clicking them enters, changes or clears the whole roll. */
+const d66Dice = (id, n) => `<button type="button" class="inj-dice" id="in-${id}-roll" data-act="editD66" data-id="${id}" title="${n ? `Rolled ${n}: click to change` : "Click to enter the roll"}" aria-label="${n ? `D66 roll ${Math.floor(n / 10)} and ${n % 10}. Click to change` : "D66 roll: not entered yet. Click to enter it"}">${dieSvg(n ? Math.floor(n / 10) : 0, 39)}${dieSvg(n ? n % 10 : 0, 39)}</button>`;
 async function editD66(b, id) {
   const i = (b.injuries || []).find(x => x.id === id); if (!i) return;
   const back = () => $(`#in-${id}-roll`)?.focus();
-  const ans = await askName({ title: "Change the D66 roll", value: String(parseD66(i.roll) || i.roll || ""), hint: "Two dice, 1–6 each, e.g. 35. Remove clears the roll.", canRemove: true });
+  const ans = await askName({ title: i.roll ? "Change the D66 roll" : "Enter the D66 roll", value: String(parseD66(i.roll) || i.roll || ""), hint: `Two dice, 1–6 each, e.g. 35.${i.roll ? " Remove clears the roll." : ""}`, canRemove: !!i.roll });
   if (ans.action === "cancel") { back(); return; }
   if (ans.action === "remove") i.roll = "";
   else { const v = parseD66(ans.value); if (!v) { toast("The roll is two dice, 1–6 each, e.g. 35"); back(); return; } i.roll = String(v); }
@@ -3072,7 +3090,9 @@ function renderLog(b) {
 }
 
 function renderInjuries(b) {
-  const evOpts = sel => `<option value="">Not linked</option>${Object.entries(CAUSE_SPECIAL).map(([k, l]) => `<option value="${k}"${sel === k ? " selected" : ""}>${esc(l)}</option>`).join("")}` + (b.events || []).map((e, i) => isDown(e) || e.id === sel ? `<option value="${e.id}"${e.id === sel ? " selected" : ""}>#${i + 1} ${isFall(e) ? `${esc(fname(e.by))} fell${e.target ? " on " + esc(fname(e.target)) : ""}` : `${esc(fname(e.by))} → ${esc(fname(e.target))}`}</option>` : "").join("");
+  const evOpts = sel => `<option value="">Not linked</option>${Object.entries(CAUSE_SPECIAL).map(([k, l]) => `<option value="${k}"${sel === k ? " selected" : ""}>${esc(l)}</option>`).join("")}` + (() => { const list = (b.events || []).filter(e => isDown(e) || e.id === sel), txt = list.map(causeText), seen = {};
+    for (const t of txt) seen[t] = (seen[t] || 0) + 1;
+    return list.map((e, k) => `<option value="${e.id}"${e.id === sel ? " selected" : ""}>${esc(txt[k])}${seen[txt[k]] > 1 ? ` (${e.round ? `round ${e.round}, ` : ""}#${(b.events || []).indexOf(e) + 1})` : ""}</option>`).join(""); })();
   const rows = (b.injuries || []).map(inj => {
     const res = injuryResult(inj, b);
     const n = parseD66(inj.roll);
@@ -3129,8 +3149,8 @@ function renderInjuries(b) {
     }
     if (KILLER_XP.has(name)) { const e = (b.events || []).find(x => x.id === inj.cause); extra += CAUSE_SPECIAL[inj.cause] ? `<span>${esc(CAUSE_SPECIAL[inj.cause])}: nobody gains XP</span>` : e && isFall(e) ? `<span>A fall: nobody gains XP</span>` : e ? `<span>${esc(fname(e.by))} gains +1 XP</span>` : `<span>Link the event below to award +1 XP</span>`; }
     return `<div class="inj">
-      <div class="c-victim">${isVehicleVictim(inj.victim) ? `<span class="tag zero veh-tag">🔧 ${injTableFor(inj, b) === "veh" ? "Lasting Damage (vehicle)" : "Crew Injury (older table)"}</span>` : ""}<label class="field">Fighter<div class="who" style="display:flex;gap:6px;align-items:center">${gdot(gangOf(inj.victim))}<select id="in-${inj.id}-victim" data-bind="in.${inj.id}.victim" style="flex:1">${fighterOptions(b, inj.victim, { all: true })}</select></div></label></div>
-      <div class="dice"><label class="field">D66 roll<span class="dice">${n ? d66Dice(inj.id, n) : `<input type="text" inputmode="numeric" maxlength="2" id="in-${inj.id}-roll" data-bind="in.${inj.id}.roll" value="${esc(inj.roll)}" placeholder="11–66" aria-invalid="${inj.roll && !n ? "true" : "false"}">`}<button class="ghost" data-act="rollD66" data-id="${inj.id}">Roll</button></span></label></div>
+      <div class="c-victim">${isVehicleVictim(inj.victim) ? `<span class="tag zero veh-tag">🔧 ${injTableFor(inj, b) === "veh" ? "Lasting Damage (vehicle)" : "Crew Injury (older table)"}</span>` : ""}<label class="field victim-field"><span class="lbl">Fighter</span>${gdot(gangOf(inj.victim))}<select id="in-${inj.id}-victim" data-bind="in.${inj.id}.victim">${fighterOptions(b, inj.victim, { all: true })}</select></label></div>
+      <div class="dice"><label class="field">D66 roll<span class="dice">${d66Dice(inj.id, n)}<button class="ghost" data-act="rollD66" data-id="${inj.id}">Roll</button></span></label></div>
       <div class="res">
         <label class="field">Result<div class="res-line">${res ? resultTag(name, res[3]) : `<span class="tag zero">${inj.roll && !n ? "Roll must be two dice, 1–6 each" : "Awaiting roll"}</span>`}
           <select id="in-${inj.id}-result" data-bind="in.${inj.id}.result" aria-label="Set result by hand" style="width:auto">${opts(INJURY_TABLES[injTableFor(inj, b)].rows.map(r => [r[2], r[2]]), inj.result, "Result from roll")}</select></div></label>
