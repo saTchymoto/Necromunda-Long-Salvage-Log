@@ -355,6 +355,8 @@ section.block { background: var(--panel); border: 1px solid var(--line); border-
 .mark-out { padding: 6px 8px; border: 1px dashed var(--line); border-radius: var(--r); color: var(--ink); }
 .mark-out, .mark-out-btn { margin-top: 18px; }
 .prio-pick { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: .85rem; }
+.stake-live { display: grid; gap: 6px; }
+.stake-live:empty { display: none; }
 .stake-hint { display: block; margin-top: 4px; font-size: .8rem; font-weight: 400; }
 .prio-pick > .prio-tag { margin-right: 2px; align-self: stretch; align-items: center; }   /* as tall as the gang buttons beside it */
 .round-tag { width: 9em; justify-content: center; }   /* "Round N" and "Won Priority" line up, as wide as each other */
@@ -3592,8 +3594,9 @@ function stakeChoices(b) {
   const phase = (b.date || "") < EXPANSION_RULE_FROM ? "dominion" : battlePhase(b), list = attackTargets(att, mapBefore(b), phase);
   return { att, phase, list, ids: new Set(list.map(x => x.t.id)) };
 }
-function renderStake(b) {
-  const tr = S.territories[b.stake], ch = stakeChoices(b);
+/* The warning and description under the Territory list (kept in their own box so the arrow keys can update it at once). */
+function stakeDetails(b) {
+  const tr = S.territories[b.stake];
   let info = "";
   if (tr) {
     const r = terrRules(tr), eff = stakeEffectText(tr);
@@ -3603,12 +3606,23 @@ function renderStake(b) {
     </div>`;
   }
   const warn = stakeWarning(b);
+  return `${warn ? `<div class="stake-warn" role="note">⚠ ${esc(warn)} It's logged as entered.</div>` : ""}${info}`;
+}
+/* Walking the Territory list with the arrow keys: show the description of the one under the keys straight away (the
+   choice itself is saved once it settles). As the battle would be with that Territory, without changing anything. */
+function stakePreview(el) {
+  const b = cur(), box = $("#b-stake-live"); if (!b || !box) return;
+  const v = el.value, peek = { ...b, stake: v };
+  if (v) peek.stakeOwner = isHistoric(b) ? ownerAt(v, b.date, b.id) : S.territories[v]?.owner || ""; else delete peek.stakeOwner;
+  box.innerHTML = stakeDetails(peek);
+}
+function renderStake(b) {
+  const ch = stakeChoices(b);
   return `<div class="field" style="font-size:.78rem;color:var(--muted);font-weight:500">Territory at stake at the outset of battle:
       <span class="toolbar" style="gap:8px;margin-top:4px"><select id="b-stake" aria-label="Territory at stake" data-bind="b.stake" style="max-width:420px">${terrOptions(b.stake, !isHistoric(b), ch?.ids || null)}</select>
       <label class="check" style="font-weight:500">Phase <select id="b-phase" data-bind="b.phase" aria-label="Campaign phase of this battle">${Object.entries(PHASES).map(([k, n]) => `<option value="${k}"${k === battlePhase(b) ? " selected" : ""}>${n}</option>`).join("")}</select></label></span>
       ${stakeHint(b, ch)}
-      ${warn ? `<div class="stake-warn" role="note">⚠ ${esc(warn)} It's logged as entered.</div>` : ""}
-      ${info}</div>`;
+      <div id="b-stake-live" class="stake-live" aria-live="polite">${stakeDetails(b)}</div></div>`;
 }
 /* Under the Territory list: whose attack rules it follows, or what to do to get there. */
 function stakeHint(b, ch) {
@@ -6067,7 +6081,7 @@ function whenSettled(el, fn) {
 }
 document.addEventListener("change", ev => {
   const el = ev.target;
-  if (keyedChange(el)) { whenSettled(el, () => { if (el.isConnected || el.dataset.bind) handleChange(el); }); return; }
+  if (keyedChange(el)) { if (el.id === "b-stake") stakePreview(el); whenSettled(el, () => { if (el.isConnected || el.dataset.bind) handleChange(el); }); return; }
   handleChange(el);
 });
 function handleChange(el) {

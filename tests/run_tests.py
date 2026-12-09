@@ -2355,18 +2355,24 @@ def t_select_keys():
     val = lambda: pg.evaluate("document.getElementById('b-stake').value")
     saved = lambda: pg.evaluate("id => S.battles[id].stake || ''", bid)
     pg.evaluate("document.getElementById('b-stake').dataset.mark = 'same'"); pg.focus('#b-stake')
-    seq = []
+    seq, desc = [], []
+    live = "(() => { const b = document.getElementById('b-stake-live'); return b ? b.innerText.replace(/\\s+/g, ' ').trim() : null; })()"
     for k in ['ArrowDown'] * 5:
-        pg.keyboard.press(k); pg.wait_for_timeout(120); seq.append(val())
+        pg.keyboard.press(k); pg.wait_for_timeout(120); seq.append(val()); desc.append(pg.evaluate(live))
     if seq != opts[1:6]: out.append(f'ArrowDown walked {seq}, not {opts[1:6]}')
+    names = pg.evaluate("ids => ids.map(id => S.territories[id].name)", seq)
+    for n, d in zip(names, desc):
+        if not d or n not in d: out.append(f'description did not follow the keys: under {n!r} it shows {d!r}')
     if pg.evaluate("document.getElementById('b-stake').dataset.mark") != 'same': out.append('the dropdown was redrawn while walking it')
     if saved(): out.append('saved before the choice settled')
     up = []
     for k in ['ArrowUp'] * 2:
         pg.keyboard.press(k); pg.wait_for_timeout(120); up.append(val())
     if up != [opts[4], opts[3]]: out.append(f'ArrowUp walked {up}, not {[opts[4], opts[3]]}')
+    before = pg.evaluate(live)
     pg.keyboard.press('Enter'); pg.wait_for_timeout(250)
     if saved() != opts[3]: out.append(f'Enter did not save the choice: {saved()!r}')
+    if pg.evaluate(live) != before: out.append(f'the description shown while walking differs from the saved one: {before!r} / {pg.evaluate(live)!r}')
     if pg.evaluate("document.activeElement?.id") != 'b-stake': out.append('focus left the Territory list after Enter')
     # a pause saves; slow presses keep walking (nothing snaps back)
     slow = []
