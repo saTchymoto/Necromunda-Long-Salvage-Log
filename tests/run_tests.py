@@ -2034,6 +2034,44 @@ def t_xp_box_steady():
     return out
 
 
+def t_injury_dice():
+    """Lasting injuries: a D66 roll, typed or rolled, shows as two dice facing the screen with the right faces, as tall as the
+    field. Clicking them asks for the whole roll again (change or remove); rolling again shows the new roll as dice."""
+    out = []
+    pg = page('claude')
+    bid = new_battle(pg)
+    v = pg.evaluate("S.gangs.fangs.fighters[0].id")
+    iid = pg.evaluate("([id, v]) => { const b = S.battles[id]; b.injuries = [{ id: 'i1', victim: v, roll: '', result: '', cause: null, d3: '', extra: '', outcome: '', note: '' }]; render(); return 'i1'; }", [bid, v])
+    pg.wait_for_timeout(150)
+    faces = lambda: pg.evaluate("[...document.querySelectorAll('#view .inj-dice svg.prio-die')].map(d => d.dataset.face)")
+    pg.click('#in-i1-roll'); pg.keyboard.type('35'); pg.wait_for_timeout(900)
+    if faces() != ['3', '5']: out.append(f'typing 35 shows {faces()}')
+    if pg.evaluate("document.activeElement?.classList.contains('inj-dice')") is not True: out.append('focus not on the dice after typing the roll')
+    m = pg.evaluate("""() => { const b = document.querySelector('#view .inj-dice'), d = b.querySelector('svg').getBoundingClientRect(), r = document.querySelector("#view [data-act=rollD66]").getBoundingClientRect(), s = b.closest('.dice').getBoundingClientRect();
+      const top = d.top + d.height * 3 / 64, bottom = d.top + d.height * 59 / 64; return { face: [Math.round(top), Math.round(bottom)], field: [Math.round(r.top), Math.round(r.bottom)], row: Math.round(s.height) }; }""")
+    if abs(m['face'][0] - m['field'][0]) > 2 or abs(m['face'][1] - m['field'][1]) > 2 or m['row'] > 35: out.append(f'dice not the size of the field: {m}')
+    pg.click('#view .inj-dice svg:last-child'); pg.wait_for_timeout(150)
+    d = pg.evaluate("document.getElementById('name-dlg').open ? [document.getElementById('name-dlg-input').value, !document.getElementById('name-dlg-remove').hidden] : null")
+    if d != ['35', True]: out.append(f'clicking a die: pop-up {d}')
+    pg.fill('#name-dlg-input', '71'); pg.keyboard.press('Enter'); pg.wait_for_timeout(200)
+    if pg.evaluate('id => S.battles[id].injuries[0].roll', bid) != '35': out.append('a roll of 71 was accepted')
+    pg.click('#view .inj-dice'); pg.wait_for_timeout(150); pg.fill('#name-dlg-input', '6 2'); pg.keyboard.press('Enter'); pg.wait_for_timeout(200)
+    if pg.evaluate('id => S.battles[id].injuries[0].roll', bid) != '62' or faces() != ['6', '2']: out.append(f'changed to 62: {faces()}')
+    res = pg.evaluate("document.querySelector('#view .inj .res-line .tag')?.textContent")
+    if not res or 'Awaiting' in res: out.append(f'no result for the roll: {res!r}')
+    for _ in range(3):
+        pg.click('#view [data-act=rollD66]'); pg.wait_for_timeout(150)
+        r = pg.evaluate('id => S.battles[id].injuries[0].roll', bid)
+        if faces() != [r[0], r[1]]: out.append(f'rolled {r}, dice show {faces()}')
+    if os.environ.get('SHOT'): pg.locator('#view .inj').first.screenshot(path=os.environ['SHOT'])
+    pg.click('#view .inj-dice'); pg.wait_for_timeout(150); pg.click('#name-dlg-remove'); pg.wait_for_timeout(200)
+    if pg.evaluate('id => S.battles[id].injuries[0].roll', bid) != '' or not pg.query_selector('input#in-i1-roll'): out.append('Remove did not bring back the empty field')
+    pg.fill('#in-i1-roll', '7'); pg.wait_for_timeout(700)
+    if not pg.query_selector('input#in-i1-roll') or faces(): out.append('an invalid roll turned into dice')
+    out += pg.errors; close(pg)
+    return out
+
+
 TESTS = {'syntax': t_syntax, 'equipment': t_equipment, 'every-view': t_every_view, 'injection': t_injection,
          'typing-during-save': t_typing_during_save, 'two-editors': t_two_editors, 'critical-injury': t_critical_injury,
          'map-setup': t_map_setup, 'missing-gang': t_missing_gang, 'log-record-purchases': t_log_record_purchases, 'laptop-build': t_laptop_build,
@@ -2053,7 +2091,7 @@ TESTS = {'syntax': t_syntax, 'equipment': t_equipment, 'every-view': t_every_vie
          'avail-note-spacing': t_avail_note_spacing, 'unavailable-chips': t_unavailable_chips,
          'history-out': t_history_out, 'wounded': t_wounded, 'medicate-recovery': t_medicate_recovery,
          'medicate-targets': t_medicate_targets, 'priority-picker': t_priority_picker,
-         'beasts-go-with-owner': t_beasts_go_with_owner, 'gang-tactics': t_gang_tactics, 'gang-box-player': t_gang_box_player, 'location-icons': t_location_icons, 'xp-log-zero': t_xp_log_zero, 'add-row-fresh': t_add_row_fresh, 'themselves-aligned': t_themselves_aligned, 'xp-box-steady': t_xp_box_steady}
+         'beasts-go-with-owner': t_beasts_go_with_owner, 'gang-tactics': t_gang_tactics, 'gang-box-player': t_gang_box_player, 'location-icons': t_location_icons, 'xp-log-zero': t_xp_log_zero, 'add-row-fresh': t_add_row_fresh, 'themselves-aligned': t_themselves_aligned, 'xp-box-steady': t_xp_box_steady, 'injury-dice': t_injury_dice}
 
 failed = 0
 for name, fn in TESTS.items():

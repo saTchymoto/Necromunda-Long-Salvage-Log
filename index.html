@@ -7,7 +7,7 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script>window.FB_CONFIG = {"apiKey": "AIzaSyBzlJ3VWoea5h9DXxR9F1MjSQWxu5GafVA", "authDomain": "necromunda-long-salvage.firebaseapp.com", "projectId": "necromunda-long-salvage", "storageBucket": "necromunda-long-salvage.firebasestorage.app", "messagingSenderId": "130016889877", "appId": "1:130016889877:web:fa20c31d89bb5757cd121c"}; window.HOSTED_BUILD = "20261209143553";</script>
+<script>window.FB_CONFIG = {"apiKey": "AIzaSyBzlJ3VWoea5h9DXxR9F1MjSQWxu5GafVA", "authDomain": "necromunda-long-salvage.firebaseapp.com", "projectId": "necromunda-long-salvage", "storageBucket": "necromunda-long-salvage.firebasestorage.app", "messagingSenderId": "130016889877", "appId": "1:130016889877:web:fa20c31d89bb5757cd121c"}; window.HOSTED_BUILD = "20261209144839";</script>
 <title>Long Salvage Battle Log</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -503,6 +503,8 @@ optgroup { font-weight: 700; }
 /* injuries */
 .inj { display: grid; grid-template-columns: minmax(0,1.1fr) 150px minmax(0,1.6fr) 30px; gap: 8px 10px; align-items: start; padding: 10px; border: 1px solid var(--line); border-radius: var(--r); background: var(--bg); }
 .dice { display: flex; gap: 4px; align-items: center; }
+.inj-dice { display: inline-flex; gap: 3px; align-items: center; padding: 0 2px; border: 0; background: none; border-radius: var(--r); cursor: pointer; }
+.inj-dice .prio-die { margin: -2px 0 -3px; }   /* the die's face is as tall as the field; its shadow hangs below */
 .dice input { width: 58px; font-family: var(--font-mono); font-size: 1.05rem; text-align: center; letter-spacing: .1em; }
 .res { display: grid; grid-template-columns: minmax(0, 1fr); gap: 5px; min-width: 0; }
 .res select, .res textarea, .res input:not([type=checkbox]) { max-width: 100%; }
@@ -2918,6 +2920,18 @@ function dieSvg(n, size = 20) {
     + `<rect x="5" y="5" width="54" height="54" rx="12" fill="url(#${id}-face)"/><rect x="6.5" y="6.5" width="51" height="51" rx="10.5" fill="none" stroke="#fff" stroke-opacity=".7" stroke-width="1"/>`
     + `<g class="die-face">${DIE_PIPS[n].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="${n === 1 ? 7 : 5.2}" fill="url(#${id}-pip)"/>`).join("")}</g></svg>`;
 }
+/* Lasting injuries: a valid D66 roll shows as two dice (the same faces as Won priority), as tall as the field. The button
+   takes the field's id, so typing a roll keeps the focus on it; clicking it changes (or clears) the whole roll. */
+const d66Dice = (id, n) => `<button type="button" class="inj-dice" id="in-${id}-roll" data-act="editD66" data-id="${id}" title="Rolled ${n}: click to change" aria-label="D66 roll ${Math.floor(n / 10)} and ${n % 10}. Click to change">${dieSvg(Math.floor(n / 10), 39)}${dieSvg(n % 10, 39)}</button>`;
+async function editD66(b, id) {
+  const i = (b.injuries || []).find(x => x.id === id); if (!i) return;
+  const back = () => $(`#in-${id}-roll`)?.focus();
+  const ans = await askName({ title: "Change the D66 roll", value: String(parseD66(i.roll) || i.roll || ""), hint: "Two dice, 1–6 each, e.g. 35. Remove clears the roll.", canRemove: true });
+  if (ans.action === "cancel") { back(); return; }
+  if (ans.action === "remove") i.roll = "";
+  else { const v = parseD66(ans.value); if (!v) { toast("The roll is two dice, 1–6 each, e.g. 35"); back(); return; } i.roll = String(v); }
+  touch(b); render(); back();
+}
 /* Won priority, logged per round: b.prio = { [round]: { gang, roll } }. A battle from before kept one gang in b.priority,
    read as round 1. Without rounds there's one line, kept as round 1. */
 const prioOf = (b, r) => (b.prio || {})[r] || (r === 1 && b.priority ? { gang: b.priority, roll: null } : null);
@@ -3116,7 +3130,7 @@ function renderInjuries(b) {
     if (KILLER_XP.has(name)) { const e = (b.events || []).find(x => x.id === inj.cause); extra += CAUSE_SPECIAL[inj.cause] ? `<span>${esc(CAUSE_SPECIAL[inj.cause])}: nobody gains XP</span>` : e && isFall(e) ? `<span>A fall: nobody gains XP</span>` : e ? `<span>${esc(fname(e.by))} gains +1 XP</span>` : `<span>Link the event below to award +1 XP</span>`; }
     return `<div class="inj">
       <div class="c-victim">${isVehicleVictim(inj.victim) ? `<span class="tag zero veh-tag">🔧 ${injTableFor(inj, b) === "veh" ? "Lasting Damage (vehicle)" : "Crew Injury (older table)"}</span>` : ""}<label class="field">Fighter<div class="who" style="display:flex;gap:6px;align-items:center">${gdot(gangOf(inj.victim))}<select id="in-${inj.id}-victim" data-bind="in.${inj.id}.victim" style="flex:1">${fighterOptions(b, inj.victim, { all: true })}</select></div></label></div>
-      <div class="dice"><label class="field">D66 roll<span class="dice"><input type="text" inputmode="numeric" maxlength="2" id="in-${inj.id}-roll" data-bind="in.${inj.id}.roll" value="${esc(inj.roll)}" placeholder="11–66" aria-invalid="${inj.roll && !n ? "true" : "false"}"><button class="ghost" data-act="rollD66" data-id="${inj.id}">Roll</button></span></label></div>
+      <div class="dice"><label class="field">D66 roll<span class="dice">${n ? d66Dice(inj.id, n) : `<input type="text" inputmode="numeric" maxlength="2" id="in-${inj.id}-roll" data-bind="in.${inj.id}.roll" value="${esc(inj.roll)}" placeholder="11–66" aria-invalid="${inj.roll && !n ? "true" : "false"}">`}<button class="ghost" data-act="rollD66" data-id="${inj.id}">Roll</button></span></label></div>
       <div class="res">
         <label class="field">Result<div class="res-line">${res ? resultTag(name, res[3]) : `<span class="tag zero">${inj.roll && !n ? "Roll must be two dice, 1–6 each" : "Awaiting roll"}</span>`}
           <select id="in-${inj.id}-result" data-bind="in.${inj.id}.result" aria-label="Set result by hand" style="width:auto">${opts(INJURY_TABLES[injTableFor(inj, b)].rows.map(r => [r[2], r[2]]), inj.result, "Result from roll")}</select></div></label>
@@ -6322,6 +6336,7 @@ function act(a, el) {
     case "editXp": S.editXp = id || null; render(); if (id) $(`#ev-${id}-xp`)?.focus(); return;
     case "addInjury": b.injuries ||= []; b.injuries.push({ id: uid("i"), victim: "", roll: "", result: "", cause: null, d3: "", extra: "", outcome: "", note: "" }); touch(b); render(); return;
     case "delInjury": b.injuries = b.injuries.filter(x => x.id !== id); touch(b); render(); return;
+    case "editD66": editD66(b, id); return;
     case "rollD66": { const i = b.injuries.find(x => x.id === id); i.roll = "" + d6() + d6(); i.result = ""; touch(b); render(); return; }
     case "rollEscape": { const i = b.injuries.find(x => x.id === id); i.escape = "" + d6(); if (escapeOf(i)?.[2] !== "Ransomed") { i.ransomD6 = ""; i.ransomPaid = ""; } touch(b); render(); return; }
     case "eqView": S.eqView = id; render(); return;
