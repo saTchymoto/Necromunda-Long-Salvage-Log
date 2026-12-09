@@ -1142,9 +1142,9 @@ def t_custom_sequence():
     if not pg.is_visible('#b-deployCustom') or pg.input_value('#b-deployCustom') != texts['b-deployPick'][2]: out.append('custom deployment gone when the log is opened again')
     elif pg.input_value(f'#sj-{gids[0]}-custom') != f'Custom job for {gids[0]}': out.append('custom side job gone when the log is opened again')
     # a D6 roll takes precedence, and the written rules are kept for if Custom is chosen again
-    pg.fill('#b-deployD6', '3'); pg.wait_for_timeout(600)
+    pg.click('#b-deployD6'); pg.wait_for_timeout(150); pg.fill('#name-dlg-input', '3'); pg.keyboard.press('Enter'); pg.wait_for_timeout(300)   # the D6 is dice: entered in a pop-up
     if pg.is_visible('#b-deployCustom') or 'Stand Off' not in pg.inner_text('#view .conflict'): out.append('a D6 roll did not take precedence over Custom')
-    pg.fill('#b-deployD6', ''); pg.select_option('#b-deployPick', 'custom'); pg.wait_for_timeout(200)
+    pg.click('#b-deployD6'); pg.wait_for_timeout(150); pg.click('#name-dlg-remove'); pg.wait_for_timeout(200); pg.select_option('#b-deployPick', 'custom'); pg.wait_for_timeout(200)
     if pg.input_value('#b-deployCustom') != texts['b-deployPick'][2]: out.append('the written rules were lost after rolling')
     out += pg.errors; close(pg)
     # phone width: still lined up
@@ -2143,6 +2143,99 @@ def t_ooa_off_table():
     return out
 
 
+def t_dice_fields():
+    """Every D6, D3 and D66 field is dice (two for a D66) facing the screen: blank until a roll is in, the faces as tall as a
+    field. Clicking opens a pop-up that only takes rolls the dice can give (D6 one digit 1–6, D3 1–3, D66 two digits each
+    1–6), and the Roll buttons show their result as dice. Lists of D66 rolls are one pair per roll plus a blank pair to add.
+    Post-cycle actions with a D3/D6/D66 roll type use dice; other roll types keep a text box. No dice text box is left
+    anywhere in the campaign's battles."""
+    out = []
+    pg = page('claude')
+    bid = new_battle(pg)
+    faces = lambda sel: pg.evaluate(f"(() => {{ const b = document.querySelector('{sel}'); return b ? [...b.querySelectorAll('svg.prio-die')].map(d => d.dataset.face) : null; }})()")
+    dlg = lambda: pg.evaluate("(() => { const d = document.getElementById('name-dlg'), i = document.getElementById('name-dlg-input'); return d.open ? { title: document.getElementById('name-dlg-title').textContent, value: i.value, max: i.maxLength, mode: i.inputMode, remove: !document.getElementById('name-dlg-remove').hidden } : null; })()")
+    def enter(sel, value, button='ok'):
+        pg.click(sel); pg.wait_for_timeout(150); d = dlg()
+        if d is None: return None
+        if button == 'remove': pg.click('#name-dlg-remove')
+        else: pg.fill('#name-dlg-input', value); pg.keyboard.press('Enter')
+        pg.wait_for_timeout(200); return d
+    val = lambda expr: pg.evaluate(f"id => {{ const b = S.battles[id]; return {expr}; }}", bid)
+    # campaign battle sequence D6 and Treacherous conditions D66
+    if faces('#b-deployD6') != ['blank']: out.append(f'deployment D6 starts as {faces("#b-deployD6")}')
+    if faces('#b-troll') != ['blank', 'blank']: out.append(f'treacherous conditions D66 starts as {faces("#b-troll")}')
+    d = enter('#b-deployD6', '7')
+    if not d or d['max'] != 1 or d['mode'] != 'numeric' or d['remove']: out.append(f'D6 pop-up: {d}')
+    if val('b.deployD6'): out.append('a D6 of 7 was accepted')
+    enter('#b-deployD6', '4')
+    if val('b.deployD6') != '4' or faces('#b-deployD6') != ['4']: out.append(f'D6 of 4: {val("b.deployD6")} / {faces("#b-deployD6")}')
+    d = enter('#b-deployD6', '', 'remove')
+    if not d or not d['remove'] or val('b.deployD6') or faces('#b-deployD6') != ['blank']: out.append('removing the D6 did not blank it')
+    for bad in ('17', '39', '70', '5'):
+        d = enter('#b-troll', bad)
+        if bad == '17' and (not d or d['max'] != 2): out.append(f'D66 pop-up: {d}')
+        if val('b.treachRoll'): out.append(f'a D66 of {bad} was accepted')
+    enter('#b-troll', '35')
+    if val('b.treachRoll') != '35' or faces('#b-troll') != ['3', '5']: out.append(f'D66 of 35: {faces("#b-troll")}')
+    pg.click('#view [data-act=rollConf][data-field=deployD6]'); pg.wait_for_timeout(150)
+    if faces('#b-deployD6') != [val('b.deployD6')]: out.append('rolled deployment D6 not shown as dice')
+    pg.click('#view [data-act=rollTreach]'); pg.wait_for_timeout(150)
+    r = val('b.treachRoll')
+    if faces('#b-troll') != [r[0], r[1]]: out.append(f'rolled treacherous conditions {r}, dice show {faces("#b-troll")}')
+    # side job D6
+    sj = pg.evaluate("document.querySelector('#view .dice-box[id^=sj-]')?.id")
+    if not sj: out.append('no Side Job dice')
+    else:
+        enter('#' + sj, '6')
+        if faces('#' + sj) != ['6']: out.append(f'Side Job D6: {faces("#" + sj)}')
+    # sizes: every dice face as tall as a field
+    sizes = pg.evaluate("[...document.querySelectorAll('#view .dice-box')].map(b => { const d = b.querySelector('svg').getBoundingClientRect(); return [b.id, Math.round(d.height * 56 / 64)]; })")
+    for i, h in sizes:
+        if abs(h - 34) > 1: out.append(f'{i}: dice face {h}px tall, not the field height (34px)')
+    # lasting injuries: D3, a list of D66 rolls, escape/ransom D6
+    v = pg.evaluate("S.gangs.fangs.fighters[0].id")
+    pg.evaluate("([id, v]) => { const b = S.battles[id]; b.injuries = [{ id: 'i1', victim: v, roll: '11', result: '', cause: null, d3: '', extra: '', outcome: '', note: '' }, { id: 'i2', victim: v, roll: '', result: '', cause: null, d3: '', extra: '', outcome: '', note: '' }]; b.injuryTable = 'n23'; const t = INJURY_TABLES[injTableFor(b.injuries[1], b)].rows.find(r => r[2] === 'Multiple Injuries'); b.injuries[1].roll = String(t[0]); render(); }", [bid, v])
+    pg.wait_for_timeout(150)
+    if faces('#in-i1-d3') != ['blank']: out.append(f'Lesson Learnt D3 starts as {faces("#in-i1-d3")}')
+    d = enter('#in-i1-d3', '4')
+    if not d or d['max'] != 1 or pg.evaluate("S.battles[cur().id].injuries[0].d3"): out.append('a D3 of 4 was accepted')
+    enter('#in-i1-d3', '2')
+    if faces('#in-i1-d3') != ['2']: out.append(f'D3 of 2: {faces("#in-i1-d3")}')
+    pg.click('#view [data-act=rollD3]'); pg.wait_for_timeout(150)
+    if faces('#in-i1-d3') != [pg.evaluate("S.battles[cur().id].injuries[0].d3")]: out.append('rolled D3 not shown as dice')
+    ex = lambda: pg.evaluate("S.battles[cur().id].injuries[1].extra")
+    pairs = lambda: pg.evaluate("[...document.querySelectorAll('#view .dice-list .dice-box[id^=in-i2-extra]')].map(b => [...b.querySelectorAll('svg')].map(d => d.dataset.face).join(''))")
+    if pairs() != ['blankblank']: out.append(f'extra rolls start as {pairs()}')
+    enter('#in-i2-extra-0', '44'); enter('#in-i2-extra-1', '52')
+    if ex() != '44, 52' or pairs() != ['44', '52', 'blankblank']: out.append(f'two extra rolls: {ex()!r} {pairs()}')
+    enter('#in-i2-extra-0', '61')
+    if ex() != '61, 52': out.append(f'changing the first extra roll: {ex()!r}')
+    enter('#in-i2-extra-2', '07')
+    if ex() != '61, 52': out.append(f'an extra roll of 07 was accepted: {ex()!r}')
+    enter('#in-i2-extra-1', '', 'remove')
+    if ex() != '61' or pairs() != ['61', 'blankblank']: out.append(f'removing an extra roll: {ex()!r} {pairs()}')
+    # post-battle actions: D6 / D66 roll types are dice, 2D6 stays a text box
+    pg.evaluate("id => { const b = S.battles[id]; b.actions = [{ id: 'pa1', fighter: '', name: 'Test', rollType: 'D6', rollCustom: '', roll: '', result: '', steps: [] }]; render(); }", bid); pg.wait_for_timeout(150)
+    if faces('#pa-pa1-roll') != ['blank']: out.append(f'D6 action roll: {faces("#pa-pa1-roll")}')
+    enter('#pa-pa1-roll', '5')
+    if pg.evaluate("S.battles[cur().id].actions[0].roll") != '5': out.append('D6 action roll not saved')
+    pg.select_option('#pa-pa1-rollType', 'D66'); pg.wait_for_timeout(150)
+    if faces('#pa-pa1-roll') != ['blank', 'blank']: out.append(f'D66 action roll with an old value of 5: {faces("#pa-pa1-roll")}')
+    pg.select_option('#pa-pa1-rollType', '2D6'); pg.wait_for_timeout(150)
+    if pg.evaluate("document.getElementById('pa-pa1-roll')?.tagName") != 'INPUT': out.append('2D6 action roll is not a text box')
+    if os.environ.get('SHOT'):
+        pg.evaluate("id => { const b = S.battles[id]; b.injuries[0].d3 = '2'; render(); }", bid); pg.wait_for_timeout(100)
+        pg.locator('#view .conflict').screenshot(path=os.environ['SHOT']); pg.locator('#view .inj').nth(1).screenshot(path=os.environ['SHOT'].replace('.png', '-inj.png'))
+    # every battle in the campaign: no dice text box left
+    left = pg.evaluate("""() => { const bad = [];
+      for (const id of Object.keys(S.battles)) { S.sel = id; render();
+        for (const i of document.querySelectorAll('#view input')) { const p = (i.placeholder || '') + ' ' + (i.getAttribute('aria-label') || ''); if (/\\b(D6|D3|D66)\\b|11–66/.test(p) && !/×|e\\.g\\. D6|Custom roll|Note/.test(p)) bad.push(id + ': ' + p.trim()); } }
+      return [...new Set(bad)].slice(0, 6); }""")
+    if left: out.append(f'dice text boxes left: {left}')
+    out += pg.errors; close(pg)
+    return out
+
+
 TESTS = {'syntax': t_syntax, 'equipment': t_equipment, 'every-view': t_every_view, 'injection': t_injection,
          'typing-during-save': t_typing_during_save, 'two-editors': t_two_editors, 'critical-injury': t_critical_injury,
          'map-setup': t_map_setup, 'missing-gang': t_missing_gang, 'log-record-purchases': t_log_record_purchases, 'laptop-build': t_laptop_build,
@@ -2162,7 +2255,7 @@ TESTS = {'syntax': t_syntax, 'equipment': t_equipment, 'every-view': t_every_vie
          'avail-note-spacing': t_avail_note_spacing, 'unavailable-chips': t_unavailable_chips,
          'history-out': t_history_out, 'wounded': t_wounded, 'medicate-recovery': t_medicate_recovery,
          'medicate-targets': t_medicate_targets, 'priority-picker': t_priority_picker,
-         'beasts-go-with-owner': t_beasts_go_with_owner, 'gang-tactics': t_gang_tactics, 'gang-box-player': t_gang_box_player, 'location-icons': t_location_icons, 'xp-log-zero': t_xp_log_zero, 'add-row-fresh': t_add_row_fresh, 'themselves-aligned': t_themselves_aligned, 'xp-box-steady': t_xp_box_steady, 'injury-dice': t_injury_dice, 'ooa-off-table': t_ooa_off_table}
+         'beasts-go-with-owner': t_beasts_go_with_owner, 'gang-tactics': t_gang_tactics, 'gang-box-player': t_gang_box_player, 'location-icons': t_location_icons, 'xp-log-zero': t_xp_log_zero, 'add-row-fresh': t_add_row_fresh, 'themselves-aligned': t_themselves_aligned, 'xp-box-steady': t_xp_box_steady, 'injury-dice': t_injury_dice, 'ooa-off-table': t_ooa_off_table, 'dice-fields': t_dice_fields}
 
 failed = 0
 for name, fn in TESTS.items():

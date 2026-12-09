@@ -498,9 +498,10 @@ optgroup { font-weight: 700; }
 .victim-field > select { grid-column: 2; grid-row: 2; width: 100%; }
 .inj { display: grid; grid-template-columns: minmax(0,1.1fr) 150px minmax(0,1.6fr) 30px; gap: 8px 10px; align-items: start; padding: 10px; border: 1px solid var(--line); border-radius: var(--r); background: var(--bg); }
 .dice { display: flex; gap: 4px; align-items: center; }
-.inj-dice { display: inline-flex; gap: 3px; align-items: center; padding: 0; border: 0; background: none; border-radius: var(--r); cursor: pointer; }
-.inj-dice .prio-die { margin: -2px 0 -3px; }   /* the die's face is as tall as the field; its shadow hangs below */
-.inj-dice .prio-die:first-child { margin-left: -2px; }   /* the first die's face starts under the "D66 roll" text */
+.inj-dice, .dice-box { display: inline-flex; gap: 3px; align-items: center; padding: 0; border: 0; background: none; border-radius: var(--r); cursor: pointer; flex: none; }
+:is(.inj-dice, .dice-box) .prio-die { margin: -2px 0 -3px; }   /* the die's face is as tall as a field; its shadow hangs below */
+:is(.inj-dice, .dice-box) .prio-die:first-child { margin-left: -2px; }   /* the first die's face starts where the text above starts */
+.dice-list { display: inline-flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; }
 .dice input { width: 58px; font-family: var(--font-mono); font-size: 1.05rem; text-align: center; letter-spacing: .1em; }
 .res { display: grid; grid-template-columns: minmax(0, 1fr); gap: 5px; min-width: 0; }
 .res select, .res textarea, .res input:not([type=checkbox]) { max-width: 100%; }
@@ -2440,12 +2441,12 @@ function renderTreach(b) {
   let extra = "";
   if (r && r[0] === 66) {
     const ex = treachExtras(b);
-    extra = `<div class="pca-line"><span>Extra conditions (D66 each, re-roll 66)</span><input type="text" id="b-treachExtra" aria-label="Extra treacherous conditions rolls (D66 each)" data-bind="b.treachExtra" value="${esc(b.treachExtra)}" placeholder="e.g. 23, 41, 55" style="flex:1 1 140px"><button class="ghost" data-act="rollTreachExtra" title="Roll a D6 for how many, then D66 for each">Roll D6 more</button></div>
+    extra = `<div class="pca-line"><span>Extra conditions (D66 each, re-roll 66)</span>${diceList("d66", "b-treachExtra", "b.treachExtra", b.treachExtra, "Extra treacherous conditions roll")}<button class="ghost" data-act="rollTreachExtra" title="Roll a D6 for how many, then D66 for each">Roll D6 more</button></div>
       ${ex.map(x => x.r && x.r[0] !== 66 ? card(x.r) : `<div class="pca-warn">${esc(x.v)} isn't a valid roll${x.r ? " (re-roll 66)" : ""}.</div>`).join("")}`;
   }
   return `<div class="treach">
     <div class="pca-line"><span class="cs-label">Treacherous conditions</span>
-      <span class="dice"><input type="text" inputmode="numeric" maxlength="2" id="b-troll" aria-label="Treacherous conditions roll (D66)" data-bind="b.treachRoll" value="${esc(b.treachRoll)}" placeholder="D66" style="width:58px"><button class="ghost" data-act="rollTreach" title="Roll D66">Roll</button></span>
+      <span class="dice">${diceBox("d66", "b-troll", "b.treachRoll", b.treachRoll, "Treacherous conditions roll (D66)")}<button class="ghost" data-act="rollTreach" title="Roll D66">Roll</button></span>
       <select id="b-treachPick" aria-label="Choose a condition" class="cs-pick" data-treachpick="1">${opts(TREACH_TABLE.map(t => [String(t[0]), `${t[0]} ${t[1]}`]), r ? String(r[0]) : "", "or choose…")}</select>
 </div>
     ${bad ? `<div class="pca-warn">Roll must be two dice, 1–6 each.</div>` : ""}
@@ -2566,7 +2567,7 @@ function renderConflict(b, realGangs) {
     const res = confResult(b, key, table), r = res?.r;
     return `<div class="cs-row">
       <div class="cs-head"><span class="cs-label">${label}</span>
-        <div class="dice"><input type="text" inputmode="numeric" maxlength="1" id="b-${key}" aria-label="${label} roll (D6)" data-bind="b.${key}" value="${esc(b[key])}" placeholder="D6" style="width:44px"><button class="ghost" data-act="rollConf" data-field="${key}">Roll</button></div>
+        <div class="dice">${diceBox("d6", `b-${key}`, `b.${key}`, b[key], `${label} roll (D6)`)}<button class="ghost" data-act="rollConf" data-field="${key}">Roll</button></div>
         ${pickSelect(`b-${pickKey(key)}`, `b.${pickKey(key)}`, table, res)}
         ${r ? (res.how === "chosen" ? `<span class="muted cs-who">chosen</span>` : "") : `<span class="muted cs-who">${who}</span>`}</div>
       ${res?.custom ? customBox(`b-${customKey(key)}`, `b.${customKey(key)}`, b[customKey(key)], label.toLowerCase()) : r ? `<div class="effect">${esc(r[3])}</div>` : ""}
@@ -2577,7 +2578,7 @@ function renderConflict(b, realGangs) {
     const j = sideJobOf(b, gid), res = jobResult(j), r = res?.r, g = S.gangs[gid];
     return `<div class="cs-row cs-job">
       <div class="cs-head"><span class="cs-gang">${gdot(g)}${esc(g.short || g.name)}</span>
-        <div class="dice"><input type="text" inputmode="numeric" maxlength="1" id="sj-${gid}-d6" aria-label="Side Job roll (D6) for ${esc(g.short || g.name)}" data-bind="sj.${gid}.d6" value="${esc(j.d6)}" placeholder="D6" style="width:44px"><button class="ghost" data-act="rollSideJob" data-id="${esc(gid)}">Roll</button></div>
+        <div class="dice">${diceBox("d6", `sj-${gid}-d6`, `sj.${gid}.d6`, j.d6, `Side Job roll (D6) for ${g.short || g.name}`)}<button class="ghost" data-act="rollSideJob" data-id="${esc(gid)}">Roll</button></div>
         ${pickSelect(`sj-${gid}-pick`, `sj.${gid}.pick`, SIDE_JOB_TABLE, res)}
         ${r ? `${res.how === "chosen" ? `<span class="muted cs-who">chosen</span>` : ""}<label class="check" style="font-size:.82rem"><input type="checkbox" id="sj-${gid}-done" data-bind="sj.${gid}.done"${j.done ? " checked" : ""}> Completed</label>` : ""}</div>
       ${res?.custom ? customBox(`sj-${gid}-custom`, `sj.${gid}.custom`, j.custom, "side job") : r ? `<div class="effect">${esc(r[3])}</div>` : ""}
@@ -2756,6 +2757,8 @@ function actionFighterOptions(b, selected) {
   if (sf && !gids.includes(sf.gang)) h += `<option value="${esc(sf.id)}" selected>${esc(nameAt(sf))}</option>`;
   return h;
 }
+/* Roll types whose result is entered as dice (the others, such as 2D6 or a test, stay a text box). */
+const ROLL_DICE = { D3: "d3", D6: "d6", D66: "d66" };
 const ROLL_TYPES = ["D3", "D6", "2D6", "3D6", "D66", "Leadership test (2D6)", "Cool test (2D6)", "Willpower test (2D6)", "Intelligence test (2D6)"];
 function rollTypeText(a) { return a.rollType === "custom" ? (a.rollCustom || "") : (a.rollType || ""); }
 function rollText(a) { const t = rollTypeText(a); return [t, a.roll].filter(Boolean).join(": "); }
@@ -2766,7 +2769,7 @@ function actionFields(x, key, idp, namePh) {
         <select id="${idp}-rollType" data-bind="${key}.rollType" aria-label="Roll type">${opts([...ROLL_TYPES.map(t => [t, t]), ["custom", "Custom…"]], x.rollType || "", "Roll type")}</select>
         ${x.rollType === "custom" ? `<input type="text" id="${idp}-rollCustom" data-bind="${key}.rollCustom" value="${esc(x.rollCustom)}" placeholder="e.g. D6×10" aria-label="Custom roll type">` : ""}
       </div>
-      <input type="text" class="pa-roll" id="${idp}-roll" data-bind="${key}.roll" value="${esc(x.roll)}" placeholder="e.g. 4 or 3, 1" aria-label="Roll result">
+      ${ROLL_DICE[x.rollType] ? `<span class="pa-roll dice">${diceBox(ROLL_DICE[x.rollType], `${idp}-roll`, `${key}.roll`, x.roll, `${x.rollType} roll`)}</span>` : `<input type="text" class="pa-roll" id="${idp}-roll" data-bind="${key}.roll" value="${esc(x.roll)}" placeholder="e.g. 4 or 3, 1" aria-label="Roll result">`}
       <textarea class="pa-res grow" rows="1" id="${idp}-result" data-bind="${key}.result" placeholder="Result" aria-label="End result">${esc(x.result)}</textarea>`;
 }
 function stepBox(a, idx) {
@@ -2873,10 +2876,10 @@ async function askWounds(forId, prevResult) {
   render(); $(forId === "c" ? "#c-result" : `#ev-${forId}-result`)?.focus();
 }
 /* A small pop-up asking for a name (or a number). Resolves { action: "ok" | "remove" | "cancel", value }. */
-function askName({ title, value = "", hint = "", canRemove = false, type = "text", max = 0 }) {
+function askName({ title, value = "", hint = "", canRemove = false, type = "text", max = 0, maxLength = 60, numeric = false }) {
   const d = $("#name-dlg"); if (!d?.showModal) { const v = prompt(title, value); return Promise.resolve(v === null ? { action: "cancel" } : { action: "ok", value: v }); }
   $("#name-dlg-title").textContent = title; $("#name-dlg-hint").textContent = hint; $("#name-dlg-hint").hidden = !hint;
-  const inp = $("#name-dlg-input"); inp.type = type; inp.inputMode = type === "number" ? "numeric" : "text"; inp.min = type === "number" ? "1" : ""; inp.max = type === "number" && max ? String(max) : ""; inp.value = value; $("#name-dlg-remove").hidden = !canRemove;
+  const inp = $("#name-dlg-input"); inp.type = type; inp.inputMode = type === "number" || numeric ? "numeric" : "text"; inp.maxLength = maxLength; inp.min = type === "number" ? "1" : ""; inp.max = type === "number" && max ? String(max) : ""; inp.value = value; $("#name-dlg-remove").hidden = !canRemove;
   return new Promise(ok => {
     const done = action => { d.onclose = null; if (d.open) d.close(); ok({ action, value: inp.value }); };
     d.onclose = () => done("cancel");
@@ -2938,6 +2941,51 @@ async function editD66(b, id) {
   if (ans.action === "remove") i.roll = "";
   else { const v = parseD66(ans.value); if (!v) { toast("The roll is two dice, 1–6 each, e.g. 35"); back(); return; } i.roll = String(v); }
   touch(b); render(); back();
+}
+/* Dice boxes, everywhere a D6, D3 or D66 is rolled: the roll shown as dice facing the screen (blank until it's in), the
+   dice faces as tall as a field and lined up with the text above. Clicking opens a pop-up that only takes a roll the dice
+   can give (D6: one digit 1–6; D3: 1–3; D66: two digits, each 1–6) and saves it through the same data-bind path the old
+   text box used, so everything that follows from a roll works as before. Lists of D66 rolls show one pair per roll and a
+   blank pair to add another. */
+const DICE = {
+  d6: { word: "D6", max: 1, hint: "One dice: 1 to 6.", ok: v => /^[1-6]$/.test(v), faces: v => [+v] },
+  d3: { word: "D3", max: 1, hint: "1 to 3.", ok: v => /^[1-3]$/.test(v), faces: v => [+v] },
+  d66: { word: "D66", max: 2, hint: "Two dice, 1–6 each, e.g. 35.", ok: v => /^[1-6]{2}$/.test(v), faces: v => [+v[0], +v[1]] }
+};
+const diceFaces = (kind, v) => DICE[kind].ok(v) ? DICE[kind].faces(v) : kind === "d66" ? [0, 0] : [0];
+function diceBox(kind, id, bind, value, label, item = null) {
+  const v = String(value ?? "").trim(), ok = DICE[kind].ok(v), add = item !== null && !v;
+  const what = ok ? `Rolled ${v}: click to change` : v ? `"${v}" isn't a ${DICE[kind].word} roll: click to fix` : add ? "Click to add a roll" : "Click to enter the roll";
+  return `<button type="button" class="dice-box" id="${id}" data-act="editDice" data-kind="${kind}" data-to="${esc(bind)}" data-label="${esc(label)}" data-value="${esc(v)}"${item !== null ? ` data-item="${item}"` : ""} title="${esc(what)}" aria-label="${esc(label)}: ${ok ? v : v ? `${esc(v)}, not a valid roll` : add ? "add a roll" : "not entered yet"}. ${v ? "Click to change it" : add ? "Click to add one" : "Click to enter it"}">${diceFaces(kind, v).map(f => dieSvg(f, 39)).join("")}</button>`;
+}
+/* A list of D66 rolls ("44, 52"): one pair of dice per roll, then a blank pair to add another. */
+const diceItems = v => String(v ?? "").split(/[,\s]+/).filter(Boolean);
+function diceList(kind, id, bind, value, label) {
+  const items = diceItems(value);
+  return `<span class="dice-list">${items.map((x, i) => diceBox(kind, `${id}-${i}`, bind, x, `${label} ${i + 1}`, i)).join("")}${diceBox(kind, `${id}-${items.length}`, bind, "", `${label}: another roll`, items.length)}</span>`;
+}
+async function editDice(el) {
+  const kind = el.dataset.kind, D = DICE[kind], id = el.id, bind = el.dataset.to, cur = el.dataset.value || "", label = el.dataset.label;
+  const item = el.dataset.item !== undefined ? +el.dataset.item : null;
+  const back = () => document.getElementById(id)?.focus();
+  const ans = await askName({ title: `${cur ? "Change" : item !== null ? "Add" : "Enter"} the ${label.replace(/: another roll$/, " roll")}`, value: cur, hint: `${D.hint}${cur ? " Remove clears it." : ""}`, canRemove: !!cur, maxLength: D.max, numeric: true });
+  if (ans.action === "cancel") { back(); return; }
+  let v = "";
+  if (ans.action === "ok") { v = String(ans.value).trim(); if (!D.ok(v)) { toast(`${D.word} roll: ${D.hint}`); back(); return; } }
+  if (item !== null) {   // one roll in a list
+    const list = diceItems(listValue(bind));
+    if (v) list[item] = v; else list.splice(item, 1);
+    v = list.join(", ");
+  }
+  after(setBound({ dataset: { bind }, value: v, type: "text", tagName: "INPUT" }));
+  render(); back();
+}
+/* The current value at a data-bind path, for the lists of rolls (b.treachExtra, in.<id>.extra). */
+function listValue(bind) {
+  const b = cur(), [scope, a1, a2] = bind.split(".");
+  if (scope === "b") return b?.[a1];
+  if (scope === "in") return (b?.injuries || []).find(x => x.id === a1)?.[a2];
+  return "";
 }
 /* Won priority, logged per round: b.prio = { [round]: { gang, roll } }. A battle from before kept one gang in b.priority,
    read as round 1. Without rounds there's one line, kept as round 1. */
@@ -3091,17 +3139,17 @@ function renderInjuries(b) {
     const n = parseD66(inj.roll);
     const name = res?.[2];
     let extra = "";
-    if (isLesson(name)) extra += `<span>D3 XP</span><div class="dice"><input type="text" inputmode="numeric" maxlength="1" id="in-${inj.id}-d3" aria-label="Lesson Learnt XP (D3)" data-bind="in.${inj.id}.d3" value="${esc(inj.d3)}" placeholder="D3" style="width:44px"><button class="ghost" data-act="rollD3" data-id="${inj.id}">Roll</button></div>`;
+    if (isLesson(name)) extra += `<span>D3 XP</span><div class="dice">${diceBox("d3", `in-${inj.id}-d3`, `in.${inj.id}.d3`, inj.d3, "Lesson Learnt XP roll (D3)")}<button class="ghost" data-act="rollD3" data-id="${inj.id}">Roll</button></div>`;
     if (name === "Multiple Injuries") {
       const ex = String(inj.extra || "").split(/[,\s]+/).filter(Boolean).map(r => { const m = parseD66(r); const t = m && injuryByRoll(m, injTableFor(inj, b)); return t ? resultTag(m + " " + t[2], t[3]) : resultTag(r + " ?", "zero"); }).join(" ");
-      extra += `<input type="text" class="wide" id="in-${inj.id}-extra" aria-label="Extra injury rolls (D66 each)" data-bind="in.${inj.id}.extra" value="${esc(inj.extra)}" placeholder="Extra D66 rolls, e.g. 44, 52"><span>${ex}</span>`;
+      extra += `<span>Extra rolls</span>${diceList("d66", `in-${inj.id}-extra`, `in.${inj.id}.extra`, inj.extra, "Extra injury roll (D66)")}<span>${ex}</span>`;
     }
     let capHtml = "";
     if (b.avail && inj.victim && (name === "Critical Injury" || RECOVERY_RESULTS.has(name))) {
       const next = availTimeline().find(x => isPC(x) && (x.date > b.date || (x.date === b.date)));
       if (name === "Critical Injury" && !isConflict(b)) {
         /* Special battle (house rules): the Medical Escort happens straight after the battle, on this row. */
-        const m = injMed(inj), r = medResult(m), ex = wholeNum(inj.medExtra), dIn = (k, lbl) => `<input type="text" inputmode="numeric" maxlength="1" id="in-${inj.id}-${k}" aria-label="${lbl}" data-bind="in.${inj.id}.${k}" value="${esc(inj[k] || "")}" placeholder="D6" style="width:44px"><button class="ghost" data-act="rollMed" data-id="${inj.id}" data-k="${k}">Roll</button>`;
+        const m = injMed(inj), r = medResult(m), ex = wholeNum(inj.medExtra), dIn = (k, lbl) => `${diceBox("d6", `in-${inj.id}-${k}`, `in.${inj.id}.${k}`, inj[k] || "", lbl)}<button class="ghost" data-act="rollMed" data-id="${inj.id}" data-k="${k}">Roll</button>`;
         capHtml = `<div class="capture">
           <div class="extra"><span>Medical Escort</span><label class="check" style="flex:none;width:auto"><input type="checkbox" id="in-${inj.id}-medPay" data-bind="in.${inj.id}.medPay" style="width:auto;flex:none;margin:0"${inj.medPay === false ? "" : " checked"}>Pay the Doc 30 credits</label></div>
           ${inj.medPay === false ? "" : `<div class="extra"><span>"I'll Use the Good Stuff"</span><input type="text" inputmode="numeric" id="in-${inj.id}-medExtra" aria-label="Extra 50 credits payments" data-bind="in.${inj.id}.medExtra" value="${esc(inj.medExtra || "")}" placeholder="0" style="width:60px"><span class="muted">× 50 credits${ex ? ` (+${ex} to the roll)` : ""}</span></div>
@@ -3129,12 +3177,12 @@ function renderInjuries(b) {
     if (name === "Captured") {
       const e = escapeOf(inj), c = ransomCredits(inj);
       capHtml = `<div class="capture">
-        <div class="extra"><span>Escape roll</span><div class="dice"><input type="text" inputmode="numeric" maxlength="1" id="in-${inj.id}-escape" aria-label="Escape roll (D6)" data-bind="in.${inj.id}.escape" value="${esc(inj.escape)}" placeholder="D6" style="width:44px"><button class="ghost" data-act="rollEscape" data-id="${inj.id}">Roll</button></div>
+        <div class="extra"><span>Escape roll</span><div class="dice">${diceBox("d6", `in-${inj.id}-escape`, `in.${inj.id}.escape`, inj.escape, "Escape roll (D6)")}<button class="ghost" data-act="rollEscape" data-id="${inj.id}">Roll</button></div>
           ${e ? resultTag(e[2], e[3]) : `<span class="muted">Roll a D6 on the Escape Table</span>`}</div>
         ${e ? `<div class="effect">${esc(e[4])}</div>` : ""}
         ${b.avail ? `<div class="effect muted">${!e ? "Out of everything until the Escape roll is made." : e[2] === "Daring Escape" ? "In Recovery: misses their gang's next battle or post-cycle." : e[2] === "Ransomed" ? "Captured until the next post-cycle. Paid: Recovery, missing the first battle after it. Not paid: dies." : ""}</div>` : ""}
         ${e && e[2] === "Ransomed" ? `
-        <div class="extra"><span>Ransom D6×10</span><div class="dice"><input type="text" inputmode="numeric" maxlength="1" id="in-${inj.id}-ransomD6" aria-label="Ransom roll (D6 × 10 credits)" data-bind="in.${inj.id}.ransomD6" value="${esc(inj.ransomD6)}" placeholder="D6" style="width:44px"><button class="ghost" data-act="rollRansom" data-id="${inj.id}">Roll</button></div>
+        <div class="extra"><span>Ransom D6×10</span><div class="dice">${diceBox("d6", `in-${inj.id}-ransomD6`, `in.${inj.id}.ransomD6`, inj.ransomD6, "Ransom roll (D6 × 10 credits)")}<button class="ghost" data-act="rollRansom" data-id="${inj.id}">Roll</button></div>
           <span class="mono">${c ? `= ${c} credits` : ""}</span></div>
         <div class="extra"><span>Ransom paid?</span><select id="in-${inj.id}-ransomPaid" aria-label="Ransom paid?" data-bind="in.${inj.id}.ransomPaid" style="width:auto;max-width:100%">${opts(RANSOM_PAID, inj.ransomPaid || "")}</select>
           ${inj.ransomPaid === "paid" ? resultTag("Recovery", "si") : inj.ransomPaid === "unpaid" ? resultTag("Dies", "dead") : ""}</div>` : ""}
@@ -3366,7 +3414,7 @@ const terrChoice = (t, k) => terrChoices(k).some(c => c[0] === t.choice) ? t.cho
 function boonField(t, k) {
   const ch = terrChoices(k);
   if (ch.length > 1) return `<select id="pct-${t.id}-choice" data-bind="pct.${t.id}.choice" aria-label="Boon">${opts(ch, terrChoice(t, k))}</select>`;
-  const dice = terrDice(k) ? `<span class="dice"><input type="text" inputmode="numeric" maxlength="1" id="pct-${t.id}-d6" data-bind="pct.${t.id}.d6" value="${esc(t.d6)}" placeholder="D6" style="width:44px" aria-label="Income roll"><button class="ghost" data-act="terrIncomeRoll" data-id="${t.id}">Roll</button></span>` : "";
+  const dice = terrDice(k) ? `<span class="dice">${diceBox("d6", `pct-${t.id}-d6`, `pct.${t.id}.d6`, t.d6, "Income roll (D6)")}<button class="ghost" data-act="terrIncomeRoll" data-id="${t.id}">Roll</button></span>` : "";
   return `<span class="pct-fixed"><span class="boon-box" title="The only Boon this Territory gives">${esc(ch[0][1])}</span>${dice}</span>`;
 }
 /* Territories whose income is rolled: dice sides and multiplier. */
@@ -4695,7 +4743,7 @@ function damageChips(a, list, bindAct) {
 function tacticParts(b, a, u, B, sub) {
   const uid_ = sub ? `pcm-${a.id}-${sub}` : `pca-${a.id}`, subAttr = sub ? ` data-sub="${esc(sub)}"` : "";
   const t = actionTactic(u), owned = gangTactics(b.gang, u.id), dup = t && owned.find(o => o.name === t.r[2]);
-  const roll = `<span>Gang Tactic D66</span><span class="dice"><input type="text" inputmode="numeric" maxlength="2" id="${uid_}-tRoll" aria-label="Gang Tactic roll (D66)" data-bind="${B("tRoll")}" value="${esc(u.tRoll)}" placeholder="D66" style="width:58px"><button class="ghost" data-act="pcTactic" data-id="${a.id}"${subAttr}>Roll</button></span>
+  const roll = `<span>Gang Tactic D66</span><span class="dice">${diceBox("d66", `${uid_}-tRoll`, B("tRoll"), u.tRoll, "Gang Tactic roll (D66)")}<button class="ghost" data-act="pcTactic" data-id="${a.id}"${subAttr}>Roll</button></span>
       <select id="${uid_}-tPick" data-bind="${B("tPick")}" aria-label="Choose the Gang Tactic" class="cs-pick">${opts(GANG_TACTICS.filter(r => !owned.some(o => o.name === r[2]) || (t?.how === "chosen" && t.r[2] === r[2])).map(r => [r[2], `${r[0]}–${r[1]} ${r[2]}`]), t?.how === "chosen" ? t.r[2] : "", "or choose…")}</select>`;
   const rest = `${(u.tSkipped || []).length ? `<div class="muted" style="font-size:.8rem">Re-rolled ${u.tSkipped.join(", ")}: the gang already had ${u.tSkipped.length > 1 ? "those" : "that"} tactic.</div>` : ""}
     ${t ? `<div class="pca-line">${resultTag(t.r[2], dup ? "ooa" : "info")}${t.how === "chosen" ? `<span class="muted">chosen</span>` : ""}</div><div class="effect"><b>${esc(t.r[3])}</b> ${esc(t.r[4])}</div>` : ""}
@@ -4765,7 +4813,7 @@ function renderGroupHead(b, a, busy, def) {
 const PCA_NUM_LABEL = { extra: "Good Stuff (50 credits each)", extraCount: "Others not listed (50 credits each)", credits: "Credits", spent: "Credits spent", sold: "Sold for (credits)", xp: "XP" };
 function pcActionBody(b, a, k) {
   const id = a.id, B = f => `pca.${id}.${f}`;
-  const dice = (fld, ph) => `<span class="dice"><input type="text" inputmode="numeric" maxlength="1" id="pca-${id}-${fld}" aria-label="${fld === "d6b" ? "Second dice (D6)" : "Roll (D6)"}" data-bind="${B(fld)}" value="${esc(a[fld])}" placeholder="${ph}" style="width:44px"><button class="ghost" data-act="pcRoll" data-id="${id}" data-field="${fld}">Roll</button></span>`;
+  const dice = (fld, ph) => `<span class="dice">${diceBox("d6", `pca-${id}-${fld}`, B(fld), a[fld], fld === "d6b" ? "Second dice (D6)" : "Roll (D6)")}<button class="ghost" data-act="pcRoll" data-id="${id}" data-field="${fld}">Roll</button></span>`;
   const numIn = (fld, ph, w = 76) => `<input type="number" id="pca-${id}-${fld}" aria-label="${PCA_NUM_LABEL[fld] || ph}" data-bind="${B(fld)}" value="${esc(a[fld])}" placeholder="${ph}" style="width:${w}px" class="mono">`;
   switch (a.kind) {
     case "medical": {
@@ -6350,6 +6398,7 @@ function act(a, el) {
     case "addInjury": b.injuries ||= []; b.injuries.push({ id: uid("i"), victim: "", roll: "", result: "", cause: null, d3: "", extra: "", outcome: "", note: "" }); touch(b); render(); return;
     case "delInjury": b.injuries = b.injuries.filter(x => x.id !== id); touch(b); render(); return;
     case "editD66": editD66(b, id); return;
+    case "editDice": editDice(el); return;
     case "rollD66": { const i = b.injuries.find(x => x.id === id); i.roll = "" + d6() + d6(); i.result = ""; touch(b); render(); return; }
     case "rollEscape": { const i = b.injuries.find(x => x.id === id); i.escape = "" + d6(); if (escapeOf(i)?.[2] !== "Ransomed") { i.ransomD6 = ""; i.ransomPaid = ""; } touch(b); render(); return; }
     case "eqView": S.eqView = id; render(); return;
