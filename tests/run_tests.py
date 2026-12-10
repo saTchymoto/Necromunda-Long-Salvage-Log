@@ -2764,6 +2764,45 @@ def t_action_results():
     return out
 
 
+def t_select_all_part():
+    """Who is taking part: each gang has "Select all gangers", which chooses everyone who can take part (not those who are out,
+    e.g. In Recovery). One can then be deselected as usual. Once all are in it reads "Deselect all", which clears the gang
+    except those the XP log puts in."""
+    out = []
+    pg = page('claude')
+    bid = new_battle(pg, tag=False)
+    b = "S.battles['%s']" % bid
+    ua = pg.evaluate(f"() => {{ const f = S.gangs.kyn.fighters.find(f => !isGone(f) && !isBeast(f) && !partyOf(f.id).slice(1).length); {b}.avail = true; f.status = 'active'; return f.id; }}")
+    pg.evaluate(f"id => {{ const bb = {b}; bb.outByHand = {{ ...(bb.outByHand || {{}}), [id]: 'recovery' }}; touch(bb); render(); }}", ua); pg.wait_for_timeout(200)
+    btn = '#view .taking-part [data-act=partAll][data-gang=kyn]'
+    if not pg.query_selector(btn): out.append('no Select all button'); close(pg); return out
+    if pg.inner_text(btn).strip() != 'Select all gangers': out.append(f'label {pg.inner_text(btn)!r}')
+    pg.click(btn); pg.wait_for_timeout(300)
+    want = pg.evaluate(f"() => partSelectable({b}, 'kyn')")
+    got = pg.evaluate(f"() => ({b}.participants || []).filter(id => FIDX[id].gang === 'kyn')")
+    if sorted(got) != sorted(want) or not want: out.append(f'selected {got} vs {want}')
+    if not pg.evaluate(f"id => !!unavailIn({b}, id)", ua): out.append('test setup: fighter not out')
+    if ua in got: out.append('an unavailable fighter was selected')
+    if any(pg.evaluate(f"() => ({b}.participants || []).filter(id => FIDX[id].gang === 'fangs')")): out.append('the other gang was selected too')
+    if pg.inner_text(btn).strip() != 'Deselect all': out.append(f'after: {pg.inner_text(btn)!r}')
+    if pg.evaluate(f"id => window.__store['battles/' + {b}.id]?.participants?.length", None) != len(want): pass
+    # deselect one as usual
+    one = want[0]
+    pg.click(f'#view .taking-part [data-act=togglePart][data-id="{one}"]'); pg.wait_for_timeout(300)
+    if one in pg.evaluate(f"() => {b}.participants"): out.append('could not deselect one after Select all')
+    if pg.inner_text(btn).strip() != 'Select all gangers': out.append('button not back to Select all with one out')
+    pg.click(btn); pg.wait_for_timeout(300)
+    # deselect all keeps anyone the XP log puts in
+    keep = want[1]
+    pg.evaluate(f"f => {{ const bb = {b}; bb.events = [{{ id: 'e1', action: 'Shoot', by: f, target: '', result: 'Suppressed', xp: null, bonus: null, note: '' }}]; touch(bb); render(); }}", keep); pg.wait_for_timeout(300)
+    pg.click(btn); pg.wait_for_timeout(300)
+    left = pg.evaluate(f"() => participants({b}).filter(id => FIDX[id].gang === 'kyn')")
+    if set(left) - set(pg.evaluate(f"f => partyOf(f)", keep)): out.append(f'Deselect all left {left}')
+    if keep not in left: out.append('Deselect all removed a fighter in the XP log')
+    out += pg.errors; close(pg)
+    return out
+
+
 TESTS = {'syntax': t_syntax, 'equipment': t_equipment, 'every-view': t_every_view, 'injection': t_injection,
          'typing-during-save': t_typing_during_save, 'two-editors': t_two_editors, 'critical-injury': t_critical_injury,
          'map-setup': t_map_setup, 'missing-gang': t_missing_gang, 'log-record-purchases': t_log_record_purchases, 'laptop-build': t_laptop_build,
@@ -2783,7 +2822,7 @@ TESTS = {'syntax': t_syntax, 'equipment': t_equipment, 'every-view': t_every_vie
          'avail-note-spacing': t_avail_note_spacing, 'unavailable-chips': t_unavailable_chips,
          'history-out': t_history_out, 'wounded': t_wounded, 'medicate-recovery': t_medicate_recovery,
          'medicate-targets': t_medicate_targets, 'priority-picker': t_priority_picker,
-         'beasts-go-with-owner': t_beasts_go_with_owner, 'gang-tactics': t_gang_tactics, 'gang-box-player': t_gang_box_player, 'location-icons': t_location_icons, 'xp-log-zero': t_xp_log_zero, 'add-row-fresh': t_add_row_fresh, 'themselves-aligned': t_themselves_aligned, 'xp-box-steady': t_xp_box_steady, 'injury-dice': t_injury_dice, 'ooa-off-table': t_ooa_off_table, 'dice-fields': t_dice_fields, 'dice-2d6': t_dice_2d6, 'prebattle-order': t_prebattle_order, 'select-keys': t_select_keys, 'rolltype-keys': t_rolltype_keys, 'dice-random': t_dice_random, 'treach-groups': t_treach_groups, 'preview-all': t_preview_all, 'treach-66': t_treach_66, 'rules-field': t_rules_field, 'hazards': t_hazards, 'action-results': t_action_results}
+         'beasts-go-with-owner': t_beasts_go_with_owner, 'gang-tactics': t_gang_tactics, 'gang-box-player': t_gang_box_player, 'location-icons': t_location_icons, 'xp-log-zero': t_xp_log_zero, 'add-row-fresh': t_add_row_fresh, 'themselves-aligned': t_themselves_aligned, 'xp-box-steady': t_xp_box_steady, 'injury-dice': t_injury_dice, 'ooa-off-table': t_ooa_off_table, 'dice-fields': t_dice_fields, 'dice-2d6': t_dice_2d6, 'prebattle-order': t_prebattle_order, 'select-keys': t_select_keys, 'rolltype-keys': t_rolltype_keys, 'dice-random': t_dice_random, 'treach-groups': t_treach_groups, 'preview-all': t_preview_all, 'treach-66': t_treach_66, 'rules-field': t_rules_field, 'hazards': t_hazards, 'action-results': t_action_results, 'select-all-part': t_select_all_part}
 
 failed = 0
 for name, fn in TESTS.items():

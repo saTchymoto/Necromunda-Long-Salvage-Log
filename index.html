@@ -7,7 +7,7 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script>window.FB_CONFIG = {"apiKey": "AIzaSyBzlJ3VWoea5h9DXxR9F1MjSQWxu5GafVA", "authDomain": "necromunda-long-salvage.firebaseapp.com", "projectId": "necromunda-long-salvage", "storageBucket": "necromunda-long-salvage.firebasestorage.app", "messagingSenderId": "130016889877", "appId": "1:130016889877:web:fa20c31d89bb5757cd121c"}; window.HOSTED_BUILD = "20261210223752";</script>
+<script>window.FB_CONFIG = {"apiKey": "AIzaSyBzlJ3VWoea5h9DXxR9F1MjSQWxu5GafVA", "authDomain": "necromunda-long-salvage.firebaseapp.com", "projectId": "necromunda-long-salvage", "storageBucket": "necromunda-long-salvage.firebasestorage.app", "messagingSenderId": "130016889877", "appId": "1:130016889877:web:fa20c31d89bb5757cd121c"}; window.HOSTED_BUILD = "20261210224213";</script>
 <title>Long Salvage Battle Log</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -3395,6 +3395,13 @@ const beastMark = f => isBeast(f) ? `<span class="beast-mark" aria-hidden="true"
 const partCount = (g, part) => (g.fighters || []).filter(f => part.has(f.id) && !(isBeast(f) && f.owner && f.owner !== f.id && part.has(f.owner))).length;
 /* Who is taking part: the fighters of each gang in the battle. Chosen ones carry their gang's colour square. The XP log's
    fighter lists then offer only them (see takingPart). */
+/* "Select all gangers": everyone in the gang who can take part (not In Recovery, Captured etc., nor a beast whose owner can't,
+   nor Crew and Vehicles in a Hive battle). Once they're all in, the button clears the gang instead (except those the XP log or
+   injuries already put in, and anyone going with them). */
+function partSelectable(b, gid) {
+  return (S.gangs[gid]?.fighters || []).filter(f => !isGone(f) && !(b.location === "hive" && ["crew", "vehicle"].includes(f.role))
+    && !unavailIn(b, f.id) && !unavailIn(b, partyOf(f.id)[0])).map(f => f.id);
+}
 function renderTakingPart(b, realGangs) {
   const part = new Set(participants(b)), marking = S.markOut === b.id;
   const explicit = new Set(b.participants || []);
@@ -3418,7 +3425,9 @@ function renderTakingPart(b, realGangs) {
       const joined = grp.every(x => part.has(x.id));
       return `<span class="part-group${joined ? " joined" : ""}" role="group" aria-label="${esc(nameAt(f))} and ${grp.length === 2 ? "their beast" : "their beasts"}">${grp.map((x, i) => chip(x, !joined || i === 0)).join("")}</span>`;
     }).join("");
-    return `<div style="display:grid;gap:5px"><div style="display:flex;gap:6px;align-items:center;font-weight:600;font-size:.88rem">${gdot(g)}${esc(g.name)} <span class="muted mono" style="font-weight:400;font-size:.75rem">${partCount(g, part)} taking part</span></div><div class="chips">${chips}</div></div>`;
+    const sel = marking ? [] : partSelectable(b, gid), allIn = sel.length > 0 && sel.every(id => part.has(id));
+    const allBtn = sel.length ? `<button class="part-all" data-act="partAll" data-gang="${esc(gid)}" data-on="${allIn ? "" : "1"}" style="font-size:.76rem;padding:2px 8px;min-height:0;height:auto;line-height:1.3;font-weight:500;margin-left:4px">${allIn ? "Deselect all" : "Select all gangers"}</button>` : "";
+    return `<div style="display:grid;gap:5px"><div style="display:flex;gap:6px;align-items:center;font-weight:600;font-size:.88rem">${gdot(g)}${esc(g.name)} <span class="muted mono" style="font-weight:400;font-size:.75rem">${partCount(g, part)} taking part</span>${allBtn}</div><div class="chips">${chips}</div></div>`;
   }).join("");
   /* Marking who was out (for battles logged before this was remembered): clicking a fighter marks them out for the reason chosen. */
   const markBar = !realGangs.length ? "" : marking
@@ -6703,6 +6712,13 @@ function act(a, el) {
       if (o[id]) delete o[id]; else o[id] = S.markOutWhy || "recovery";
       if (Object.keys(o).length) b.outByHand = o; else delete b.outByHand;
       AVAIL = null; touch(b); render(); return;
+    }
+    case "partAll": {
+      const gid = el.dataset.gang, ids = partSelectable(b, gid), p = new Set(b.participants || []);
+      if (el.dataset.on) ids.forEach(x => p.add(x));
+      else { const autoIds = new Set(participants({ ...b, participants: [] }));
+        for (const x of [...p]) if (FIDX[x]?.gang === gid && !partyOf(x).some(y => autoIds.has(y))) p.delete(x); }
+      b.participants = [...p]; touch(b); render(); return;
     }
     case "togglePart": {
       const p = new Set(b.participants || []);
