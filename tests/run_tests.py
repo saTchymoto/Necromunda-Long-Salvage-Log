@@ -1478,7 +1478,7 @@ def t_history_out():
 
 
 def t_wounded():
-    """Shoots offers Suppressed and Wounded, Fights offers Wounded (neither gives XP). Choosing Wounded asks "How many wounds
+    """Shoots and Overwatches offer Suppressed and Wounded, Fights and Charges offer Wounded (neither gives XP). Choosing Wounded asks "How many wounds
     were lost?" in a small pop-up; the number shows as −N beside the result (click to change) and in both reports. Cancelling
     puts the result back. Leaving Wounded drops the number."""
     out = []
@@ -1491,7 +1491,9 @@ def t_wounded():
     pg.select_option('#c-action', 'Fight'); pg.wait_for_timeout(100)
     if 'Wounded' not in res() or 'Suppressed' in res(): out.append(f'Fights results: {res()}')
     pg.select_option('#c-action', 'Charge'); pg.wait_for_timeout(100)
-    if 'Wounded' in res(): out.append(f'Charges offers Wounded: {res()}')
+    if 'Wounded' not in res() or 'Suppressed' in res(): out.append(f'Charges results: {res()}')   # Charges can wound from 24 Oct
+    pg.select_option('#c-action', 'Overwatch'); pg.wait_for_timeout(100)
+    if res()[-2:] != ['Suppressed', 'Wounded']: out.append(f'Overwatches results: {res()}')
     # add row: Wounded asks; cancel puts it back
     pg.select_option('#c-action', 'Shoot'); pg.select_option('#c-by', a); pg.select_option('#c-target', v); pg.wait_for_timeout(100)
     pg.select_option('#c-result', 'Wounded'); pg.wait_for_timeout(250)
@@ -2707,6 +2709,57 @@ def t_hazards():
     return out
 
 
+def t_action_results():
+    """From 24 Oct each action offers only its own results (the campaign's mapping; Assists can also fail, for no XP). Battles
+    before 24 Oct keep their older lists exactly. A logged event whose result isn't on its action's list keeps it."""
+    out = []
+    G3 = ['Seriously Injured', 'Out of Action', 'Wrecked']
+    want = {'Attempts Recovery': ['Recovered', 'Failed to Recover', 'Out of Action'], 'Fights': G3 + ['Wounded'], 'Charges': G3 + ['Wounded'],
+            'Coup de Grâce': ['Out of Action'], 'Shoots': G3 + ['Suppressed', 'Wounded'], 'Overwatches': G3 + ['Suppressed', 'Wounded'],
+            'Assists': ['Recovered', 'Failed'], 'Controls Objective': ['Objective Controlled'],
+            'Interacts with': ['Succeeded', 'Failed', 'Opened', 'Closed', 'Activated', 'Deactivated'], 'Medicates': ['Wound Recovered', 'Failed to Heal'],
+            'Falls On': G3, 'Crushes': G3, 'Runs Over': G3, 'Rams': G3,
+            'Other': G3 + ['Recovered', 'Objective Controlled', 'Succeeded', 'Failed', 'Opened', 'Closed', 'Activated', 'Deactivated']}
+    pg = page('claude')
+    bid = new_battle(pg)
+    pg.evaluate("id => { S.battles[id].date = '2026-12-01'; touch(S.battles[id]); render(); }", bid); pg.wait_for_timeout(200)
+    # the add row, action by action
+    for lab, res in want.items():
+        if lab == 'Attempts Recovery': continue
+        val = pg.evaluate("l => [...document.querySelectorAll('#c-action option')].find(o => o.textContent === l)?.value", lab)
+        if not val: out.append(f'no {lab} in the add row'); continue
+        pg.select_option('#c-action', val); pg.wait_for_timeout(1400)
+        got = pg.eval_on_selector_all('#c-result option', 'els => els.map(e => e.value).filter(Boolean)')
+        if got != res: out.append(f'{lab}: {got}')
+    # Rallies, Webs, Attempt Recovery and Hazard via the app's own lists (they only show for older battles / SI fighters / hazards)
+    b = "S.battles['%s']" % bid
+    for a, res in [('Rally', G3 + ['Recovered', 'Objective Controlled']), ('Webbed', G3 + ['Recovered', 'Objective Controlled']), ('Attempt Recovery', want['Attempts Recovery']), ('Hazard', G3)]:
+        got = pg.evaluate(f"a => resultsFor({b}, null, a)", a)
+        if got != res: out.append(f'{a}: {got}')
+    # a Charge can be Wounded: it asks for the wounds
+    val = pg.evaluate("() => [...document.querySelectorAll('#c-action option')].find(o => o.textContent === 'Charges').value")
+    pg.select_option('#c-action', val); pg.wait_for_timeout(1400); pg.select_option('#c-result', 'Wounded'); pg.wait_for_timeout(500)
+    if not pg.query_selector('#name-dlg[open], dialog[open]'): out.append('Charges → Wounded asks no wounds')
+    pg.keyboard.press('Escape'); pg.wait_for_timeout(200)
+    # a failed Assist gives no XP; a logged event keeps a result that's no longer listed
+    fs = pg.evaluate(f"() => participants({b}).filter(id => FIDX[id].gang === 'kyn' && canEarnXp(id))")
+    x = pg.evaluate(f"f => eventXp({{ action: 'Assist', by: f, target: f, result: 'Failed' }}, {b})", fs[0])
+    if x['xp'] != 0: out.append(f'failed Assist gives {x}')
+    pg.evaluate(f"f => {{ const bb = {b}; bb.events = [{{ id: 'e-old', action: 'Shoot', by: f[0], target: '', result: 'Recovered', xp: null, bonus: null, note: '' }}]; touch(bb); render(); }}", fs)
+    pg.wait_for_timeout(300)
+    if pg.evaluate("() => document.getElementById('ev-e-old-result')?.value") != 'Recovered': out.append('logged result outside the list not kept')
+    # older battles: exactly as before
+    OLD = ['Seriously Injured', 'Out of Action', 'Webbed', 'Wrecked', 'Recovered', 'Rallied', 'Objective Controlled', 'Flesh Wound', 'Pinned', 'No effect']
+    old = {'Fight': OLD + ['Wounded'], 'Shoot': OLD + ['Suppressed', 'Wounded'], 'Charge': OLD, 'Coup de Grâce': OLD, 'Assist': OLD, 'Control Objective': OLD,
+           'Rally': OLD, 'Webbed': OLD, 'Other': OLD, 'Run Over': OLD, 'Ram': OLD, 'Overwatch': OLD, 'Fall': G3, 'Crushed': G3, 'Hazard': G3,
+           'Interact': want['Interacts with'], 'Medicate': want['Medicates'], 'Attempt Recovery': ['Recovered', 'Failed to Recover', 'Out of Action']}
+    for a, res in old.items():
+        got = pg.evaluate("a => resultsFor({ date: '2026-10-01' }, null, a)", a)
+        if got != res: out.append(f'older battle {a}: {got}')
+    out += pg.errors; close(pg)
+    return out
+
+
 TESTS = {'syntax': t_syntax, 'equipment': t_equipment, 'every-view': t_every_view, 'injection': t_injection,
          'typing-during-save': t_typing_during_save, 'two-editors': t_two_editors, 'critical-injury': t_critical_injury,
          'map-setup': t_map_setup, 'missing-gang': t_missing_gang, 'log-record-purchases': t_log_record_purchases, 'laptop-build': t_laptop_build,
@@ -2726,7 +2779,7 @@ TESTS = {'syntax': t_syntax, 'equipment': t_equipment, 'every-view': t_every_vie
          'avail-note-spacing': t_avail_note_spacing, 'unavailable-chips': t_unavailable_chips,
          'history-out': t_history_out, 'wounded': t_wounded, 'medicate-recovery': t_medicate_recovery,
          'medicate-targets': t_medicate_targets, 'priority-picker': t_priority_picker,
-         'beasts-go-with-owner': t_beasts_go_with_owner, 'gang-tactics': t_gang_tactics, 'gang-box-player': t_gang_box_player, 'location-icons': t_location_icons, 'xp-log-zero': t_xp_log_zero, 'add-row-fresh': t_add_row_fresh, 'themselves-aligned': t_themselves_aligned, 'xp-box-steady': t_xp_box_steady, 'injury-dice': t_injury_dice, 'ooa-off-table': t_ooa_off_table, 'dice-fields': t_dice_fields, 'dice-2d6': t_dice_2d6, 'prebattle-order': t_prebattle_order, 'select-keys': t_select_keys, 'rolltype-keys': t_rolltype_keys, 'dice-random': t_dice_random, 'treach-groups': t_treach_groups, 'preview-all': t_preview_all, 'treach-66': t_treach_66, 'rules-field': t_rules_field, 'hazards': t_hazards}
+         'beasts-go-with-owner': t_beasts_go_with_owner, 'gang-tactics': t_gang_tactics, 'gang-box-player': t_gang_box_player, 'location-icons': t_location_icons, 'xp-log-zero': t_xp_log_zero, 'add-row-fresh': t_add_row_fresh, 'themselves-aligned': t_themselves_aligned, 'xp-box-steady': t_xp_box_steady, 'injury-dice': t_injury_dice, 'ooa-off-table': t_ooa_off_table, 'dice-fields': t_dice_fields, 'dice-2d6': t_dice_2d6, 'prebattle-order': t_prebattle_order, 'select-keys': t_select_keys, 'rolltype-keys': t_rolltype_keys, 'dice-random': t_dice_random, 'treach-groups': t_treach_groups, 'preview-all': t_preview_all, 'treach-66': t_treach_66, 'rules-field': t_rules_field, 'hazards': t_hazards, 'action-results': t_action_results}
 
 failed = 0
 for name, fn in TESTS.items():

@@ -938,7 +938,23 @@ const NEW_RESULT_XP = {"Seriously Injured":1,"Out of Action":2,"Wrecked":2,"Reco
 /* Action and result lists for a battle: from 24 Oct the Webbed and Rally actions are gone, and only results that give XP are listed.
    An event's current value is always kept in its own list so nothing changes silently. */
 function actionsFor(b, cur, si, haz) { const l = haz ? [HAZARD] : si ? [RECOVERY] : (newXpRules(b) ? ACTIONS.filter(a => a !== "Webbed" && a !== "Rally") : ACTIONS).filter(a => a !== RECOVERY && a !== HAZARD); const c = actName(cur); return c && !l.includes(c) ? [...l, c] : l; }   // a hazard only acts as a Hazard; fighters don't (older events keep theirs)
-function resultsFor(b, cur, action) { const own = OWN_RESULTS[actName(action)]; if (own) return resName(cur) && !own.includes(resName(cur)) ? [...own, resName(cur)] : own;
+/* From 24 Oct each action offers only the results that can come of it (the campaign's own mapping). Battles before keep
+   the older lists below unchanged. A logged event's result is always kept in its own list, so nothing changes silently. */
+const SI_OOA = ["Seriously Injured", "Out of Action", "Wrecked"];
+const ACTION_RESULTS = {
+  "Attempt Recovery": ["Recovered", "Failed to Recover", "Out of Action"],
+  "Fight": [...SI_OOA, WOUNDED], "Charge": [...SI_OOA, WOUNDED], "Coup de Grâce": ["Out of Action"],
+  "Shoot": [...SI_OOA, SUPPRESSED, WOUNDED], "Overwatch": [...SI_OOA, SUPPRESSED, WOUNDED],
+  "Assist": ["Recovered", "Failed"], "Control Objective": ["Objective Controlled"],
+  "Interact": INTERACT_RESULTS, "Medicate": ["Wound Recovered", "Failed to Heal"],
+  "Rally": [...SI_OOA, "Recovered", "Objective Controlled"], "Fall": SI_OOA, "Crushed": SI_OOA, "Run Over": SI_OOA, "Ram": SI_OOA,
+  "Webbed": [...SI_OOA, "Recovered", "Objective Controlled"], [HAZARD]: SI_OOA,
+  "Other": [...SI_OOA, "Recovered", "Objective Controlled", ...INTERACT_RESULTS]
+};
+function resultsFor(b, cur, action) {
+  const mapped = newXpRules(b) && ACTION_RESULTS[actName(action)];
+  if (mapped) { const c = resName(cur); return c && !mapped.includes(c) ? [...mapped, c] : mapped; }
+  const own = OWN_RESULTS[actName(action)]; if (own) return resName(cur) && !own.includes(resName(cur)) ? [...own, resName(cur)] : own;
   const l0 = FALL_ACTIONS.has(actName(action)) ? FALL_RESULTS : newXpRules(b) ? RESULTS.filter(r => NEW_RESULT_XP[r]) : RESULTS;
   const l = [...l0, ...(EXTRA_RESULTS[actName(action)] || []).filter(r => !l0.includes(r))];
   const c = resName(cur); return c && !l.includes(c) ? [...l, c] : l; }
@@ -1229,7 +1245,7 @@ function eventXp(e, b) {
     const ooa = e.result === "Out of Action" || e.result === "Wrecked";
     const auto = !!(t && BIG_TARGET.has(t.role));
     const bonus = ooa && (e.bonus === true || (e.bonus !== false && auto)) ? 1 : 0;
-    return { xp: base + bonus, base, bonus, why: base ? "" : e.result === "Webbed" || e.result === "Rallied" ? "No XP for this under the 24 Oct rules" : [WOUNDED, SUPPRESSED].includes(resName(e.result)) ? "No XP for wounding or suppressing" : "" };
+    return { xp: base + bonus, base, bonus, why: base ? "" : e.result === "Webbed" || e.result === "Rallied" ? "No XP for this under the 24 Oct rules" : [WOUNDED, SUPPRESSED].includes(resName(e.result)) ? "No XP for wounding or suppressing" : resName(e.result) === "Failed" && actName(e.action) === "Assist" ? "No XP for a failed Assist" : "" };
   }
   const base = RESULT_XP[e.result] || 0;
   const autoBonus = !!(b.leaderBonus && t && (t.role === "leader" || t.role === "champion"));
