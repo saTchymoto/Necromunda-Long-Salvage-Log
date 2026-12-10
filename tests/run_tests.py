@@ -2479,6 +2479,19 @@ def t_treach_groups():
     first = pg.evaluate("document.querySelector('#b-treachPick > option')?.textContent")
     if first != 'or choose…': out.append(f'first option: {first!r}')
     if pg.evaluate("getComputedStyle(document.querySelector('#b-treachPick optgroup')).fontWeight") not in ('700', 'bold'): out.append('headings not bold')
+    # arrow keys: the condition's card and the dice follow at once, without redrawing the list; saved once it settles
+    pg.evaluate("document.getElementById('b-treachPick').dataset.mark = 'same'"); pg.focus('#b-treachPick')
+    shown = "(() => { const t = document.querySelector('#view .treach'); return [document.getElementById('b-treachPick').value, t.querySelector('.treach-row .tag')?.textContent || '', [...document.querySelectorAll('#b-troll svg')].map(d => d.dataset.face).join('')]; })()"
+    for _ in range(4):
+        pg.keyboard.press('ArrowDown'); pg.wait_for_timeout(120)
+        v, card, dice = pg.evaluate(shown)
+        if not card.startswith(v) or dice != v: out.append(f'under {v}: card {card!r}, dice {dice!r}')
+    if pg.evaluate("document.getElementById('b-treachPick').dataset.mark") != 'same': out.append('the list was redrawn while walking it')
+    if pg.evaluate("id => S.battles[id].treachRoll || ''", bid): out.append('saved before the choice settled')
+    v = pg.evaluate("document.getElementById('b-treachPick').value")
+    pg.keyboard.press('Enter'); pg.wait_for_timeout(250)
+    if pg.evaluate("id => S.battles[id].treachRoll", bid) != v: out.append(f'Enter did not save {v}')
+    if pg.evaluate(shown)[1:] != [pg.evaluate(shown)[1], v]: out.append('the saved condition looks different')
     pg.select_option('#b-treachPick', '34'); pg.wait_for_timeout(200)
     if pg.evaluate("id => S.battles[id].treachRoll", bid) != '34': out.append('choosing 34 did not set the roll')
     if pg.evaluate("document.getElementById('b-treachPick').value") != '34': out.append('the list does not show the chosen condition')

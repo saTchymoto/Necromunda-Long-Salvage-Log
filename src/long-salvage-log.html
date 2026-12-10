@@ -3635,6 +3635,28 @@ function stakeDetails(b) {
   const warn = stakeWarning(b);
   return `${warn ? `<div class="stake-warn" role="note">⚠ ${esc(warn)} It's logged as entered.</div>` : ""}${info}`;
 }
+/* Arrow-key previews: redraw a block of the page from new HTML while leaving the dropdown being walked (keep) where it is,
+   untouched, so the browser keeps its place in the list. Everything around it is swapped for the fresh version. */
+function patchKeep(oldN, newN, keep) {
+  const oc = [...oldN.childNodes], nc = [...newN.childNodes];
+  const ki = oc.findIndex(c => c === keep || c.contains?.(keep)), nk = nc.findIndex(c => c.id === keep.id || c.querySelector?.("#" + CSS.escape(keep.id)));
+  if (ki < 0 || nk < 0) return false;
+  oc.forEach((c, i) => { if (i !== ki) c.remove(); });
+  nc.slice(0, nk).forEach(c => oldN.insertBefore(c, oc[ki])); nc.slice(nk + 1).forEach(c => oldN.appendChild(c));
+  return oc[ki] === keep ? true : patchKeep(oc[ki], nc[nk], keep);
+}
+function previewAround(keep, oldRoot, html) {
+  if (!oldRoot) return;
+  const t = document.createElement("template"); t.innerHTML = html.trim(); const fresh = t.content.firstElementChild;
+  if (fresh) patchKeep(oldRoot, fresh, keep);
+}
+/* Treacherous conditions: walking "or choose…" with the arrow keys shows the condition (its card, the dice, the extra
+   rolls for 66) at once; the choice is saved once it settles. */
+function treachPreview(el) {
+  const b = cur(); if (!b || !el.value) return;
+  const peek = { ...b, treachRoll: el.value }; if (el.value !== "66") peek.treachExtra = "";
+  previewAround(el, el.closest(".treach"), renderTreach(peek));
+}
 /* Walking the Territory list with the arrow keys: show the description of the one under the keys straight away (the
    choice itself is saved once it settles). As the battle would be with that Territory, without changing anything. */
 function stakePreview(el) {
@@ -6108,7 +6130,7 @@ function whenSettled(el, fn) {
 }
 document.addEventListener("change", ev => {
   const el = ev.target;
-  if (keyedChange(el)) { if (el.id === "b-stake") stakePreview(el); if (/^pas?\.[^.]+(\.[^.]+)?\.rollType$/.test(el.dataset.bind || "")) rollTypePreview(el); whenSettled(el, () => { if (el.isConnected || el.dataset.bind) handleChange(el); }); return; }
+  if (keyedChange(el)) { if (el.id === "b-stake") stakePreview(el); if (el.dataset.treachpick) treachPreview(el); if (/^pas?\.[^.]+(\.[^.]+)?\.rollType$/.test(el.dataset.bind || "")) rollTypePreview(el); whenSettled(el, () => { if (el.isConnected || el.dataset.bind) handleChange(el); }); return; }
   handleChange(el);
 });
 function handleChange(el) {
