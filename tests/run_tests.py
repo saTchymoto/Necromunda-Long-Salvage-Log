@@ -2670,8 +2670,12 @@ def t_hazards():
             if not pg.query_selector('#add-npc .gang-picker'): out.append(f'{kind}: NPC picker not under Add an NPC gang')
             if pg.query_selector('.gang-picker [data-side=env]'): out.append(f'{kind}: Environment still a gang role')
             pg.click('.gang-picker [data-act=pickGang][data-id=""]'); pg.wait_for_timeout(150)
+        look = lambda sel: pg.evaluate("s => { const c = getComputedStyle(document.querySelector(s)); return [c.borderStyle, c.color, c.backgroundColor, c.borderColor]; }", sel)
+        gang_chip = '#view .chip.add[data-act=pickGang]'
+        if pg.query_selector(gang_chip) and look('[data-act=toggleHazards]') != look(gang_chip): out.append(f'{kind}: hazards chip off {look("[data-act=toggleHazards]")} vs gang chips {look(gang_chip)}')
         pg.click('[data-act=toggleHazards]'); pg.wait_for_timeout(300)
         if pg.evaluate("() => document.querySelector('[data-act=toggleHazards]').getAttribute('aria-pressed')") != 'true': out.append(f'{kind}: chip not pressed')
+        if look('[data-act=toggleHazards]')[0] == 'dashed': out.append(f'{kind}: hazards chip still dashed when on')
         box = pg.evaluate("() => document.querySelector('.hz-box')?.innerText || ''")
         if 'There are dangerous environmental hazards present in this match' not in box or 'Acid Rain' not in box: out.append(f'{kind}: hazard box {box!r}')
         if pg.evaluate("() => [...document.querySelectorAll('.gang-boxes .gb-gang')].some(e => e.dataset.id === 'env')"): out.append(f'{kind}: hazards shown as a gang box')

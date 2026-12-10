@@ -2739,7 +2739,7 @@ function renderGangSides(b) {
       ${pickerForAdd && pg.npc ? picker : ""}
     </div>
     <div class="field" id="add-hazards" style="font-size:.78rem;color:var(--muted);font-weight:500">Environmental Hazards?
-      <div class="chips" style="margin-top:4px"><button class="chip" data-act="toggleHazards" aria-pressed="${haz}">🌍 Hazards</button></div>
+      <div class="chips" style="margin-top:4px"><button class="chip${haz ? "" : " add"}" data-act="toggleHazards" aria-pressed="${haz}">🌍 Hazards</button></div>
     </div>
     <div class="field gangs-field" style="font-size:.78rem;color:var(--muted);font-weight:500">Gangs in this battle
       ${inB.length ? `<div class="gang-boxes" style="grid-template-columns:${roleKeys.map(r => `minmax(0, ${groups[r].length}fr)`).join(" ")}">${boxes}</div>` : `<span class="muted" style="font-size:.85rem;margin-top:4px">Add gangs above, then give each one a role.</span>`}

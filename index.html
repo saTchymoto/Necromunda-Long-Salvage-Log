@@ -7,7 +7,7 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script>window.FB_CONFIG = {"apiKey": "AIzaSyBzlJ3VWoea5h9DXxR9F1MjSQWxu5GafVA", "authDomain": "necromunda-long-salvage.firebaseapp.com", "projectId": "necromunda-long-salvage", "storageBucket": "necromunda-long-salvage.firebasestorage.app", "messagingSenderId": "130016889877", "appId": "1:130016889877:web:fa20c31d89bb5757cd121c"}; window.HOSTED_BUILD = "20261210223224";</script>
+<script>window.FB_CONFIG = {"apiKey": "AIzaSyBzlJ3VWoea5h9DXxR9F1MjSQWxu5GafVA", "authDomain": "necromunda-long-salvage.firebaseapp.com", "projectId": "necromunda-long-salvage", "storageBucket": "necromunda-long-salvage.firebasestorage.app", "messagingSenderId": "130016889877", "appId": "1:130016889877:web:fa20c31d89bb5757cd121c"}; window.HOSTED_BUILD = "20261210223752";</script>
 <title>Long Salvage Battle Log</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -2752,7 +2752,7 @@ function renderGangSides(b) {
       ${pickerForAdd && pg.npc ? picker : ""}
     </div>
     <div class="field" id="add-hazards" style="font-size:.78rem;color:var(--muted);font-weight:500">Environmental Hazards?
-      <div class="chips" style="margin-top:4px"><button class="chip" data-act="toggleHazards" aria-pressed="${haz}">🌍 Hazards</button></div>
+      <div class="chips" style="margin-top:4px"><button class="chip${haz ? "" : " add"}" data-act="toggleHazards" aria-pressed="${haz}">🌍 Hazards</button></div>
     </div>
     <div class="field gangs-field" style="font-size:.78rem;color:var(--muted);font-weight:500">Gangs in this battle
       ${inB.length ? `<div class="gang-boxes" style="grid-template-columns:${roleKeys.map(r => `minmax(0, ${groups[r].length}fr)`).join(" ")}">${boxes}</div>` : `<span class="muted" style="font-size:.85rem;margin-top:4px">Add gangs above, then give each one a role.</span>`}
