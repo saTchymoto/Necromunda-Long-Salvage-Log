@@ -360,6 +360,7 @@ def views_of(pg):
     """Every view: the tabs, each gang page, each battle, and each gang's sheet of each post-cycle."""
     v = [{'label': 'battle list', 'tab': 'battles'}] + [{'label': 'tab ' + t, 'tab': t} for t in ('territories', 'equipment', 'rules')]
     for g in pg.evaluate('Object.keys(S.gangs)'):
+        if g == 'env': v.append({'label': 'tab env', 'tab': 'env'}); continue
         npc = pg.evaluate('g => !!S.gangs[g].npc', g); v.append({'label': ('npcs/' if npc else 'gangs/') + g, 'tab': 'npcs' if npc else 'gangs', 'gangView': g})
     for bid in pg.evaluate('Object.keys(S.battles)'):
         if pg.evaluate('id => isPC(S.battles[id])', bid):
@@ -623,7 +624,7 @@ def t_odd_records():
     a backup file. If the gang strip itself fails, the rest of the log still shows. Records of the right shape are untouched."""
     import copy
     out = []
-    views = "() => { const v = []; for (const t of ['battles','gangs','npcs','territories','stats','equipment','rules']) v.push([t, null]); for (const id of Object.keys(S.battles)) v.push(['battles', id]); return v; }"
+    views = "() => { const v = []; for (const t of ['battles','gangs','npcs','env','territories','stats','equipment','rules']) v.push([t, null]); for (const id of Object.keys(S.battles)) v.push(['battles', id]); return v; }"
     def check(pg, label):
         if pg.evaluate('!S.loaded') or 'Loading the campaign log' in pg.inner_text('#view'): out.append(f'{label}: stuck on Loading'); return
         for t, sel in pg.evaluate(views):
@@ -1084,7 +1085,7 @@ def t_contrast():
     out = []
     for scheme in ('light', 'dark'):
         pg = page('claude'); pg.emulate_media(color_scheme=scheme); pg.evaluate('render()')
-        views = pg.evaluate("() => { const v = []; for (const t of ['battles','gangs','npcs','territories','equipment','rules']) v.push([t, null]); for (const id of Object.keys(S.battles)) v.push(['battles', id]); return v; }")
+        views = pg.evaluate("() => { const v = []; for (const t of ['battles','gangs','npcs','env','territories','equipment','rules']) v.push([t, null]); for (const id of Object.keys(S.battles)) v.push(['battles', id]); return v; }")
         seen = {}
         for t, sel in views:
             pg.evaluate('([t, s]) => { S.tab = t; S.sel = s; render(); }', [t, sel]); pg.wait_for_timeout(60)
@@ -1313,10 +1314,10 @@ def t_coup_de_grace():
 
 def t_action_groups():
     """The action dropdowns (XP log rows and the add row) group actions under headings: Melee, Shooting, Tactical,
-    Desperation, Vehicle (with the new Rams), Misc. Rams can be logged and gives XP like other attacks."""
+    Desperation, Vehicle (with the new Rams), Misc. (Hazard is only for hazards). Rams can be logged and gives XP like other attacks."""
     out = []
     want = [['Melee', ['Fights', 'Charges', 'Coup de Grâce']], ['Shooting', ['Shoots', 'Overwatches']], ['Tactical', ['Assists', 'Controls Objective', 'Interacts with', 'Medicates']],
-            ['Desperation', ['Falls On', 'Crushes']], ['Vehicle', ['Runs Over', 'Rams']], ['Misc.', ['Hazard', 'Other']]]
+            ['Desperation', ['Falls On', 'Crushes']], ['Vehicle', ['Runs Over', 'Rams']], ['Misc.', ['Other']]]
     pg = page('claude')
     bid = pg.evaluate("Object.keys(S.battles).find(id => !isPC(S.battles[id]) && newXpRules(S.battles[id]) && (S.battles[id].events || []).length)")
     pg.evaluate('id => { S.tab = "battles"; S.sel = id; S.composer = null; render(); }', bid); pg.wait_for_timeout(200)
@@ -2626,6 +2627,86 @@ def t_rules_field():
     return out
 
 
+def t_hazards():
+    """Environment & Hazards: its own tab (add hazards, role Hazard, Battles / OOA dealt / Note, no status), not on the NPCs tab.
+    In a battle: "Add a gang" lists player gangs only, "Add an NPC gang" the NPC gangs, and "Environmental Hazards?" has a Hazards
+    chip that shows "There are dangerous environmental hazards present in this match" with the hazards. The action-taker list
+    then has a bold "Environmental Hazards" group; targets don't list hazards; a hazard's action is Hazard and its results are
+    Seriously Injured, Out of Action or Wrecked only. The same in a Special Battle."""
+    out = []
+    pg = page('claude')
+    tabs = pg.eval_on_selector_all('[data-tab]', 'els => els.map(e => [e.dataset.tab, e.textContent.trim()])')
+    if ['env', 'Environment & Hazards'] not in tabs: out.append(f'no Environment & Hazards tab: {tabs}'); close(pg); return out
+    pg.click('[data-tab="npcs"]'); pg.wait_for_timeout(200)
+    if 'Hazards' in ''.join(pg.eval_on_selector_all('[data-act="gangView"]', 'els => els.map(e => e.textContent)')): out.append('hazards still on the NPCs tab')
+    pg.click('[data-tab="env"]'); pg.wait_for_timeout(200)
+    heads = pg.eval_on_selector_all('.hz-table th', 'els => els.map(e => e.textContent.trim())')
+    if heads[:5] != ['Hazard', 'Role', 'Battles', 'OOA dealt', 'Note']: out.append(f'hazard columns: {heads}')
+    if pg.query_selector('.hz-table select'): out.append('hazards have a role/status dropdown')
+    pg.fill('#hz-new', 'Acid Rain'); pg.click('[data-act="addHazard"]'); pg.wait_for_timeout(300)
+    hid = pg.evaluate("() => S.gangs.env.fighters.find(f => f.name === 'Acid Rain')?.id")
+    if not hid: out.append('hazard not added'); close(pg); return out
+    if pg.evaluate("id => FIDX[id]?.role", hid) != 'hazard': out.append('new hazard role is not hazard')
+    if 'Acid Rain' not in pg.eval_on_selector_all('.hz-table input', 'els => els.map(e => e.value)'): out.append('new hazard not listed')
+    for kind in ('conflict', 'special'):
+        bid = new_battle(pg)
+        if kind == 'special': pg.click("#view [data-act=setKind][data-id=special]"); pg.wait_for_timeout(200)
+        pg.evaluate("id => { S.battles[id].gangs = ['kyn']; S.battles[id].defender = []; touch(S.battles[id]); render(); }", bid); pg.wait_for_timeout(200)
+        fld = lambda t: pg.evaluate("""t => { const f = [...document.querySelectorAll('#view .field')].find(e => (e.firstChild?.textContent || '').trim() === t);
+          return f ? [...f.querySelectorAll('[data-act]')].map(b => [b.dataset.act, b.dataset.id || '', b.textContent.trim()]) : null; }""", t)
+        add, npc, hz = fld('Add a gang'), fld('Add an NPC gang'), fld('Environmental Hazards?')
+        if add is None or npc is None or hz is None: out.append(f'{kind}: sections missing {[add is None, npc is None, hz is None]}'); continue
+        isnpc = lambda g: pg.evaluate("g => !!S.gangs[g]?.npc", g)
+        if any(isnpc(x[1]) for x in add): out.append(f'{kind}: Add a gang lists NPC gangs')
+        if 'env' in [x[1] for x in add + npc]: out.append(f'{kind}: hazards offered as a gang')
+        want_npc = pg.evaluate("() => gangList().filter(g => g.npc && g.id !== 'env').map(g => g.id)")
+        if sorted(x[1] for x in npc if x[0] == 'pickGang') != sorted(want_npc): out.append(f'{kind}: Add an NPC gang lists {npc}')
+        if [x[0] for x in hz] != ['toggleHazards'] or 'Hazards' not in hz[0][2]: out.append(f'{kind}: hazards chip {hz}')
+        # NPC gang picker opens under its own section
+        if want_npc:
+            pg.click(f'#add-npc [data-act=pickGang][data-id="{want_npc[0]}"]'); pg.wait_for_timeout(150)
+            if not pg.query_selector('#add-npc .gang-picker'): out.append(f'{kind}: NPC picker not under Add an NPC gang')
+            if pg.query_selector('.gang-picker [data-side=env]'): out.append(f'{kind}: Environment still a gang role')
+            pg.click('.gang-picker [data-act=pickGang][data-id=""]'); pg.wait_for_timeout(150)
+        pg.click('[data-act=toggleHazards]'); pg.wait_for_timeout(300)
+        if pg.evaluate("() => document.querySelector('[data-act=toggleHazards]').getAttribute('aria-pressed')") != 'true': out.append(f'{kind}: chip not pressed')
+        box = pg.evaluate("() => document.querySelector('.hz-box')?.innerText || ''")
+        if 'There are dangerous environmental hazards present in this match' not in box or 'Acid Rain' not in box: out.append(f'{kind}: hazard box {box!r}')
+        if pg.evaluate("() => [...document.querySelectorAll('.gang-boxes .gb-gang')].some(e => e.dataset.id === 'env')"): out.append(f'{kind}: hazards shown as a gang box')
+        if pg.query_selector('.prio-pick [data-id="env"]'): out.append(f'{kind}: hazards can win priority')
+        groups = pg.eval_on_selector_all('#c-by optgroup', 'els => els.map(e => e.label)')
+        if not groups or groups[-1] != 'Environmental Hazards': out.append(f'{kind}: action-taker groups {groups}')
+        if pg.evaluate("() => getComputedStyle(document.querySelector('#c-by optgroup[label=\"Environmental Hazards\"]')).fontWeight") not in ('700', 'bold'): out.append(f'{kind}: group title not bold')
+        hz_opts = pg.eval_on_selector_all('#c-by optgroup[label="Environmental Hazards"] option', 'els => els.map(e => e.value)')
+        want_hz = pg.evaluate("() => hazardList().map(f => f.id)")
+        if sorted(hz_opts) != sorted(want_hz): out.append(f'{kind}: hazards listed {hz_opts} vs {want_hz}')
+        pg.select_option('#c-by', hid); pg.wait_for_timeout(1500)
+        acts = pg.eval_on_selector_all('#c-action option', 'els => els.map(e => e.value).filter(Boolean)')
+        if acts != ['Hazard']: out.append(f'{kind}: hazard actions {acts}')
+        res = pg.eval_on_selector_all('#c-result option', 'els => els.map(e => e.value).filter(Boolean)')
+        if res != ['Seriously Injured', 'Out of Action', 'Wrecked']: out.append(f'{kind}: hazard results {res}')
+        tg = pg.eval_on_selector_all('#c-target option', 'els => els.map(e => e.value).filter(Boolean)')
+        if any(pg.evaluate("id => isHazard(id)", t) for t in tg): out.append(f'{kind}: targets list hazards')
+        want_tg = pg.evaluate("id => participants(S.battles[id]).filter(x => !isHazard(x))", bid)
+        if not tg or not set(tg) <= set(want_tg) | set(pg.evaluate("id => [...takingPart(S.battles[id])]", bid)): out.append(f'{kind}: targets {tg[:4]}')
+        # log it, and the hazard can't then be switched off
+        pg.select_option('#c-target', tg[0]); pg.wait_for_timeout(1500); pg.select_option('#c-result', 'Out of Action'); pg.wait_for_timeout(1500)
+        pg.click('[data-act=addEvent]'); pg.wait_for_timeout(400)
+        ev = pg.evaluate("id => S.battles[id].events.at(-1)", bid)
+        if not ev or ev['by'] != hid or ev['action'] != 'Hazard' or ev['result'] != 'Out of Action': out.append(f'{kind}: logged {ev}')
+        res = pg.eval_on_selector_all(f'#ev-{ev["id"]}-result option', 'els => els.map(e => e.value).filter(Boolean)') if ev else []
+        if res != ['Seriously Injured', 'Out of Action', 'Wrecked']: out.append(f'{kind}: logged row results {res}')
+        pg.click('[data-act=toggleHazards]'); pg.wait_for_timeout(300)
+        if 'env' not in pg.evaluate("id => S.battles[id].gangs", bid): out.append(f'{kind}: hazards switched off with a hazard event logged')
+        pg.evaluate("id => { const b = S.battles[id]; b.events = []; touch(b); render(); }", bid); pg.wait_for_timeout(200)
+        pg.click('[data-act=toggleHazards]'); pg.wait_for_timeout(300)
+        if 'env' in pg.evaluate("id => S.battles[id].gangs", bid) or pg.query_selector('.hz-box'): out.append(f'{kind}: hazards not switched off')
+        if pg.query_selector('#c-by optgroup[label="Environmental Hazards"]'): out.append(f'{kind}: hazards still action takers when off')
+    pg.click('[data-tab="env"]'); pg.wait_for_timeout(200)
+    out += pg.errors; close(pg)
+    return out
+
+
 TESTS = {'syntax': t_syntax, 'equipment': t_equipment, 'every-view': t_every_view, 'injection': t_injection,
          'typing-during-save': t_typing_during_save, 'two-editors': t_two_editors, 'critical-injury': t_critical_injury,
          'map-setup': t_map_setup, 'missing-gang': t_missing_gang, 'log-record-purchases': t_log_record_purchases, 'laptop-build': t_laptop_build,
@@ -2645,7 +2726,7 @@ TESTS = {'syntax': t_syntax, 'equipment': t_equipment, 'every-view': t_every_vie
          'avail-note-spacing': t_avail_note_spacing, 'unavailable-chips': t_unavailable_chips,
          'history-out': t_history_out, 'wounded': t_wounded, 'medicate-recovery': t_medicate_recovery,
          'medicate-targets': t_medicate_targets, 'priority-picker': t_priority_picker,
-         'beasts-go-with-owner': t_beasts_go_with_owner, 'gang-tactics': t_gang_tactics, 'gang-box-player': t_gang_box_player, 'location-icons': t_location_icons, 'xp-log-zero': t_xp_log_zero, 'add-row-fresh': t_add_row_fresh, 'themselves-aligned': t_themselves_aligned, 'xp-box-steady': t_xp_box_steady, 'injury-dice': t_injury_dice, 'ooa-off-table': t_ooa_off_table, 'dice-fields': t_dice_fields, 'dice-2d6': t_dice_2d6, 'prebattle-order': t_prebattle_order, 'select-keys': t_select_keys, 'rolltype-keys': t_rolltype_keys, 'dice-random': t_dice_random, 'treach-groups': t_treach_groups, 'preview-all': t_preview_all, 'treach-66': t_treach_66, 'rules-field': t_rules_field}
+         'beasts-go-with-owner': t_beasts_go_with_owner, 'gang-tactics': t_gang_tactics, 'gang-box-player': t_gang_box_player, 'location-icons': t_location_icons, 'xp-log-zero': t_xp_log_zero, 'add-row-fresh': t_add_row_fresh, 'themselves-aligned': t_themselves_aligned, 'xp-box-steady': t_xp_box_steady, 'injury-dice': t_injury_dice, 'ooa-off-table': t_ooa_off_table, 'dice-fields': t_dice_fields, 'dice-2d6': t_dice_2d6, 'prebattle-order': t_prebattle_order, 'select-keys': t_select_keys, 'rolltype-keys': t_rolltype_keys, 'dice-random': t_dice_random, 'treach-groups': t_treach_groups, 'preview-all': t_preview_all, 'treach-66': t_treach_66, 'rules-field': t_rules_field, 'hazards': t_hazards}
 
 failed = 0
 for name, fn in TESTS.items():
