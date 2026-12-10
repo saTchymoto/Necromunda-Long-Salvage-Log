@@ -2594,6 +2594,33 @@ def t_treach_66():
     return out
 
 
+def t_rules_field():
+    """Special Battle: "Rules and Objectives", a free-text box right above Crew selection, keeps pasted rules (line breaks
+    included), saves, and shows in the print and text reports. A Campaign Battle has no such box."""
+    out = []
+    pg = page('claude')
+    bid = new_battle(pg)
+    if pg.query_selector('#b-rules'): out.append('a Campaign Battle shows Rules and Objectives')
+    pg.click("#view [data-act=setKind][data-id=special]"); pg.wait_for_timeout(200)
+    if not pg.query_selector('#b-rules'): out.append('no Rules and Objectives box'); close(pg); return out
+    lab = pg.evaluate("document.getElementById('b-rules').closest('label').firstChild.textContent.trim()")
+    if lab != 'Rules and Objectives': out.append(f'label: {lab!r}')
+    order = pg.evaluate("""() => { const sec = document.getElementById('h-pre').closest('section'), all = [...sec.querySelectorAll('*')], r = all.indexOf(document.getElementById('b-rules'));
+      const crew = [...sec.querySelectorAll('*')].find(e => /^Crew selection/i.test((e.firstChild?.textContent || '').trim()) || e.classList?.contains('crews')); return [r, crew ? all.indexOf(crew) : -1]; }""")
+    if not (0 <= order[0] < order[1]): out.append(f'not above Crew selection: {order}')
+    text = "Objective: hold the Bone Shrine.\nSpecial rule: Pitch Black.\n- Reinforcements arrive turn 3"
+    pg.fill('#b-rules', text); pg.wait_for_timeout(1500)
+    if pg.evaluate("id => S.battles[id].rules", bid) != text: out.append('rules not kept as pasted')
+    if pg.evaluate("id => window.__store['battles/' + id].rules", bid) != text: out.append('rules not saved')
+    if pg.evaluate("document.activeElement?.id") != 'b-rules': out.append('focus left the box while typing')
+    if 'Pitch Black' not in pg.evaluate("id => reportText(S.battles[id])", bid): out.append('text report lacks the rules')
+    pg.click('#view [data-act=openPrint]'); pg.wait_for_timeout(300)
+    if 'Reinforcements arrive turn 3' not in pg.inner_text('#print-paper'): out.append('print report lacks the rules')
+    pg.keyboard.press('Escape')
+    out += pg.errors; close(pg)
+    return out
+
+
 TESTS = {'syntax': t_syntax, 'equipment': t_equipment, 'every-view': t_every_view, 'injection': t_injection,
          'typing-during-save': t_typing_during_save, 'two-editors': t_two_editors, 'critical-injury': t_critical_injury,
          'map-setup': t_map_setup, 'missing-gang': t_missing_gang, 'log-record-purchases': t_log_record_purchases, 'laptop-build': t_laptop_build,
@@ -2613,7 +2640,7 @@ TESTS = {'syntax': t_syntax, 'equipment': t_equipment, 'every-view': t_every_vie
          'avail-note-spacing': t_avail_note_spacing, 'unavailable-chips': t_unavailable_chips,
          'history-out': t_history_out, 'wounded': t_wounded, 'medicate-recovery': t_medicate_recovery,
          'medicate-targets': t_medicate_targets, 'priority-picker': t_priority_picker,
-         'beasts-go-with-owner': t_beasts_go_with_owner, 'gang-tactics': t_gang_tactics, 'gang-box-player': t_gang_box_player, 'location-icons': t_location_icons, 'xp-log-zero': t_xp_log_zero, 'add-row-fresh': t_add_row_fresh, 'themselves-aligned': t_themselves_aligned, 'xp-box-steady': t_xp_box_steady, 'injury-dice': t_injury_dice, 'ooa-off-table': t_ooa_off_table, 'dice-fields': t_dice_fields, 'dice-2d6': t_dice_2d6, 'prebattle-order': t_prebattle_order, 'select-keys': t_select_keys, 'rolltype-keys': t_rolltype_keys, 'dice-random': t_dice_random, 'treach-groups': t_treach_groups, 'preview-all': t_preview_all, 'treach-66': t_treach_66}
+         'beasts-go-with-owner': t_beasts_go_with_owner, 'gang-tactics': t_gang_tactics, 'gang-box-player': t_gang_box_player, 'location-icons': t_location_icons, 'xp-log-zero': t_xp_log_zero, 'add-row-fresh': t_add_row_fresh, 'themselves-aligned': t_themselves_aligned, 'xp-box-steady': t_xp_box_steady, 'injury-dice': t_injury_dice, 'ooa-off-table': t_ooa_off_table, 'dice-fields': t_dice_fields, 'dice-2d6': t_dice_2d6, 'prebattle-order': t_prebattle_order, 'select-keys': t_select_keys, 'rolltype-keys': t_rolltype_keys, 'dice-random': t_dice_random, 'treach-groups': t_treach_groups, 'preview-all': t_preview_all, 'treach-66': t_treach_66, 'rules-field': t_rules_field}
 
 failed = 0
 for name, fn in TESTS.items():

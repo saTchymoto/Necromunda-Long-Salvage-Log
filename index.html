@@ -7,7 +7,7 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script>window.FB_CONFIG = {"apiKey": "AIzaSyBzlJ3VWoea5h9DXxR9F1MjSQWxu5GafVA", "authDomain": "necromunda-long-salvage.firebaseapp.com", "projectId": "necromunda-long-salvage", "storageBucket": "necromunda-long-salvage.firebasestorage.app", "messagingSenderId": "130016889877", "appId": "1:130016889877:web:fa20c31d89bb5757cd121c"}; window.HOSTED_BUILD = "20261210135724";</script>
+<script>window.FB_CONFIG = {"apiKey": "AIzaSyBzlJ3VWoea5h9DXxR9F1MjSQWxu5GafVA", "authDomain": "necromunda-long-salvage.firebaseapp.com", "projectId": "necromunda-long-salvage", "storageBucket": "necromunda-long-salvage.firebasestorage.app", "messagingSenderId": "130016889877", "appId": "1:130016889877:web:fa20c31d89bb5757cd121c"}; window.HOSTED_BUILD = "20261210141715";</script>
 <title>Long Salvage Battle Log</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -370,6 +370,7 @@ section.block { background: var(--panel); border: 1px solid var(--line); border-
 .prio-pick { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: .85rem; }
 .stake-live { display: grid; gap: 6px; }
 .stake-live:empty { display: none; }
+.rules-text { min-height: 4.5em; white-space: pre-wrap; }
 .stake-hint { display: block; margin-top: 4px; font-size: .8rem; font-weight: 400; }
 .prio-pick > .prio-tag { margin-right: 2px; align-self: stretch; align-items: center; }   /* as tall as the gang buttons beside it */
 .round-tag { width: 9em; justify-content: center; }   /* "Round N" and "Won Priority" line up, as wide as each other */
@@ -1495,7 +1496,7 @@ let onlinePatched = false, onlineButtons = false;
 const ACT_JOIN_MS = 2 * 60 * 1000, ACT_KEEP_DAYS = 365;
 let actNote = ""; const actWhy = {}, actBuf = {};
 const ACT_LABEL = { date: "date", scenario: "scenario", kind: "battle type", location: "location", stake: "Territory at stake", winner: "winner", priority: "priority", prio: "won priority",
-  attacker: "attackers", defender: "defenders", gangs: "gangs in the battle", phase: "campaign phase", pre: "pre-battle notes", post: "post-battle notes",
+  attacker: "attackers", defender: "defenders", gangs: "gangs in the battle", phase: "campaign phase", pre: "pre-battle notes", rules: "rules and objectives", post: "post-battle notes",
   visibility: "visibility", visibilityMode: "visibility", visibilitySource: "visibility imposed by", treachRoll: "Treacherous Conditions roll", treachExtra: "extra Treacherous Conditions rolls", treachExtraN: "number of extra Treacherous Conditions",
   treachResult: "Treacherous Conditions notes", deployD6: "deployment roll", deployPick: "deployment", objectiveD6: "objective roll", objectivePick: "objective", crewD6: "crew roll", crewPick: "crew method",
   leaderBonus: "leader bonus rule", participationXp: "participation XP", injuryTable: "injury table", report: "battle report", gainOverride: "Territory gained", noRounds: "rounds not recorded",
@@ -2736,6 +2737,8 @@ function renderReportSheet(b) {
     <label class="field">Notes<textarea id="b-post" data-bind="b.post" placeholder="Anything known about the battle…">${esc(b.post)}</textarea></label>
   </section>`;
 }
+/* Special Battles: the scenario's rules and objectives, pasted in as free text, above Crew selection. */
+const rulesField = b => isConflict(b) ? "" : `<label class="field">Rules and Objectives<textarea class="grow rules-text" rows="3" id="b-rules" data-bind="b.rules" placeholder="Paste or write the scenario's special rules and objectives…">${esc(b.rules)}</textarea></label>`;
 function renderSheetInner(b) {
   const xp = battleXp(b);
   const realGangs = (b.gangs || []).filter(id => S.gangs[id] && id !== "env");
@@ -2755,7 +2758,7 @@ function renderSheetInner(b) {
     ${heldAtStartField(b)}
     <div class="field" style="font-size:.78rem;color:var(--muted);font-weight:500">Location
       <div class="chips" style="margin-top:4px">${[["hive", "Hive", "⚙️"], ["wastes", "Ash Wastes", "☢️"]].map(([k, l, ic]) => `<button class="chip" data-act="setLocation" data-id="${k}" aria-pressed="${b.location === k}">${l}<span class="loc-ico" aria-hidden="true">${ic}</span></button>`).join("")}${b.location === "hive" ? `<span class="muted" style="font-size:.8rem;align-self:center">Fought indoors: no crew or vehicles, and no treacherous conditions.</span>` : ""}</div></div>
-    ${usesConflictSeq(b) ? renderConflict(b, realGangs) : renderCrews(b, realGangs) + renderTakingPart(b, realGangs) + (isConflict(b) ? `<p class="muted" style="margin:0;font-size:.8rem">Logged before ${esc(fmtDate(CONFLICT_SEQ_FROM))}, so this battle keeps the older pre-battle sequence.</p>` : "")}
+    ${usesConflictSeq(b) ? renderConflict(b, realGangs) : rulesField(b) + renderCrews(b, realGangs) + renderTakingPart(b, realGangs) + (isConflict(b) ? `<p class="muted" style="margin:0;font-size:.8rem">Logged before ${esc(fmtDate(CONFLICT_SEQ_FROM))}, so this battle keeps the older pre-battle sequence.</p>` : "")}
     ${b.location === "hive" ? "" : renderTreach(b)}
     <div class="vis-row">
       <label class="field vis-mode">Visibility<select id="b-vis-mode" data-bind="b.visibilityMode">${opts([["", "Normal"], ["fixed", "Fixed distance"], ["random", "Randomised"]], visMode(b))}</select></label>
@@ -6068,7 +6071,7 @@ function setBound(el) {
     if (["deployD6", "objectiveD6", "crewD6"].includes(parts[1])) { if (val !== "") b[pickKey(parts[1])] = ""; return "rerender-soft"; }
     if (parts[1] === "visibility") { const h = $("#b-vis-hint"); if (h) h.innerHTML = visHint(b); return "none"; }
     if (parts[1] === "treachRoll" || parts[1] === "treachExtra" || parts[1] === "treachExtraN") return "rerender-soft";
-    return ["pre", "post", "crew", "treachResult", "visibilitySource", "deployCustom", "objectiveCustom", "crewCustom"].includes(parts[1]) ? "none" : "summary";
+    return ["pre", "post", "rules", "crew", "treachResult", "visibilitySource", "deployCustom", "objectiveCustom", "crewCustom"].includes(parts[1]) ? "none" : "summary";
   }
   if (scope === "ev") {
     const e = b.events.find(x => x.id === parts[1]); if (!e) return;
@@ -6829,6 +6832,7 @@ function reportBodyInner(b) {
   ${b.winner === "draw" ? `<div style="margin-top:3px"><span class="t zero">DRAW</span></div>` : b.winner ? `<div style="margin-top:3px"><span class="t ok">WINNER</span> ${dot(b.winner)}${esc(gn(b.winner))}</div>` : ""}
   <h2><span class="n">1</span>Pre-battle sequence</h2>
   <table class="kv"><tbody>${kv.map(([k, v]) => `<tr><td>${k}</td><td>${v}</td></tr>`).join("")}</tbody></table>
+  ${!isConflict(b) && hasText(b.rules) ? `<h3 style="font-size:10.5pt;margin:10px 0 4px">Rules and Objectives</h3><div class="notes">${esc(b.rules.trim())}</div>` : ""}
   ${hasText(b.pre) ? `<div class="notes">${esc(b.pre.trim())}</div>` : ""}
   <h2><span class="n">2</span>Battle XP log</h2>
   <div class="wrap-x"><table><thead><tr><th class="num">#</th><th>Action Taker</th><th>Action</th><th>Target</th><th>Result</th><th class="num">XP</th></tr></thead><tbody>${ev || `<tr><td colspan="6" class="muted">No events logged.</td></tr>`}</tbody></table></div>
@@ -6917,6 +6921,7 @@ function reportTextInner(b) {
   if (visMode(b) === "random") for (const r of visRoundLines(b)) L.push(`   ${visRoundText(r)}`);
   if (b.location) L.push(`Location: ${b.location === "hive" ? "Hive" : "Ash Wastes"}`);
   if (b.treachRoll || hasText(b.treachResult)) L.push(`Treacherous conditions: ${b.treachRoll ? "roll of " + b.treachRoll : ""}${treachConditions(b).length ? " – " + treachConditions(b).map(r => r[0] === 66 ? `${r[1]} (D6: ${treachN(b) || "not rolled"}; ${treachExtras(b).map((x, i) => `${i + 1}: ${x.v ? x.v + (x.r?.[0] === 66 ? " – reroll" : "") : "not rolled"}`).join(", ") || "no extra rolls"})` : `${r[1]}: ${r[2]}`).join(" | ") : ""}${hasText(b.treachResult) ? " – " + b.treachResult.trim() : ""}`);
+  if (!isConflict(b) && hasText(b.rules)) L.push("Rules and Objectives:", b.rules.trim());
   if (hasText(b.pre)) L.push(b.pre.trim());
   L.push("", "BATTLE XP LOG");
   const unevT = new Set(b.uneventful || []), roundsT = usesRounds(b);
