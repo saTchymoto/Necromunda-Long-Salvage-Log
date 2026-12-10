@@ -1732,6 +1732,11 @@ def t_beasts_go_with_owner():
     if not gi: out.append('owner and beast are not grouped together')
     elif gi['ids'][:1] != [owner] or beast not in gi['ids']: out.append(f'group order: {gi["ids"]}')
     elif gi['joined']: out.append('group joined before anyone was chosen')
+    else:
+        # before anyone is chosen the group already has one shared, plain border (like an unchosen fighter's), none inside
+        plain = pg.evaluate("(() => { const c = [...document.querySelectorAll('#view .taking-part .part-chip[aria-pressed=false]')].find(x => !x.closest('.part-group') && !x.classList.contains('unavail')); return c ? getComputedStyle(c).borderTopColor : null; })()")
+        if gi['border'] != plain or any(c != 'rgba(0, 0, 0, 0)' for c in gi['inner']) or gi['dots']: out.append(f'unchosen group: border {gi["border"]} (plain chips {plain}), inside {gi["inner"]}, squares {gi["dots"]}')
+        if pg.evaluate("o => { const g = document.querySelector(`#view .taking-part .part-chip[data-id='${o}']`).closest('.part-group'); const r = [...g.querySelectorAll('.part-chip')].map(c => c.getBoundingClientRect().top); return Math.max(...r) - Math.min(...r) > 2; }", owner): out.append('the group wraps onto two lines')
     marks = pg.evaluate("[...document.querySelectorAll('#view .taking-part .part-chip')].map(c => [c.dataset.id, !!c.querySelector('.beast-mark'), c.querySelector('.beast-mark')?.textContent, (c.querySelector('.beast-mark')?.previousSibling?.textContent || '')])")
     beasts = pg.evaluate("Object.fromEntries(Object.values(FIDX).filter(isBeast).map(f => [f.id, (f.type || '') + ' ' + f.name]))")
     kinds = set()

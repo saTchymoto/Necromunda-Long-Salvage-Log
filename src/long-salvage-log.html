@@ -349,12 +349,15 @@ section.block { background: var(--panel); border: 1px solid var(--line); border-
 .part-chip[aria-pressed="true"] { font-weight: 500; }
 .part-chip.unavail { cursor: not-allowed; color: var(--muted); border-style: dashed; }
 .part-chip .unavail-x { color: var(--ooa); font-weight: 700; }
-.part-group { display: inline-flex; flex-wrap: wrap; gap: 3px; align-items: center; border: 1px solid transparent; border-radius: 999px; }
-.part-group.joined { gap: 0; border-color: var(--ink); background: var(--sunk); }
-.part-group.joined .part-chip { border-color: transparent; background: transparent; }
-.part-group.joined .part-chip:not(:last-child) { padding-right: 4px; }
-.part-group.joined .part-chip + .part-chip { padding-left: 4px; }
-.part-group.joined .part-chip + .part-chip::before { content: "+"; color: var(--muted); font-weight: 400; }
+/* An owner and their beasts are always one chip with one border (plain until chosen, dark once the whole group takes part),
+   so it's clear before choosing that they go together. */
+.part-group { display: inline-flex; flex-wrap: nowrap; gap: 0; align-items: center; border: 1px solid var(--line); border-radius: 999px; background: var(--bg); }
+.part-group.joined { border-color: var(--ink); background: var(--sunk); }
+.part-group .part-chip { border-color: transparent; background: transparent; }
+.part-group .part-chip:not(:last-child) { padding-right: 4px; }
+.part-group .part-chip + .part-chip { padding-left: 4px; }
+.part-group .part-chip + .part-chip::before { content: "+"; color: var(--muted); font-weight: 400; }
+.part-group .part-chip.unavail { border-color: transparent; }
 .mark-out { padding: 6px 8px; border: 1px dashed var(--line); border-radius: var(--r); color: var(--ink); }
 .mark-out, .mark-out-btn { margin-top: 18px; }
 .prio-pick { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: .85rem; }
@@ -3334,8 +3337,8 @@ function renderTakingPart(b, realGangs) {
       if (ua) return `<button class="chip part-chip unavail" data-act="${marking ? "toggleOut" : "togglePart"}" data-id="${esc(f.id)}" aria-pressed="${marking && ua.manual === "hand"}" aria-disabled="${!marking}" title="${esc(availText(ua))}">${esc(nameAt(f))}${beastMark(f)}<span class="unavail-x" aria-hidden="true">✕</span><span class="sr-only"> (can't take part: ${esc(availText(ua, true))})</span></button>`;
       return `<button class="chip part-chip${locked ? " locked" : ""}" data-act="togglePart" data-id="${esc(f.id)}" aria-pressed="${on}" ${locked ? `title="In the XP log or injuries, so they're taking part"` : ""}>${on && dot ? gdot(g) : ""}${esc(nameAt(f))}${beastMark(f)}${canEarnXp(f.id) ? "" : `<span class="x">no XP</span>`}</button>`;
     };
-    /* A beast, pet or familiar sits right after its owner, in one group. While the whole group takes part it shares one
-       border (and one colour square), since they're chosen together. */
+    /* A beast, pet or familiar sits right after its owner, in one group with one border (chosen together, so always drawn
+       as one); while the whole group takes part the border is the dark one and there's one colour square. */
     const here = new Set(shown.map(f => f.id)), owned = f => isBeast(f) && f.owner && f.owner !== f.id && here.has(f.owner);
     const chips = shown.filter(f => !owned(f)).map(f => {
       const grp = [f, ...shown.filter(x => owned(x) && x.owner === f.id)];
