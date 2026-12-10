@@ -2424,6 +2424,46 @@ def t_rolltype_keys():
     return out
 
 
+def t_dice_random():
+    """Dice use the browser's cryptographic random source (crypto.getRandomValues), not Math.random: every face of a D6 / D3
+    comes up evenly, raw values past the last whole multiple are drawn again (no bias), Roll buttons work without
+    Math.random, and a browser without crypto falls back to Math.random."""
+    out = []
+    pg = page('claude')
+    bid = new_battle(pg)
+    r = pg.evaluate("""() => { const mr = Math.random; Math.random = () => { throw new Error('Math.random used'); };
+      try { const c6 = [0,0,0,0,0,0], c3 = [0,0,0]; for (let i = 0; i < 60000; i++) { const v = d6(); if (!(v >= 1 && v <= 6)) return { bad: v }; c6[v - 1]++; }
+        for (let i = 0; i < 30000; i++) { const v = d3(); if (!(v >= 1 && v <= 3)) return { bad3: v }; c3[v - 1]++; }
+        return { c6, c3 }; } catch (e) { return { err: String(e) }; } finally { Math.random = mr; } }""")
+    if 'err' in r or 'bad' in r or 'bad3' in r: out.append(f'dice: {r}')
+    else:
+        if any(abs(c - 10000) > 500 for c in r['c6']): out.append(f'D6 faces uneven over 60,000 rolls: {r["c6"]}')
+        if any(abs(c - 10000) > 500 for c in r['c3']): out.append(f'D3 faces uneven over 30,000 rolls: {r["c3"]}')
+    # rejection: a raw value past the last whole multiple of 6 is drawn again
+    rej = pg.evaluate("""() => { const g = crypto.getRandomValues.bind(crypto), seq = [0xFFFFFFFF, 7]; let calls = 0;
+      crypto.getRandomValues = a => { a[0] = seq[calls++]; return a; };
+      try { return [d6(), calls]; } finally { crypto.getRandomValues = g; } }""")
+    if rej != [2, 2]: out.append(f'out-of-range raw value not drawn again: d6 gave {rej[0]} after {rej[1]} draws (want 2 after 2)')
+    # the Roll buttons work without Math.random
+    # the Roll buttons don't use Math.random: pinned to one value, the rolls still vary
+    pg.evaluate("() => { window.__mr = Math.random; Math.random = () => 0.5; return true; }")
+    seen = set()
+    for _ in range(20):
+        pg.click('#view [data-act=rollConf][data-field=deployD6]'); pg.wait_for_timeout(60)
+        seen.add(pg.evaluate("id => S.battles[id].deployD6", bid))
+    pg.click('#view [data-act=rollTreach]'); pg.wait_for_timeout(100)
+    pg.evaluate("() => { Math.random = window.__mr; return true; }")
+    tr = pg.evaluate("id => S.battles[id].treachRoll", bid)
+    if len(seen) < 3 or not all(x in list('123456') for x in seen): out.append(f'Roll button results with Math.random pinned: {sorted(seen)}')
+    if not (len(tr) == 2 and all(ch in '123456' for ch in tr)): out.append(f'D66 Roll button: {tr!r}')
+    # fallback without crypto
+    fb = pg.evaluate("""() => { const d = Object.getOwnPropertyDescriptor(globalThis, 'crypto'); try { Object.defineProperty(globalThis, 'crypto', { value: undefined, configurable: true });
+      const vs = Array.from({ length: 200 }, () => d6()); return vs.every(x => x >= 1 && x <= 6) && new Set(vs).size === 6; } catch (e) { return String(e); } finally { if (d) Object.defineProperty(globalThis, 'crypto', d); } }""")
+    if fb is not True: out.append(f'fallback without crypto: {fb}')
+    out += [e for e in pg.errors if 'Math.random used' not in e]; close(pg)
+    return out
+
+
 TESTS = {'syntax': t_syntax, 'equipment': t_equipment, 'every-view': t_every_view, 'injection': t_injection,
          'typing-during-save': t_typing_during_save, 'two-editors': t_two_editors, 'critical-injury': t_critical_injury,
          'map-setup': t_map_setup, 'missing-gang': t_missing_gang, 'log-record-purchases': t_log_record_purchases, 'laptop-build': t_laptop_build,
@@ -2443,7 +2483,7 @@ TESTS = {'syntax': t_syntax, 'equipment': t_equipment, 'every-view': t_every_vie
          'avail-note-spacing': t_avail_note_spacing, 'unavailable-chips': t_unavailable_chips,
          'history-out': t_history_out, 'wounded': t_wounded, 'medicate-recovery': t_medicate_recovery,
          'medicate-targets': t_medicate_targets, 'priority-picker': t_priority_picker,
-         'beasts-go-with-owner': t_beasts_go_with_owner, 'gang-tactics': t_gang_tactics, 'gang-box-player': t_gang_box_player, 'location-icons': t_location_icons, 'xp-log-zero': t_xp_log_zero, 'add-row-fresh': t_add_row_fresh, 'themselves-aligned': t_themselves_aligned, 'xp-box-steady': t_xp_box_steady, 'injury-dice': t_injury_dice, 'ooa-off-table': t_ooa_off_table, 'dice-fields': t_dice_fields, 'dice-2d6': t_dice_2d6, 'prebattle-order': t_prebattle_order, 'select-keys': t_select_keys, 'rolltype-keys': t_rolltype_keys}
+         'beasts-go-with-owner': t_beasts_go_with_owner, 'gang-tactics': t_gang_tactics, 'gang-box-player': t_gang_box_player, 'location-icons': t_location_icons, 'xp-log-zero': t_xp_log_zero, 'add-row-fresh': t_add_row_fresh, 'themselves-aligned': t_themselves_aligned, 'xp-box-steady': t_xp_box_steady, 'injury-dice': t_injury_dice, 'ooa-off-table': t_ooa_off_table, 'dice-fields': t_dice_fields, 'dice-2d6': t_dice_2d6, 'prebattle-order': t_prebattle_order, 'select-keys': t_select_keys, 'rolltype-keys': t_rolltype_keys, 'dice-random': t_dice_random}
 
 failed = 0
 for name, fn in TESTS.items():

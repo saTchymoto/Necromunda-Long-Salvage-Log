@@ -1108,7 +1108,18 @@ const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt
 const uid = p => p + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 /* When a record made by uid() was created (ms), read back from its id; 0 for older ids that don't carry a time. */
 const idTime = id => { const m = String(id || "").match(/^[a-z]+-([0-9a-z]{8})[0-9a-z]{4}$/); const t = m ? parseInt(m[1], 36) : 0; return t > 1.6e12 && t < 4.1e12 ? t : 0; };
-const d6 = () => 1 + Math.floor(Math.random() * 6);
+/* Dice and random picks use the browser's cryptographic random source (crypto.getRandomValues), with rejection sampling
+   so every result is exactly as likely as every other (a plain remainder would favour the low numbers very slightly).
+   Math.random() is only the fallback for a browser without it. randInt(n): 0 … n-1. */
+function randInt(n) {
+  const c = globalThis.crypto;
+  if (!c?.getRandomValues) return Math.floor(Math.random() * n);
+  const lim = Math.floor(0x100000000 / n) * n, buf = new Uint32Array(1);
+  do c.getRandomValues(buf); while (buf[0] >= lim);
+  return buf[0] % n;
+}
+const d6 = () => 1 + randInt(6);
+const d3 = () => 1 + randInt(3);
 
 function gangList() { return Object.values(S.gangs).sort((a, b) => (a.order ?? 99) - (b.order ?? 99) || a.name.localeCompare(b.name)); }
 let FIDX = {};
@@ -6355,7 +6366,7 @@ function act(a, el) {
     case "pcClaimRandom": {
       const a = (b.actions || []).find(x => x.id === id); if (!a) return;
       const held = terrList().filter(tr => tr.owner === a.rival); if (!held.length) return;
-      a.claimT = held[Math.floor(Math.random() * held.length)].id; claimBoon(a); touch(b); render(); toast(`Claim jumped: ${S.territories[a.claimT].name}`); return;
+      a.claimT = held[randInt(held.length)].id; claimBoon(a); touch(b); render(); toast(`Claim jumped: ${S.territories[a.claimT].name}`); return;
     }
     case "pcRoll": { const a = (b.actions || []).find(x => x.id === id); if (!a) return; a[el.dataset.field] = "" + d6(); if (el.dataset.field === "d6") a.d6b = ""; touch(b); render(); return; }
     case "pcRemove": {
@@ -6539,7 +6550,7 @@ function act(a, el) {
     case "eqJump": { document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" }); return; }
     case "rollMed": { const i = b.injuries.find(x => x.id === id), k = el.dataset.k === "medD6b" ? "medD6b" : "medD6"; i[k] = "" + d6(); if (k === "medD6" && medResult(injMed(i))?.row?.[2] !== "Stabilised") i.medD6b = ""; touch(b); render(); return; }
     case "rollRansom": { const i = b.injuries.find(x => x.id === id); i.ransomD6 = "" + d6(); touch(b); render(); return; }
-    case "rollD3": { const i = b.injuries.find(x => x.id === id); i.d3 = "" + (1 + Math.floor(Math.random() * 3)); touch(b); render(); return; }
+    case "rollD3": { const i = b.injuries.find(x => x.id === id); i.d3 = "" + d3(); touch(b); render(); return; }
     case "markOut": S.markOut = S.markOut === b.id ? null : b.id; render(); $(S.markOut ? "#mark-out-why" : "#view .taking-part [data-act=markOut]")?.focus(); return;
     case "toggleOut": {
       NAME_DATE = b.date || null; const nm = fname(id); NAME_DATE = null;
