@@ -7,7 +7,7 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script>window.FB_CONFIG = {"apiKey": "AIzaSyBzlJ3VWoea5h9DXxR9F1MjSQWxu5GafVA", "authDomain": "necromunda-long-salvage.firebaseapp.com", "projectId": "necromunda-long-salvage", "storageBucket": "necromunda-long-salvage.firebasestorage.app", "messagingSenderId": "130016889877", "appId": "1:130016889877:web:fa20c31d89bb5757cd121c"}; window.HOSTED_BUILD = "20261210121452";</script>
+<script>window.FB_CONFIG = {"apiKey": "AIzaSyBzlJ3VWoea5h9DXxR9F1MjSQWxu5GafVA", "authDomain": "necromunda-long-salvage.firebaseapp.com", "projectId": "necromunda-long-salvage", "storageBucket": "necromunda-long-salvage.firebasestorage.app", "messagingSenderId": "130016889877", "appId": "1:130016889877:web:fa20c31d89bb5757cd121c"}; window.HOSTED_BUILD = "20261210132157";</script>
 <title>Long Salvage Battle Log</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -336,6 +336,9 @@ body.pca-dragging, body.pca-dragging * { cursor: grabbing !important; user-selec
 .treach-row { display: grid; grid-template-columns: auto 1fr; gap: 2px 8px; align-items: center; }
 .treach-row .effect { grid-column: 1 / -1; font-size: .86rem; color: var(--ink); }
 .treach-grp { font-size: .78rem; }
+.treach-extra { display: grid; gap: 6px; padding-left: 10px; border-left: 2px solid var(--line); }
+.treach-extra .tx-label { font-weight: 500; }
+.treach-extra .cs-label { flex-basis: calc(9.5rem - 12px); }   /* less the indent, so every row's dice line up under the main roll's */
 .todo-sub { margin: 2px 0 2px; padding-left: 18px; display: grid; gap: 2px; list-style: circle; }
 .todo { margin: 0; padding-left: 20px; display: grid; gap: 3px; }
 .blist .item .s { font-weight: 600; }
@@ -1493,7 +1496,7 @@ const ACT_JOIN_MS = 2 * 60 * 1000, ACT_KEEP_DAYS = 365;
 let actNote = ""; const actWhy = {}, actBuf = {};
 const ACT_LABEL = { date: "date", scenario: "scenario", kind: "battle type", location: "location", stake: "Territory at stake", winner: "winner", priority: "priority", prio: "won priority",
   attacker: "attackers", defender: "defenders", gangs: "gangs in the battle", phase: "campaign phase", pre: "pre-battle notes", post: "post-battle notes",
-  visibility: "visibility", visibilityMode: "visibility", visibilitySource: "visibility imposed by", treachRoll: "Treacherous Conditions roll", treachExtra: "extra Treacherous Conditions rolls",
+  visibility: "visibility", visibilityMode: "visibility", visibilitySource: "visibility imposed by", treachRoll: "Treacherous Conditions roll", treachExtra: "extra Treacherous Conditions rolls", treachExtraN: "number of extra Treacherous Conditions",
   treachResult: "Treacherous Conditions notes", deployD6: "deployment roll", deployPick: "deployment", objectiveD6: "objective roll", objectivePick: "objective", crewD6: "crew roll", crewPick: "crew method",
   leaderBonus: "leader bonus rule", participationXp: "participation XP", injuryTable: "injury table", report: "battle report", gainOverride: "Territory gained", noRounds: "rounds not recorded",
   roundCount: "rounds", uneventful: "uneventful rounds", visRounds: "visibility rounds", sideJobs: "side jobs", objNames: "objective names", objectives: "objectives", objects: "objects", outByHand: "who was out", wounds: "wounds lost", deployCustom: "custom deployment", objectiveCustom: "custom objective", crewCustom: "custom crew rules", roles: "gang roles", crews: "crews", challenger: "challenger", participants: "who took part",
@@ -2474,20 +2477,30 @@ const TREACH_TABLE = [
 ];
 const TREACH_BY = Object.fromEntries(TREACH_TABLE.map(r => [r[0], r]));
 const treachOf = v => { const n = parseD66(v); return n ? TREACH_BY[n] || null : null; };
-const treachExtras = b => String(b.treachExtra || "").split(/[,\s]+/).filter(Boolean).map(v => ({ v, r: treachOf(v) }));
-/* All conditions in force: the main roll, plus the extra rolls when it was 66. */
+/* A 66 (Multiple Conditions!): a D6 for how many more (b.treachExtraN), then that many D66 rolls, each on its own row
+   (b.treachExtra, "23, , 41" by position, blanks not rolled yet). A 66 among them is rolled again. Battles from before kept
+   only the list: its length stands in for the D6. */
+const treachSlots = b => { const t = String(b.treachExtra || "").trim(); return !t ? [] : (t.includes(",") ? t.split(",") : t.split(/\s+/)).map(x => x.trim()); };
+function treachN(b) { const n = +String(b.treachExtraN ?? "").trim(); return n >= 1 && n <= 6 ? n : Math.min(6, treachSlots(b).filter(Boolean).length); }
+const treachExtras = b => Array.from({ length: treachN(b) }, (_, i) => { const v = treachSlots(b)[i] || ""; return { v, r: treachOf(v) }; });
+/* All conditions in force: the main roll, plus the extra rolls when it was 66 (not the ones to roll again). */
 function treachConditions(b) {
   const main = treachOf(b.treachRoll); if (!main) return [];
-  return main[0] === 66 ? [main, ...treachExtras(b).map(x => x.r).filter(Boolean)] : [main];
+  return main[0] === 66 ? [main, ...treachExtras(b).map(x => x.r).filter(r => r && r[0] !== 66)] : [main];
 }
+/* One extra condition roll, written into its position. */
+function setTreachSlot(b, i, v) { const sl = treachSlots(b); while (sl.length <= i) sl.push(""); sl[i] = v; b.treachExtra = sl.join(", ").replace(/(, )+$/, ""); }
 function renderTreach(b) {
   const r = treachOf(b.treachRoll), bad = b.treachRoll && !r;
   const card = (row, roll) => `<div class="treach-row"><span class="tag ${row[0] === 66 ? "perm" : "info"}">${row[0]} ${esc(row[1])}</span><span class="muted treach-grp">${esc(TREACH_GROUPS[Math.floor(row[0] / 10)])}</span><div class="effect">${esc(row[2])}</div></div>`;
   let extra = "";
   if (r && r[0] === 66) {
-    const ex = treachExtras(b);
-    extra = `<div class="pca-line"><span>Extra conditions (D66 each, re-roll 66)</span>${diceList("d66", "b-treachExtra", "b.treachExtra", b.treachExtra, "Extra treacherous conditions roll")}<button class="ghost" data-act="rollTreachExtra" title="Roll a D6 for how many, then D66 for each">Roll D6 more</button></div>
-      ${ex.map(x => x.r && x.r[0] !== 66 ? card(x.r) : `<div class="pca-warn">${esc(x.v)} isn't a valid roll${x.r ? " (re-roll 66)" : ""}.</div>`).join("")}`;
+    const n = treachN(b);
+    extra = `<div class="treach-extra">
+      <div class="pca-line"><span class="cs-label">Extra conditions</span><span class="dice">${diceBox("d6", "b-treachN", "b.treachExtraN", b.treachExtraN, "Number of extra conditions (D6)")}<button class="ghost" data-act="rollTreachN" title="Roll a D6 for how many more conditions">Roll</button></span><span class="muted">${n ? `${n} more condition${n === 1 ? "" : "s"}: roll each below` : "Roll a D6 for how many more conditions"}</span></div>
+      ${treachExtras(b).map((x, i) => `<div class="pca-line tx-row"><span class="cs-label tx-label">Condition ${i + 1}</span><span class="dice">${diceBox("d66", `b-treachX-${i}`, `tx.${i}`, x.v, `Condition ${i + 1} roll (D66)`)}<button class="ghost" data-act="rollTreachItem" data-idx="${i}" title="Roll D66">Roll</button></span>${x.r && x.r[0] === 66 ? `<span class="pca-warn tx-reroll">Reroll this result</span>` : x.v && !x.r ? `<span class="pca-warn">Roll must be two dice, 1–6 each.</span>` : ""}</div>
+      ${x.r && x.r[0] !== 66 ? card(x.r) : ""}`).join("")}
+    </div>`;
   }
   return `<div class="treach">
     <div class="pca-line"><span class="cs-label">Treacherous conditions</span>
@@ -6036,8 +6049,11 @@ function setBound(el) {
     if (parts[2] === "choice") return "rerender";
     return parts[2] === "credits" || parts[2] === "d6" ? "rerender-soft" : "none";
   }
+  if (scope === "tx") { setTreachSlot(b, +parts[1], val); touch(b); return "rerender"; }
   if (scope === "b") {
     b[parts[1]] = val;
+    if (parts[1] === "treachExtraN") { const n = +val; if (n >= 1 && n <= 6) b.treachExtra = treachSlots(b).slice(0, n).join(", ").replace(/(, )+$/, ""); }
+    if (parts[1] === "treachRoll" && val !== "66") { b.treachExtra = ""; b.treachExtraN = ""; }
     /* The stake sets the location for Hive and Ash Wastes territories. Wasteland access points can be fought in either, so the location is left as chosen. */
     if (parts[1] === "stake" && val && S.territories[val]) { const z = zoneOf(S.territories[val]); if (z !== "access" || HIVE_ACCESS.has(val)) b.location = z === "wastes" ? "wastes" : "hive"; }
     if (parts[1] === "stake") { b.claimPick = ""; if (b.claim) undoClaim(b); b.stakeOwner = val ? (isHistoric(b) ? ownerAt(val, b.date, b.id) : S.territories[val]?.owner || "") : undefined; if (!val) delete b.stakeOwner; }
@@ -6053,7 +6069,7 @@ function setBound(el) {
     if (el.tagName === "SELECT" || el.type === "checkbox") return "rerender";
     if (["deployD6", "objectiveD6", "crewD6"].includes(parts[1])) { if (val !== "") b[pickKey(parts[1])] = ""; return "rerender-soft"; }
     if (parts[1] === "visibility") { const h = $("#b-vis-hint"); if (h) h.innerHTML = visHint(b); return "none"; }
-    if (parts[1] === "treachRoll" || parts[1] === "treachExtra") return "rerender-soft";
+    if (parts[1] === "treachRoll" || parts[1] === "treachExtra" || parts[1] === "treachExtraN") return "rerender-soft";
     return ["pre", "post", "crew", "treachResult", "visibilitySource", "deployCustom", "objectiveCustom", "crewCustom"].includes(parts[1]) ? "none" : "summary";
   }
   if (scope === "ev") {
@@ -6151,7 +6167,7 @@ document.addEventListener("change", ev => {
 });
 function handleChange(el) {
   if (el.id === "backup-file") { if (el.files && el.files[0]) readBackupFile(el.files[0]); return; }
-  if (el.dataset.treachpick) { const b = cur(); if (b && el.value) { b.treachRoll = el.value; if (el.value !== "66") b.treachExtra = ""; touch(b); render(); } return; }
+  if (el.dataset.treachpick) { const b = cur(); if (b && el.value) { b.treachRoll = el.value; if (el.value !== "66") { b.treachExtra = ""; b.treachExtraN = ""; } touch(b); render(); } return; }
   if (el.dataset.munda) { setMundaXp(el.dataset.munda, el.value); return; }
   if (el.dataset.mapphase) { setCampaignPhase(el.value); return; }
   if (el.dataset.mapround) { S.mapView = el.value; if (S.mapView !== "today") S.mapGang = S.mapMode = S.mapMenu = null; render(); return; }
@@ -6538,8 +6554,9 @@ function act(a, el) {
       if (isConflict(b) && b.winner) syncClaim(b);
       S.gangPick = null; touch(b); render(); return;
     }
-    case "rollTreach": b.treachRoll = "" + d6() + d6(); if (b.treachRoll !== "66") b.treachExtra = ""; touch(b); render(); return;
-    case "rollTreachExtra": { const n = d6(), out = []; while (out.length < n) { const v = "" + d6() + d6(); if (v !== "66") out.push(v); } b.treachExtra = out.join(", "); touch(b); render(); toast(`D6 = ${n}: ${n} more condition${n > 1 ? "s" : ""}`); return; }
+    case "rollTreach": b.treachRoll = "" + d6() + d6(); if (b.treachRoll !== "66") { b.treachExtra = ""; b.treachExtraN = ""; } touch(b); render(); return;
+    case "rollTreachN": { b.treachExtraN = "" + d6(); const sl = treachSlots(b).slice(0, +b.treachExtraN); b.treachExtra = sl.join(", ").replace(/(, )+$/, ""); touch(b); render(); return; }
+    case "rollTreachItem": setTreachSlot(b, +el.dataset.idx, "" + d6() + d6()); touch(b); render(); return;
     case "setLocation": b.location = b.location === id ? "" : id; touch(b); render(); return;
     case "setPriority": setPriority(b, +el.dataset.round || 1, id); return;
     case "addEvent": {
@@ -6787,7 +6804,7 @@ function reportBodyInner(b) {
   if (crewRows.length) kv.push(["Crew selection", crewRows.map(([g, t]) => `${dot(g)}${esc(gn(g))}: ${esc(t)}`).join("<br>")]);
   kv.push(["Visibility", (visText(b) ? esc(visText(b)) : "Normal, no restriction") + (visMode(b) === "random" ? visRoundLines(b).map(r => `<div class="muted" style="font-size:9pt">${esc(visRoundText(r))}</div>`).join("") : "")]);
   if (b.location) kv.push(["Location", b.location === "hive" ? "Hive" : "Ash Wastes"]);
-  if (b.treachRoll || hasText(b.treachResult)) kv.push(["Treacherous conditions", (treachConditions(b).length ? treachConditions(b).map(r => `<div><strong>${r[0]} ${esc(r[1])}</strong>${r[0] === 66 ? "" : ` <span class="muted" style="font-size:8.5pt">${esc(r[2])}</span>`}</div>`).join("") : esc(b.treachRoll ? "Roll " + b.treachRoll : "")) + (hasText(b.treachResult) ? `<div class="muted">${esc(b.treachResult.trim())}</div>` : "")]);
+  if (b.treachRoll || hasText(b.treachResult)) kv.push(["Treacherous conditions", (treachConditions(b).length ? treachConditions(b).map(r => `<div><strong>${r[0]} ${esc(r[1])}</strong>${r[0] === 66 ? ` <span class="muted" style="font-size:8.5pt">D6: ${treachN(b) || "not rolled"}${treachExtras(b).some(x => x.r?.[0] === 66) ? ", 66s to roll again" : ""}</span>` : ` <span class="muted" style="font-size:8.5pt">${esc(r[2])}</span>`}</div>`).join("") : esc(b.treachRoll ? "Roll " + b.treachRoll : "")) + (hasText(b.treachResult) ? `<div class="muted">${esc(b.treachResult.trim())}</div>` : "")]);
   if (newXpRules(b)) kv.push(["XP rules", `From ${esc(fmtDate(XP_RULES_FROM))}: +1 for taking part, +1 Seriously Injured, +2 Out of Action (+1 for a Leader, Champion, Brute or Vehicle), +1 Assist, +1 objective`]);
   else kv.push(["Leader/Champion bonus", b.leaderBonus ? "+1 XP for taking a Leader or Champion Out of Action" : "Not used in this battle"]);
   const evTr = (e, i) => { if (isTacticEv(e)) return `<tr><td class="num">${i + 1}</td><td>${dot(e.gang)}${esc(gn(e.gang))}</td><td>${GANG_TACTIC} ${TACTIC_ICON}</td><td><strong>${esc(e.tactic || "?")}</strong>${e.note ? `<div class="muted">${esc(e.note)}</div>` : ""}</td><td>–</td><td class="num">N/A</td></tr>`;
@@ -6901,7 +6918,7 @@ function reportTextInner(b) {
   if (visText(b)) L.push(`Visibility: ${visText(b)}`);
   if (visMode(b) === "random") for (const r of visRoundLines(b)) L.push(`   ${visRoundText(r)}`);
   if (b.location) L.push(`Location: ${b.location === "hive" ? "Hive" : "Ash Wastes"}`);
-  if (b.treachRoll || hasText(b.treachResult)) L.push(`Treacherous conditions: ${b.treachRoll ? "roll of " + b.treachRoll : ""}${treachConditions(b).length ? " – " + treachConditions(b).map(r => r[0] === 66 ? `${r[1]} (${String(b.treachExtra || "").trim() || "no extra rolls"})` : `${r[1]}: ${r[2]}`).join(" | ") : ""}${hasText(b.treachResult) ? " – " + b.treachResult.trim() : ""}`);
+  if (b.treachRoll || hasText(b.treachResult)) L.push(`Treacherous conditions: ${b.treachRoll ? "roll of " + b.treachRoll : ""}${treachConditions(b).length ? " – " + treachConditions(b).map(r => r[0] === 66 ? `${r[1]} (D6: ${treachN(b) || "not rolled"}; ${treachExtras(b).map((x, i) => `${i + 1}: ${x.v ? x.v + (x.r?.[0] === 66 ? " – reroll" : "") : "not rolled"}`).join(", ") || "no extra rolls"})` : `${r[1]}: ${r[2]}`).join(" | ") : ""}${hasText(b.treachResult) ? " – " + b.treachResult.trim() : ""}`);
   if (hasText(b.pre)) L.push(b.pre.trim());
   L.push("", "BATTLE XP LOG");
   const unevT = new Set(b.uneventful || []), roundsT = usesRounds(b);

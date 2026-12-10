@@ -2546,6 +2546,54 @@ def t_preview_all():
     return out
 
 
+def t_treach_66():
+    """Treacherous conditions, 66 (Multiple Conditions!): a row with one blank D6 for how many more conditions (enter it or
+    Roll); then that many rows, Condition 1, 2…, each with its own blank D66 and Roll, showing its condition. A 66 among them
+    says "Reroll this result" (and isn't counted). Changing the D6 changes the rows; the reports show it all."""
+    out = []
+    pg = page('claude')
+    bid = new_battle(pg)
+    pg.evaluate("id => { S.battles[id].location = 'wastes'; S.battles[id].treachRoll = '66'; render(); }", bid); pg.wait_for_timeout(150)
+    faces = lambda sel: pg.evaluate(f"[...document.querySelectorAll('{sel} svg.prio-die')].map(d => d.dataset.face).join('')")
+    rows = lambda: pg.evaluate("[...document.querySelectorAll('#view .treach-extra .tx-row')].map(r => [r.querySelector('.tx-label').textContent, [...r.querySelectorAll('svg.prio-die')].map(d => d.dataset.face).join(''), r.querySelector('.tx-reroll')?.textContent || ''])")
+    if faces('#b-treachN') != 'blank': out.append(f'D6 row starts as {faces("#b-treachN")!r}')
+    if rows(): out.append(f'condition rows before the D6: {rows()}')
+    def enter(sel, v):
+        pg.click(sel); pg.wait_for_timeout(150); pg.fill('#name-dlg-input', v); pg.keyboard.press('Enter'); pg.wait_for_timeout(200)
+    enter('#b-treachN', '3')
+    if [r[:2] for r in rows()] != [['Condition 1', 'blankblank'], ['Condition 2', 'blankblank'], ['Condition 3', 'blankblank']]: out.append(f'after a D6 of 3: {rows()}')
+    enter('#b-treachX-0', '23'); enter('#b-treachX-2', '66')
+    r = rows()
+    if r[0][1] != '23' or r[1][1] != 'blankblank' or r[2][1] != '66' or r[2][2] != 'Reroll this result' or r[0][2]: out.append(f'rolls by position: {r}')
+    if pg.evaluate("id => S.battles[id].treachExtra", bid) != '23, , 66': out.append(f'stored {pg.evaluate("id => S.battles[id].treachExtra", bid)!r}')
+    cards = pg.evaluate("[...document.querySelectorAll('#view .treach-extra .treach-row .tag')].map(t => t.textContent)")
+    if len(cards) != 1 or not cards[0].startswith('23'): out.append(f'condition cards: {cards}')
+    names = pg.evaluate("id => treachConditions(S.battles[id]).map(r => r[0])", bid)
+    if names != [66, 23]: out.append(f'conditions in force: {names}')
+    pg.click("#view [data-act=rollTreachItem][data-idx='1']"); pg.wait_for_timeout(200)
+    v = pg.evaluate("id => treachSlots(S.battles[id])[1]", bid)
+    if not (v and len(v) == 2) or rows()[1][1] != v: out.append(f'Roll on condition 2: {v!r} / {rows()[1]}')
+    lefts = pg.evaluate("['#b-troll', '#b-treachN', '#b-treachX-0', '#b-treachX-1', '#b-treachX-2'].map(s => Math.round(document.querySelector(s).getBoundingClientRect().left))")
+    if max(lefts) - min(lefts) > 1: out.append(f'dice not lined up: {lefts}')
+    if os.environ.get('SHOT'): pg.locator('#view .treach').screenshot(path=os.environ['SHOT'])
+    # fewer: the extra rows go
+    enter('#b-treachN', '1')
+    if len(rows()) != 1 or pg.evaluate("id => S.battles[id].treachExtra", bid) != '23': out.append(f'after a D6 of 1: {rows()} {pg.evaluate("id => S.battles[id].treachExtra", bid)!r}')
+    pg.click('#view [data-act=rollTreachN]'); pg.wait_for_timeout(200)
+    n = pg.evaluate("id => +S.battles[id].treachExtraN", bid)
+    if not (1 <= n <= 6) or len(rows()) != n or faces('#b-treachN') != str(n): out.append(f'Roll for the D6: {n} → {len(rows())} rows')
+    txt = pg.evaluate("id => reportText(S.battles[id])", bid)
+    if f'D6: {n}' not in txt: out.append('text report lacks the D6')
+    # a main roll other than 66 clears the extras
+    pg.click('#b-troll'); pg.wait_for_timeout(150); pg.fill('#name-dlg-input', '34'); pg.keyboard.press('Enter'); pg.wait_for_timeout(200)
+    if pg.evaluate("id => [S.battles[id].treachExtra, S.battles[id].treachExtraN]", bid) != ['', ''] or pg.query_selector('#b-treachN'): out.append('extras kept after the main roll changed from 66')
+    # an older battle: the list's length stands in for the D6
+    pg.evaluate("id => { const b = S.battles[id]; b.treachRoll = '66'; b.treachExtraN = undefined; b.treachExtra = '44, 52'; render(); }", bid); pg.wait_for_timeout(150)
+    if [r[1] for r in rows()] != ['44', '52']: out.append(f'older battle: {rows()}')
+    out += pg.errors; close(pg)
+    return out
+
+
 TESTS = {'syntax': t_syntax, 'equipment': t_equipment, 'every-view': t_every_view, 'injection': t_injection,
          'typing-during-save': t_typing_during_save, 'two-editors': t_two_editors, 'critical-injury': t_critical_injury,
          'map-setup': t_map_setup, 'missing-gang': t_missing_gang, 'log-record-purchases': t_log_record_purchases, 'laptop-build': t_laptop_build,
@@ -2565,7 +2613,7 @@ TESTS = {'syntax': t_syntax, 'equipment': t_equipment, 'every-view': t_every_vie
          'avail-note-spacing': t_avail_note_spacing, 'unavailable-chips': t_unavailable_chips,
          'history-out': t_history_out, 'wounded': t_wounded, 'medicate-recovery': t_medicate_recovery,
          'medicate-targets': t_medicate_targets, 'priority-picker': t_priority_picker,
-         'beasts-go-with-owner': t_beasts_go_with_owner, 'gang-tactics': t_gang_tactics, 'gang-box-player': t_gang_box_player, 'location-icons': t_location_icons, 'xp-log-zero': t_xp_log_zero, 'add-row-fresh': t_add_row_fresh, 'themselves-aligned': t_themselves_aligned, 'xp-box-steady': t_xp_box_steady, 'injury-dice': t_injury_dice, 'ooa-off-table': t_ooa_off_table, 'dice-fields': t_dice_fields, 'dice-2d6': t_dice_2d6, 'prebattle-order': t_prebattle_order, 'select-keys': t_select_keys, 'rolltype-keys': t_rolltype_keys, 'dice-random': t_dice_random, 'treach-groups': t_treach_groups, 'preview-all': t_preview_all}
+         'beasts-go-with-owner': t_beasts_go_with_owner, 'gang-tactics': t_gang_tactics, 'gang-box-player': t_gang_box_player, 'location-icons': t_location_icons, 'xp-log-zero': t_xp_log_zero, 'add-row-fresh': t_add_row_fresh, 'themselves-aligned': t_themselves_aligned, 'xp-box-steady': t_xp_box_steady, 'injury-dice': t_injury_dice, 'ooa-off-table': t_ooa_off_table, 'dice-fields': t_dice_fields, 'dice-2d6': t_dice_2d6, 'prebattle-order': t_prebattle_order, 'select-keys': t_select_keys, 'rolltype-keys': t_rolltype_keys, 'dice-random': t_dice_random, 'treach-groups': t_treach_groups, 'preview-all': t_preview_all, 'treach-66': t_treach_66}
 
 failed = 0
 for name, fn in TESTS.items():
