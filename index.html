@@ -7,7 +7,7 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script>window.FB_CONFIG = {"apiKey": "AIzaSyBzlJ3VWoea5h9DXxR9F1MjSQWxu5GafVA", "authDomain": "necromunda-long-salvage.firebaseapp.com", "projectId": "necromunda-long-salvage", "storageBucket": "necromunda-long-salvage.firebasestorage.app", "messagingSenderId": "130016889877", "appId": "1:130016889877:web:fa20c31d89bb5757cd121c"}; window.HOSTED_BUILD = "20261210132157";</script>
+<script>window.FB_CONFIG = {"apiKey": "AIzaSyBzlJ3VWoea5h9DXxR9F1MjSQWxu5GafVA", "authDomain": "necromunda-long-salvage.firebaseapp.com", "projectId": "necromunda-long-salvage", "storageBucket": "necromunda-long-salvage.firebasestorage.app", "messagingSenderId": "130016889877", "appId": "1:130016889877:web:fa20c31d89bb5757cd121c"}; window.HOSTED_BUILD = "20261210135724";</script>
 <title>Long Salvage Battle Log</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -3236,9 +3236,7 @@ function renderLog(b) {
 }
 
 function renderInjuries(b) {
-  const evOpts = sel => `<option value="">Not linked</option>${Object.entries(CAUSE_SPECIAL).map(([k, l]) => `<option value="${k}"${sel === k ? " selected" : ""}>${esc(l)}</option>`).join("")}` + (() => { const list = (b.events || []).filter(e => isDown(e) || e.id === sel), txt = list.map(causeText), seen = {};
-    for (const t of txt) seen[t] = (seen[t] || 0) + 1;
-    return list.map((e, k) => `<option value="${e.id}"${e.id === sel ? " selected" : ""}>${esc(txt[k])}${seen[txt[k]] > 1 ? ` (${e.round ? `round ${e.round}, ` : ""}#${(b.events || []).indexOf(e) + 1})` : ""}</option>`).join(""); })();
+  const evOpts = sel => `<option value="">Not linked</option>${Object.entries(CAUSE_SPECIAL).map(([k, l]) => `<option value="${k}"${sel === k ? " selected" : ""}>${esc(l)}</option>`).join("")}` + (b.events || []).map((e, i) => isDown(e) || e.id === sel ? `<option value="${e.id}"${e.id === sel ? " selected" : ""}>#${i + 1} ${esc(causeText(e))}</option>` : "").join("");   // "#3 Renascor shooting Squalus": the event's number in the XP log
   const rows = (b.injuries || []).map(inj => {
     const res = injuryResult(inj, b);
     const n = parseD66(inj.roll);

@@ -2037,8 +2037,8 @@ def t_xp_box_steady():
 def t_injury_dice():
     """Lasting injuries: the D66 roll shows as two dice facing the screen, as tall as the field and lined up under the "D66 roll"
     text: blank until a roll is in, then the right faces (from the pop-up or the Roll button). Clicking them enters, changes
-    or clears the whole roll. "Fighter" sits over the name in the list. "Caused by" names events in words, e.g.
-    "Renascor shooting Walter"."""
+    or clears the whole roll. "Fighter" sits over the name in the list. "Caused by" names events by their XP log number and in words, e.g.
+    "#1 Renascor shooting Walter"."""
     out = []
     pg = page('claude')
     bid = new_battle(pg)
@@ -2082,9 +2082,9 @@ def t_injury_dice():
         if faces() != [r[0], r[1]]: out.append(f'rolled {r}, dice show {faces()}')
     pg.click('#view .inj-dice'); pg.wait_for_timeout(150); pg.click('#name-dlg-remove'); pg.wait_for_timeout(200)
     if pg.evaluate('id => S.battles[id].injuries[0].roll', bid) != '' or faces() != ['blank', 'blank']: out.append('Remove did not go back to blank dice')
-    # Caused by, in words; the same words twice get their round
+    # Caused by: the event's number in the XP log, then the event in words
     cause = pg.evaluate("[...document.querySelectorAll('#in-i1-cause option')].map(o => [o.value, o.textContent])")
-    want = {'e1': f'{an} shooting {vn} (round 1, #1)', 'e2': f'{vn} charging {an}', 'e3': f'{an} shooting {vn} (round 2, #3)'}
+    want = {'e1': f'#1 {an} shooting {vn}', 'e2': f'#2 {vn} charging {an}', 'e3': f'#3 {an} shooting {vn}'}
     got = {k: t for k, t in cause if k.startswith('e')}
     if got != want: out.append(f'Caused by options: {got}')
     if pg.evaluate("document.getElementById('in-i1-cause').value") != 'e1': out.append('Caused by lost its choice')
