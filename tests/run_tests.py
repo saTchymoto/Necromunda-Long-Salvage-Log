@@ -2464,6 +2464,28 @@ def t_dice_random():
     return out
 
 
+def t_treach_groups():
+    """Treacherous conditions: "or choose…" lists the conditions under bold headings by the first dice: 11–16 Ash, 21–26
+    Wind, 31–36 Light, 41–46 Temperature, 51–56 Storm, 61–66 Miscellaneous Conditions. Choosing one still works."""
+    out = []
+    pg = page('claude')
+    bid = new_battle(pg)
+    pg.evaluate("id => { S.battles[id].location = 'wastes'; render(); }", bid); pg.wait_for_timeout(150)
+    g = pg.evaluate("[...document.querySelectorAll('#b-treachPick optgroup')].map(x => [x.label, [...x.querySelectorAll('option')].map(o => o.value)])")
+    want = ['Ash Conditions', 'Wind Conditions', 'Light Conditions', 'Temperature Conditions', 'Storm Conditions', 'Miscellaneous Conditions']
+    if [x[0] for x in g] != want: out.append(f'groups: {[x[0] for x in g]}')
+    for k, (lbl, vals) in enumerate(g):
+        if vals != [f'{k + 1}{d}' for d in range(1, 7)]: out.append(f'{lbl}: {vals}')
+    first = pg.evaluate("document.querySelector('#b-treachPick > option')?.textContent")
+    if first != 'or choose…': out.append(f'first option: {first!r}')
+    if pg.evaluate("getComputedStyle(document.querySelector('#b-treachPick optgroup')).fontWeight") not in ('700', 'bold'): out.append('headings not bold')
+    pg.select_option('#b-treachPick', '34'); pg.wait_for_timeout(200)
+    if pg.evaluate("id => S.battles[id].treachRoll", bid) != '34': out.append('choosing 34 did not set the roll')
+    if pg.evaluate("document.getElementById('b-treachPick').value") != '34': out.append('the list does not show the chosen condition')
+    out += pg.errors; close(pg)
+    return out
+
+
 TESTS = {'syntax': t_syntax, 'equipment': t_equipment, 'every-view': t_every_view, 'injection': t_injection,
          'typing-during-save': t_typing_during_save, 'two-editors': t_two_editors, 'critical-injury': t_critical_injury,
          'map-setup': t_map_setup, 'missing-gang': t_missing_gang, 'log-record-purchases': t_log_record_purchases, 'laptop-build': t_laptop_build,
@@ -2483,7 +2505,7 @@ TESTS = {'syntax': t_syntax, 'equipment': t_equipment, 'every-view': t_every_vie
          'avail-note-spacing': t_avail_note_spacing, 'unavailable-chips': t_unavailable_chips,
          'history-out': t_history_out, 'wounded': t_wounded, 'medicate-recovery': t_medicate_recovery,
          'medicate-targets': t_medicate_targets, 'priority-picker': t_priority_picker,
-         'beasts-go-with-owner': t_beasts_go_with_owner, 'gang-tactics': t_gang_tactics, 'gang-box-player': t_gang_box_player, 'location-icons': t_location_icons, 'xp-log-zero': t_xp_log_zero, 'add-row-fresh': t_add_row_fresh, 'themselves-aligned': t_themselves_aligned, 'xp-box-steady': t_xp_box_steady, 'injury-dice': t_injury_dice, 'ooa-off-table': t_ooa_off_table, 'dice-fields': t_dice_fields, 'dice-2d6': t_dice_2d6, 'prebattle-order': t_prebattle_order, 'select-keys': t_select_keys, 'rolltype-keys': t_rolltype_keys, 'dice-random': t_dice_random}
+         'beasts-go-with-owner': t_beasts_go_with_owner, 'gang-tactics': t_gang_tactics, 'gang-box-player': t_gang_box_player, 'location-icons': t_location_icons, 'xp-log-zero': t_xp_log_zero, 'add-row-fresh': t_add_row_fresh, 'themselves-aligned': t_themselves_aligned, 'xp-box-steady': t_xp_box_steady, 'injury-dice': t_injury_dice, 'ooa-off-table': t_ooa_off_table, 'dice-fields': t_dice_fields, 'dice-2d6': t_dice_2d6, 'prebattle-order': t_prebattle_order, 'select-keys': t_select_keys, 'rolltype-keys': t_rolltype_keys, 'dice-random': t_dice_random, 'treach-groups': t_treach_groups}
 
 failed = 0
 for name, fn in TESTS.items():

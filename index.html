@@ -7,7 +7,7 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script>window.FB_CONFIG = {"apiKey": "AIzaSyBzlJ3VWoea5h9DXxR9F1MjSQWxu5GafVA", "authDomain": "necromunda-long-salvage.firebaseapp.com", "projectId": "necromunda-long-salvage", "storageBucket": "necromunda-long-salvage.firebasestorage.app", "messagingSenderId": "130016889877", "appId": "1:130016889877:web:fa20c31d89bb5757cd121c"}; window.HOSTED_BUILD = "20261210085556";</script>
+<script>window.FB_CONFIG = {"apiKey": "AIzaSyBzlJ3VWoea5h9DXxR9F1MjSQWxu5GafVA", "authDomain": "necromunda-long-salvage.firebaseapp.com", "projectId": "necromunda-long-salvage", "storageBucket": "necromunda-long-salvage.firebasestorage.app", "messagingSenderId": "130016889877", "appId": "1:130016889877:web:fa20c31d89bb5757cd121c"}; window.HOSTED_BUILD = "20261210120320";</script>
 <title>Long Salvage Battle Log</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -2430,7 +2430,8 @@ function renderBattles() {
 
 /* Ash Wastes Treacherous Conditions (D66), adapted from Chris Ward, Necromunda Magazine Issue 5.
    Rolled after the deployment step of the pre-battle sequence. [from, to, name, effect, group] */
-const TREACH_GROUPS = { 1: "Ash conditions", 2: "Wind conditions", 3: "Light conditions", 4: "Temperature conditions", 5: "Storm conditions", 6: "Miscellaneous conditions" };
+/* Groups by the first dice (11–16 Ash … 61–66 Miscellaneous): the bold headings of the "or choose…" list, the Rules reference and each condition's card. */
+const TREACH_GROUPS = { 1: "Ash Conditions", 2: "Wind Conditions", 3: "Light Conditions", 4: "Temperature Conditions", 5: "Storm Conditions", 6: "Miscellaneous Conditions" };
 const TREACH_TABLE = [
   [11, "Sludge", "The ash is slightly sludgy and clings to boots and tyres. No additional effects."],
   [12, "Drifting Ash", "The ash is dry, fine and drifting fast. No additional effects."],
@@ -2489,7 +2490,7 @@ function renderTreach(b) {
   return `<div class="treach">
     <div class="pca-line"><span class="cs-label">Treacherous conditions</span>
       <span class="dice">${diceBox("d66", "b-troll", "b.treachRoll", b.treachRoll, "Treacherous conditions roll (D66)")}<button class="ghost" data-act="rollTreach" title="Roll D66">Roll</button></span>
-      <select id="b-treachPick" aria-label="Choose a condition" class="cs-pick" data-treachpick="1">${opts(TREACH_TABLE.map(t => [String(t[0]), `${t[0]} ${t[1]}`]), r ? String(r[0]) : "", "or choose…")}</select>
+      <select id="b-treachPick" aria-label="Choose a condition" class="cs-pick" data-treachpick="1"><option value="">or choose…</option>${Object.entries(TREACH_GROUPS).map(([n, g]) => `<optgroup label="${g}">${opts(TREACH_TABLE.filter(t => Math.floor(t[0] / 10) === +n).map(t => [String(t[0]), `${t[0]} ${t[1]}`]), r ? String(r[0]) : "")}</optgroup>`).join("")}</select>
 </div>
     ${bad ? `<div class="pca-warn">Roll must be two dice, 1–6 each.</div>` : ""}
     ${r ? card(r) : ""}${extra}
