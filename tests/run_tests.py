@@ -2499,6 +2499,53 @@ def t_treach_groups():
     return out
 
 
+def t_preview_all():
+    """Every dropdown walked with the arrow keys shows its choice at once (a trial run on a copy of the data, the page
+    redrawn around the dropdown), saves nothing, shows no messages, keeps focus, and once the choice settles the page is
+    the same as the preview. Checked on the Deployment list, the XP log's Action (Result/Target follow) and Action Taker
+    (incl. a Gang Tactic), and a Lasting injury's Fighter."""
+    out = []
+    pg = page('claude')
+    bid = new_battle(pg)
+    v = pg.evaluate("S.gangs.fangs.fighters[0].id")
+    pg.evaluate("([id, v]) => { const b = S.battles[id]; b.injuries = [{ id: 'i1', victim: v, roll: '', result: '', cause: null, d3: '', extra: '', outcome: '', note: '' }]; render(); }", [bid, v])
+    pg.wait_for_timeout(1300)
+    data = lambda: pg.evaluate("id => JSON.stringify(S.battles[id]) + JSON.stringify(S.composer)", bid)
+    store = lambda: pg.evaluate("id => JSON.stringify(window.__store['battles/' + id])", bid)
+    def walk(sel, keys, check, region):
+        pg.wait_for_timeout(1500)   # earlier saves finish first
+        d0, s0 = data(), store()
+        pg.evaluate(f"document.querySelector('{sel}').dataset.mark = 'same'"); pg.focus(sel)
+        for k in keys:
+            pg.keyboard.press(k); pg.wait_for_timeout(150)
+            msg = check()
+            if msg: out.append(f'{sel}: {msg}')
+            if pg.evaluate("document.activeElement?.id") != sel[1:]: out.append(f'{sel}: focus moved to {pg.evaluate("document.activeElement?.id")!r}')
+            if pg.evaluate("!document.getElementById('toast').hidden && document.getElementById('toast').textContent"): out.append(f'{sel}: a message showed while walking: {pg.inner_text("#toast")!r}')
+            if pg.evaluate("document.getElementById('name-dlg').open || document.getElementById('dice-dlg').open"): out.append(f'{sel}: a pop-up opened while walking')
+        if pg.evaluate(f"document.querySelector('{sel}').dataset.mark") != 'same': out.append(f'{sel}: redrawn while walking')
+        if data() != d0 or store() != s0:
+            d1 = data(); k = next((i for i in range(min(len(d0), len(d1))) if d0[i] != d1[i]), 0)
+            out.append(f'{sel}: data changed before the choice settled (store changed: {store() != s0}) near {d0[max(0,k-80):k+80]!r} -> {d1[max(0,k-80):k+80]!r}')
+        before = pg.evaluate(f"(() => {{ const r = document.querySelector('{sel}').closest('{region}'); return r.innerText.replace(/\\s+/g, ' ').trim(); }})()")
+        pg.keyboard.press('Enter'); pg.wait_for_timeout(300)
+        after = pg.evaluate(f"(() => {{ const r = document.querySelector('{sel}')?.closest('{region}'); return r ? r.innerText.replace(/\\s+/g, ' ').trim() : null; }})()")
+        if before != after: out.append(f'{sel}: the preview differs from the saved page:\n   {before[:160]!r}\n   {after[:160] if after else after!r}')
+        if data() == d0: out.append(f'{sel}: Enter saved nothing')
+    # Deployment "or choose…": the card follows
+    walk('#b-deployPick', ['ArrowDown'] * 3, lambda: None if pg.evaluate("(() => { const s = document.getElementById('b-deployPick'), row = s.closest('.cs-row'); return !!s.value && row.innerText.includes(s.selectedOptions[0].textContent.replace(/^\\d+\\s*/, '').trim()); })()") else 'card does not follow', '.cs-row')
+    # XP log: Action → Result list follows
+    a = pg.evaluate("S.gangs.kyn.fighters[0].id"); pg.select_option('#c-by', a); pg.wait_for_timeout(150)
+    chk = lambda: None if pg.evaluate("(() => { const a = document.getElementById('c-action').value, want = resultsFor(cur(), null, a), got = [...document.querySelectorAll('#c-result option')].map(o => o.value).filter(Boolean); return a && JSON.stringify(want) === JSON.stringify(got); })()") else 'Result list does not follow the Action'
+    walk('#c-action', ['ArrowDown'] * 4, chk, '.row.composer')
+    # Action Taker, onto the Gang Tactic options too
+    walk('#c-by', ['Home', 'ArrowDown'], lambda: None if pg.evaluate("document.getElementById('c-by').value.startsWith('tactic:') ? !!document.getElementById('c-tactic') : true") else 'Gang Tactic list did not appear', '.row.composer')
+    # Lasting injuries: Fighter
+    walk('#in-i1-victim', ['ArrowDown'] * 2, lambda: None if pg.evaluate("(() => { const s = document.getElementById('in-i1-victim'), f = FIDX[s.value]; const dot = s.closest('label').querySelector('.gdot'); return !f || dot.style.background === S.gangs[f.gang].color || getComputedStyle(dot).backgroundColor; })()") else 'colour square does not follow', '.inj')
+    out += pg.errors; close(pg)
+    return out
+
+
 TESTS = {'syntax': t_syntax, 'equipment': t_equipment, 'every-view': t_every_view, 'injection': t_injection,
          'typing-during-save': t_typing_during_save, 'two-editors': t_two_editors, 'critical-injury': t_critical_injury,
          'map-setup': t_map_setup, 'missing-gang': t_missing_gang, 'log-record-purchases': t_log_record_purchases, 'laptop-build': t_laptop_build,
@@ -2518,7 +2565,7 @@ TESTS = {'syntax': t_syntax, 'equipment': t_equipment, 'every-view': t_every_vie
          'avail-note-spacing': t_avail_note_spacing, 'unavailable-chips': t_unavailable_chips,
          'history-out': t_history_out, 'wounded': t_wounded, 'medicate-recovery': t_medicate_recovery,
          'medicate-targets': t_medicate_targets, 'priority-picker': t_priority_picker,
-         'beasts-go-with-owner': t_beasts_go_with_owner, 'gang-tactics': t_gang_tactics, 'gang-box-player': t_gang_box_player, 'location-icons': t_location_icons, 'xp-log-zero': t_xp_log_zero, 'add-row-fresh': t_add_row_fresh, 'themselves-aligned': t_themselves_aligned, 'xp-box-steady': t_xp_box_steady, 'injury-dice': t_injury_dice, 'ooa-off-table': t_ooa_off_table, 'dice-fields': t_dice_fields, 'dice-2d6': t_dice_2d6, 'prebattle-order': t_prebattle_order, 'select-keys': t_select_keys, 'rolltype-keys': t_rolltype_keys, 'dice-random': t_dice_random, 'treach-groups': t_treach_groups}
+         'beasts-go-with-owner': t_beasts_go_with_owner, 'gang-tactics': t_gang_tactics, 'gang-box-player': t_gang_box_player, 'location-icons': t_location_icons, 'xp-log-zero': t_xp_log_zero, 'add-row-fresh': t_add_row_fresh, 'themselves-aligned': t_themselves_aligned, 'xp-box-steady': t_xp_box_steady, 'injury-dice': t_injury_dice, 'ooa-off-table': t_ooa_off_table, 'dice-fields': t_dice_fields, 'dice-2d6': t_dice_2d6, 'prebattle-order': t_prebattle_order, 'select-keys': t_select_keys, 'rolltype-keys': t_rolltype_keys, 'dice-random': t_dice_random, 'treach-groups': t_treach_groups, 'preview-all': t_preview_all}
 
 failed = 0
 for name, fn in TESTS.items():

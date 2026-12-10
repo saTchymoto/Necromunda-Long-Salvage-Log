@@ -1850,6 +1850,7 @@ function readBackupFile(file) {
   r.readAsText(file);
 }
 function save(kind, id) {
+  if (PREVIEWING) return;   // an arrow-key preview never saves
   /* Every record carries the time it last changed, so backups can be compared and merged. */
   const rec = S[kind]?.[id]; if (rec && typeof rec === "object") rec.updated = new Date().toISOString();
   if (kind === "gangs") reindex();
@@ -2331,7 +2332,13 @@ function markLineStarts() {
     if (startsLine) w.classList.add("line-start");
   }
 }
+/* The current tab's page as HTML. */
+function viewHtml() {
+  return S.tab === "battles" ? renderBattles() : S.tab === "gangs" ? renderGangs(false) : S.tab === "npcs" ? renderGangs(true)
+    : S.tab === "territories" ? renderTerritories() : S.tab === "equipment" ? renderEquipment() : renderRules();
+}
 function render() {
+  if (PREVIEWING) return;
   AVAIL = null;
   rendered = true;
   /* The gang strip is drawn outside the main safety net below, so it gets its own: if something in the saved data stops
@@ -2351,12 +2358,7 @@ function render() {
   for (const t of v.querySelectorAll("textarea[id]")) taHeights[t.id] = t.offsetHeight;
   /* If one view hits a fault in the data, say so instead of leaving the page blank; the other tabs keep working. */
   try {
-    if (S.tab === "battles") v.innerHTML = renderBattles();
-    else if (S.tab === "gangs") v.innerHTML = renderGangs(false);
-    else if (S.tab === "npcs") v.innerHTML = renderGangs(true);
-    else if (S.tab === "territories") v.innerHTML = renderTerritories();
-    else if (S.tab === "equipment") v.innerHTML = renderEquipment();
-    else v.innerHTML = renderRules();
+    v.innerHTML = viewHtml();
   } catch (e) {
     console.error(e);
     v.innerHTML = `<div class="empty" style="margin-top:18px"><b>This part of the log couldn't be shown.</b> Something in the saved data doesn't fit (${esc(e?.message || String(e))}). Nothing has been changed or lost: the other tabs still work, and a restore point or backup can put the data right.${S.tab === "battles" && S.sel ? ` <button class="linkish" data-act="select" data-id="">Back to the battle list</button>` : ""}</div>`;
@@ -2800,17 +2802,6 @@ function rollText(a) {
    3D6), a text box for the others; and the custom roll type's own box. Shared with the arrow-key preview below. */
 function rollField(x, key, idp) { return `${ROLL_DICE[x.rollType] ? `<span class="pa-roll dice">${diceBox(ROLL_DICE[x.rollType], `${idp}-roll`, `${key}.roll`, x.roll, `${x.rollType} roll`)}${diceTotal(ROLL_DICE[x.rollType], x.roll) !== null ? `<span class="dice-total" title="End result">= ${diceTotal(ROLL_DICE[x.rollType], x.roll)}</span>` : ""}</span>` : `<input type="text" class="pa-roll" id="${idp}-roll" data-bind="${key}.roll" value="${esc(x.roll)}" placeholder="e.g. 4 or 3, 1" aria-label="Roll result">`}`; }
 function rollCustomField(x, key, idp) { return `${x.rollType === "custom" ? `<input type="text" id="${idp}-rollCustom" data-bind="${key}.rollCustom" value="${esc(x.rollCustom)}" placeholder="e.g. D6×10" aria-label="Custom roll type">` : ""}`; }
-/* Walking a roll type list with the arrow keys: show the Rolled box (and the custom roll type box) for the type under the
-   keys straight away, without redrawing the list; the choice itself is saved once it settles. */
-function rollTypePreview(el) {
-  const b = cur(), key = el.dataset.bind.replace(/\.rollType$/, ""), idp = el.id.replace(/-rollType$/, ""), [scope, aid, sid] = key.split(".");
-  const a = (b?.actions || []).find(x => x.id === aid), x = scope === "pas" ? a?.steps?.find(st => st.id === sid) : a; if (!x) return;
-  const peek = { ...x, rollType: el.value }, html = h => { const t = document.createElement("template"); t.innerHTML = h.trim(); return t.content.firstElementChild; };
-  const roll = document.getElementById(`${idp}-roll`), box = roll?.closest(".pa-roll") || roll;
-  if (box) box.replaceWith(html(rollField(peek, key, idp)));
-  const custom = document.getElementById(`${idp}-rollCustom`), want = rollCustomField(peek, key, idp);
-  if (custom && !want) custom.remove(); else if (!custom && want) el.after(html(want));
-}
 function actionFields(x, key, idp, namePh) {
   return `<input type="text" class="pa-name" id="${idp}-name" data-bind="${key}.name" value="${esc(x.name)}" list="post-actions" placeholder="${namePh}" aria-label="Action or step">
       <div class="pa-type">
@@ -3645,25 +3636,36 @@ function patchKeep(oldN, newN, keep) {
   nc.slice(0, nk).forEach(c => oldN.insertBefore(c, oc[ki])); nc.slice(nk + 1).forEach(c => oldN.appendChild(c));
   return oc[ki] === keep ? true : patchKeep(oc[ki], nc[nk], keep);
 }
-function previewAround(keep, oldRoot, html) {
-  if (!oldRoot) return;
-  const t = document.createElement("template"); t.innerHTML = html.trim(); const fresh = t.content.firstElementChild;
-  if (fresh) patchKeep(oldRoot, fresh, keep);
-}
-/* Treacherous conditions: walking "or choose…" with the arrow keys shows the condition (its card, the dice, the extra
-   rolls for 66) at once; the choice is saved once it settles. */
-function treachPreview(el) {
-  const b = cur(); if (!b || !el.value) return;
-  const peek = { ...b, treachRoll: el.value }; if (el.value !== "66") peek.treachExtra = "";
-  previewAround(el, el.closest(".treach"), renderTreach(peek));
-}
-/* Walking the Territory list with the arrow keys: show the description of the one under the keys straight away (the
-   choice itself is saved once it settles). As the battle would be with that Territory, without changing anything. */
-function stakePreview(el) {
-  const b = cur(), box = $("#b-stake-live"); if (!b || !box) return;
-  const v = el.value, peek = { ...b, stake: v };
-  if (v) peek.stakeOwner = isHistoric(b) ? ownerAt(v, b.date, b.id) : S.territories[v]?.owner || ""; else delete peek.stakeOwner;
-  box.innerHTML = stakeDetails(peek);
+/* Every dropdown walked with the arrow keys: the page shows the choice under the keys at once. A trial run applies the
+   change to a copy of the data (nothing is saved, no messages or pop-ups, no focus moves), draws the page from that copy,
+   then puts everything back and swaps the page around the dropdown, which stays where it is so the keys keep their place.
+   The choice itself is saved once it settles. Choices that open a pop-up ("＋ Add…", "Choose another fighter…") wait. */
+let PREVIEWING = false;
+function keyPreview(el) {
+  if (String(el.value).startsWith("__") || !S.loaded) return;
+  const saved = { ...S }, st = window.setTimeout, fo = HTMLElement.prototype.focus, view = $("#view");
+  let html = null;
+  try {
+    PREVIEWING = true; AVAIL = null;
+    S.battles = structuredClone(S.battles); S.gangs = structuredClone(S.gangs); S.territories = structuredClone(S.territories);
+    if (S.composer) S.composer = structuredClone(S.composer);
+    window.setTimeout = () => 0; HTMLElement.prototype.focus = function () {};
+    if (el.dataset.bind) setBound(el); else handleChange(el);
+    html = viewHtml();
+  } catch (e) { console.warn("Preview skipped:", e); html = null; }
+  finally {
+    window.setTimeout = st; HTMLElement.prototype.focus = fo; PREVIEWING = false; AVAIL = null;
+    for (const k of Object.keys(S)) if (!(k in saved)) delete S[k];
+    Object.assign(S, saved);
+  }
+  if (html === null || !view || !view.contains(el)) return;
+  const scrollY = window.scrollY, taHeights = {};
+  for (const t of view.querySelectorAll("textarea[id]")) taHeights[t.id] = t.offsetHeight;
+  const fresh = document.createElement("div"); fresh.innerHTML = html;
+  if (!patchKeep(view, fresh, el)) return;
+  fitTextareas(view.querySelectorAll("textarea"), t => taHeights[t.id]); markLineStarts();
+  if (S.tab === "territories") { fitMapLabels(); fitMapRound(); }
+  window.scrollTo(0, scrollY);
 }
 function renderStake(b) {
   const ch = stakeChoices(b);
@@ -5867,6 +5869,7 @@ function freezeRep(v) {
    message dismisses it. Screen readers read each message out (#sr-status). */
 const toastMs = msg => Math.min(9000, Math.max(2200, 1200 + String(msg).length * 45));
 function toast(msg) {
+  if (PREVIEWING) return;
   const t = $("#toast"), now = Date.now();
   if (toast.hold > now) { toast.pending = msg; clearTimeout(toast.p); toast.p = setTimeout(toastNext, toast.hold - now); return; }
   const ms = toastMs(msg);
@@ -6130,7 +6133,7 @@ function whenSettled(el, fn) {
 }
 document.addEventListener("change", ev => {
   const el = ev.target;
-  if (keyedChange(el)) { if (el.id === "b-stake") stakePreview(el); if (el.dataset.treachpick) treachPreview(el); if (/^pas?\.[^.]+(\.[^.]+)?\.rollType$/.test(el.dataset.bind || "")) rollTypePreview(el); whenSettled(el, () => { if (el.isConnected || el.dataset.bind) handleChange(el); }); return; }
+  if (keyedChange(el)) { keyPreview(el); whenSettled(el, () => { if (el.isConnected || el.dataset.bind) handleChange(el); }); return; }
   handleChange(el);
 });
 function handleChange(el) {
