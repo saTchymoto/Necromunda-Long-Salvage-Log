@@ -7,7 +7,7 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script>window.FB_CONFIG = {"apiKey": "AIzaSyBzlJ3VWoea5h9DXxR9F1MjSQWxu5GafVA", "authDomain": "necromunda-long-salvage.firebaseapp.com", "projectId": "necromunda-long-salvage", "storageBucket": "necromunda-long-salvage.firebasestorage.app", "messagingSenderId": "130016889877", "appId": "1:130016889877:web:fa20c31d89bb5757cd121c"}; window.HOSTED_BUILD = "20261210173240";</script>
+<script>window.FB_CONFIG = {"apiKey": "AIzaSyBzlJ3VWoea5h9DXxR9F1MjSQWxu5GafVA", "authDomain": "necromunda-long-salvage.firebaseapp.com", "projectId": "necromunda-long-salvage", "storageBucket": "necromunda-long-salvage.firebasestorage.app", "messagingSenderId": "130016889877", "appId": "1:130016889877:web:fa20c31d89bb5757cd121c"}; window.HOSTED_BUILD = "20261210205546";</script>
 <title>Long Salvage Battle Log</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -436,6 +436,11 @@ section.block { background: var(--panel); border: 1px solid var(--line); border-
 .gang-box .gb-gang { margin-left: -7px; }
 .gang-box .gb-gang.won { margin-left: 0; }
 @media (max-width: 520px) { .gang-boxes { gap: 4px; } .gang-box { padding: 5px 4px; } .gang-box .gb-gang { padding: 3px 2px; margin-left: -3px; } .gang-box .gb-gang.won { margin-left: 0; } .gb-list { gap: 2px 6px; } .gb-name { font-size: .76rem; gap: 3px; align-items: flex-start; } .gb-name .gdot { margin-top: .3em; } .gang-box .gb-gang { column-gap: 3px; } .gang-box .gb-gang .gb-name .gdot { align-self: start; } .gb-icon { margin-right: 2px; } .gb-sub { font-size: .66rem; } .gb-role { font-size: .6rem; } .gb-long { display: none; } .gb-short { display: inline; } }
+/* Hazards present: one box under the gangs, listing the hazards (not buttons: they have no role to change). */
+.hz-box { margin-top: 8px; }
+.hz-box .gb-role { white-space: normal; text-align: left; height: auto; }
+.gang-box .hz-item { margin-left: 0; padding-left: 0; cursor: default; }
+.gang-box .hz-item .gb-name { font-weight: 500; }
 .gang-picker { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 8px; padding: 8px 10px; border: 1px solid var(--accent); border-radius: var(--r); background: var(--bg); color: var(--ink); font-size: .88rem; font-weight: 400; }
 .gp-name { display: inline-flex; gap: 6px; align-items: center; font-weight: 600; margin-right: 6px; }
 .conflict { display: grid; gap: 10px; padding: 10px 12px; border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: var(--r); background: var(--bg); }
@@ -792,6 +797,7 @@ td.total { font-weight: 600; color: var(--ok); }
     <button role="tab" id="tab-battles" aria-controls="view" data-tab="battles" aria-selected="true">Battles &amp; Cycles</button>
     <button role="tab" id="tab-gangs" aria-controls="view" data-tab="gangs" aria-selected="false" tabindex="-1">Gangs &amp; fighters</button>
     <button role="tab" id="tab-npcs" aria-controls="view" data-tab="npcs" aria-selected="false" tabindex="-1">NPCs</button>
+    <button role="tab" id="tab-env" aria-controls="view" data-tab="env" aria-selected="false" tabindex="-1">Environment &amp; Hazards</button>
     <button role="tab" id="tab-territories" aria-controls="view" data-tab="territories" aria-selected="false" tabindex="-1">Territories &amp; Map</button>
     <button role="tab" id="tab-equipment" aria-controls="view" data-tab="equipment" aria-selected="false" tabindex="-1">Equipment Lists &amp; Trading Post</button>
     <!-- Rules reference stays the right-most tab: add new tabs before it (with an id "tab-<name>" and aria-controls="view"). -->
@@ -923,7 +929,18 @@ const INTERACT_RESULTS = ["Succeeded", "Failed", "Opened", "Closed", "Activated"
 const WOUNDED = "Wounded", SUPPRESSED = "Suppressed";
 const EXTRA_RESULTS = { "Shoot": [SUPPRESSED, WOUNDED], "Fight": [WOUNDED] };
 /* Actions with their own results only (none gives XP). */
-const OWN_RESULTS = { "Interact": INTERACT_RESULTS, "Medicate": ["Wound Recovered", "Failed to Heal"], "Attempt Recovery": ["Recovered", "Failed to Recover", "Out of Action"] };
+/* Environmental hazards: kept as the fighters of the "env" record (role hazard), so battles logged before keep pointing at
+   them. They're not a gang: no status, roles or injuries. In a battle they're switched on as a whole ("Environmental
+   Hazards?"); then each hazard can be an action taker in the XP log (action Hazard), and only cause Seriously Injured,
+   Out of Action or Wrecked. They're never targets or injured. */
+const ENV = "env", HAZARD = "Hazard";
+const isHazard = id => !!id && FIDX[id]?.gang === ENV;
+const hazardList = () => (S.gangs[ENV]?.fighters || []).filter(f => !isGone(f));
+function ensureEnvGang() {
+  if (!S.gangs[ENV]) { S.gangs[ENV] = { id: ENV, name: "Hazards & Environment", short: "Hazards", npc: true, color: "#8a7f72", type: "Treacherous conditions and battle-specific dangers", fighters: [], order: 999 }; save("gangs", ENV); }
+  return S.gangs[ENV];
+}
+const OWN_RESULTS = { [HAZARD]: ["Seriously Injured", "Out of Action", "Wrecked"], "Interact": INTERACT_RESULTS, "Medicate": ["Wound Recovered", "Failed to Heal"], "Attempt Recovery": ["Recovered", "Failed to Recover", "Out of Action"] };
 const woundsText = e => resName(e?.result) === WOUNDED && wholeNum(e.wounds) > 0 ? `−${wholeNum(e.wounds)}` : "";
 const resultText = e => resName(e.result) + (woundsText(e) ? ` ${woundsText(e)}` : "");
 /* XP rules from 24 Oct 2026 (Gaining Experience): 1 for taking part, 1 Seriously Injured/Damaged, 2 Out of Action (+1 if a Leader,
@@ -933,7 +950,7 @@ const newXpRules = b => (b?.date || "") >= XP_RULES_FROM;
 const NEW_RESULT_XP = {"Seriously Injured":1,"Out of Action":2,"Wrecked":2,"Recovered":1,"Objective Controlled":1};
 /* Action and result lists for a battle: from 24 Oct the Webbed and Rally actions are gone, and only results that give XP are listed.
    An event's current value is always kept in its own list so nothing changes silently. */
-function actionsFor(b, cur, si) { const l = si ? [RECOVERY] : (newXpRules(b) ? ACTIONS.filter(a => a !== "Webbed" && a !== "Rally") : ACTIONS).filter(a => a !== RECOVERY); const c = actName(cur); return c && !l.includes(c) ? [...l, c] : l; }
+function actionsFor(b, cur, si, haz) { const l = haz ? [HAZARD] : si ? [RECOVERY] : (newXpRules(b) ? ACTIONS.filter(a => a !== "Webbed" && a !== "Rally") : ACTIONS).filter(a => a !== RECOVERY && a !== HAZARD); const c = actName(cur); return c && !l.includes(c) ? [...l, c] : l; }   // a hazard only acts as a Hazard; fighters don't (older events keep theirs)
 function resultsFor(b, cur, action) { const own = OWN_RESULTS[actName(action)]; if (own) return resName(cur) && !own.includes(resName(cur)) ? [...own, resName(cur)] : own;
   const l0 = FALL_ACTIONS.has(actName(action)) ? FALL_RESULTS : newXpRules(b) ? RESULTS.filter(r => NEW_RESULT_XP[r]) : RESULTS;
   const l = [...l0, ...(EXTRA_RESULTS[actName(action)] || []).filter(r => !l0.includes(r))];
@@ -2252,8 +2269,10 @@ function fitTextarea(t, keep) {
 }
 function gdot(g) { return `<span class="gdot" style="background:${esc(g?.color || "#888")}"></span>`; }
 function fighterOptions(b, selected, opts = {}) {
-  const gids = [...(b.gangs || [])];
+  let gids = [...(b.gangs || [])];
   const sf = fighter(selected); if (sf && !gids.includes(sf.gang)) gids.push(sf.gang);
+  /* Hazards aren't fighters: they're only offered as action takers (opts.hazards), after the gangs. */
+  gids = [...gids.filter(g => g !== ENV), ...(gids.includes(ENV) && (opts.hazards || isHazard(selected)) ? [ENV] : [])];
   const tacSel = String(selected || "").startsWith(TACTIC_BY) ? selected.slice(TACTIC_BY.length) : "";
   if (tacSel && !gids.includes(tacSel)) gids.push(tacSel);
   let h = `<option value="">${opts.placeholder || "—"}</option>`;
@@ -2262,6 +2281,11 @@ function fighterOptions(b, selected, opts = {}) {
     /* opts.tactics: the action taker list, where each player gang (not NPCs) also offers its Gang Tactics. */
     const tac = opts.tactics && !g.npc ? `<option value="${esc(TACTIC_BY + gid)}"${tacSel === gid ? " selected" : ""}>${GANG_TACTIC} ${TACTIC_ICON}</option>` : "";
     let o = "";
+    if (gid === ENV) {
+      for (const f of g.fighters || []) if (f.id === selected || (opts.hazards && !isGone(f))) o += `<option value="${esc(f.id)}"${f.id === selected ? " selected" : ""}>${esc(f.name)}</option>`;
+      if (o) h += `<optgroup label="Environmental Hazards">${o}</optgroup>`;
+      continue;
+    }
     for (const f of g.fighters || []) {
       if (isGone(f) && f.id !== selected && !opts.all) continue;
       if (opts.skip && f.id !== selected && opts.skip(f.id)) continue;
@@ -2354,7 +2378,7 @@ function markLineStarts() {
 }
 /* The current tab's page as HTML. */
 function viewHtml() {
-  return S.tab === "battles" ? renderBattles() : S.tab === "gangs" ? renderGangs(false) : S.tab === "npcs" ? renderGangs(true)
+  return S.tab === "battles" ? renderBattles() : S.tab === "gangs" ? renderGangs(false) : S.tab === "npcs" ? renderGangs(true) : S.tab === "env" ? renderHazards()
     : S.tab === "territories" ? renderTerritories() : S.tab === "equipment" ? renderEquipment() : renderRules();
 }
 function render() {
@@ -2669,17 +2693,22 @@ function roleOf(b, gid) {
   return gid === "env" ? "env" : S.gangs[gid]?.npc ? "npc" : "";
 }
 function renderGangSides(b) {
-  const inB = (b.gangs || []).filter(g => S.gangs[g]);
+  /* Hazards (the env record) aren't a gang: they're switched on with "Environmental Hazards?" and get their own box. */
+  const haz = (b.gangs || []).includes(ENV);
+  const inB = (b.gangs || []).filter(g => S.gangs[g] && g !== ENV);
   const full = inB.length >= MAX_GANGS;
-  const pg = S.gangPick && S.gangs[S.gangPick] ? S.gangs[S.gangPick] : null;
+  const pg = S.gangPick && S.gangs[S.gangPick] && S.gangPick !== ENV ? S.gangs[S.gangPick] : null;
   const cur = pg && inB.includes(pg.id) ? roleOf(b, pg.id) : null;
   const picker = pg ? `<div class="gang-picker" role="group" aria-label="Role for ${esc(pg.name)}">
       <span class="gp-name">${gdot(pg)}${esc(pg.name)}</span>
-      ${GANG_ROLES.map(([k, l, , , ic]) => `<button data-act="setGangSide" data-id="${esc(pg.id)}" data-side="${k}" aria-pressed="${cur === k}" class="${cur === k ? "primary" : ""}">${ic} ${l}</button>`).join("")}
+      ${GANG_ROLES.filter(r => r[0] !== "env").map(([k, l, , , ic]) => `<button data-act="setGangSide" data-id="${esc(pg.id)}" data-side="${k}" aria-pressed="${cur === k}" class="${cur === k ? "primary" : ""}">${ic} ${l}</button>`).join("")}
       ${cur !== null ? `<button class="ghost danger" data-act="setGangSide" data-id="${esc(pg.id)}" data-side="remove">Remove from battle</button>` : ""}
       <button class="ghost" data-act="pickGang" data-id="">Cancel</button>
     </div>` : "";
-  const add = gangList().filter(g => !inB.includes(g.id)).map(g => `<button class="chip add" data-act="pickGang" data-id="${esc(g.id)}" aria-expanded="${S.gangPick === g.id}"${full ? " disabled" : ""}>${gdot(g)}${esc(g.short || g.name)}</button>`).join("");
+  const chip = g => `<button class="chip add" data-act="pickGang" data-id="${esc(g.id)}" aria-expanded="${S.gangPick === g.id}"${full ? " disabled" : ""}>${gdot(g)}${esc(g.short || g.name)}</button>`;
+  const left = gangList().filter(g => !inB.includes(g.id) && g.id !== ENV);
+  const add = left.filter(g => !g.npc).map(chip).join(""), addNpc = left.filter(g => g.npc).map(chip).join("");
+  const anyNpc = gangList().some(g => g.npc && g.id !== ENV);
   const groups = {};
   for (const gid of inB) (groups[roleOf(b, gid)] ||= []).push(gid);
   const roleKeys = Object.keys(groups).sort((a, c) => ROLE_ORDER[a] - ROLE_ORDER[c]);
@@ -2694,14 +2723,25 @@ function renderGangSides(b) {
     </div>`;
   }).join("");
   const pickerForAdd = pg && !inB.includes(pg.id), pickerForBox = pg && inB.includes(pg.id);
+  const hzNames = hazardList().map(f => f.name);
+  const hzBox = haz ? `<div class="gang-box hz-box"><span class="tag zero gb-role"><span class="gb-icon" aria-hidden="true">🌍</span><span>There are dangerous environmental hazards present in this match</span></span>
+      <div class="gb-list">${hzNames.length ? hzNames.map(n => `<span class="gb-gang hz-item"><span class="gb-name">${esc(n)}</span></span>`).join("") : `<span class="muted" style="font-size:.85rem">No hazards yet: add them on the Environment &amp; Hazards tab.</span>`}</div></div>` : "";
   return `<div class="field" style="font-size:.78rem;color:var(--muted);font-weight:500">Add a gang
-      <div class="chips" style="margin-top:4px">${add || `<span class="muted" style="font-size:.85rem">Every gang is in this battle.</span>`}</div>
-      ${full && add ? `<span class="muted" style="font-size:.8rem;margin-top:4px">Four gangs is the most a battle can have. Remove one to add another.</span>` : ""}
-      ${pickerForAdd ? picker : ""}
+      <div class="chips" style="margin-top:4px">${add || `<span class="muted" style="font-size:.85rem">Every player gang is in this battle.</span>`}</div>
+      ${full && (add || addNpc) ? `<span class="muted" style="font-size:.8rem;margin-top:4px">Four gangs is the most a battle can have. Remove one to add another.</span>` : ""}
+      ${pickerForAdd && !pg.npc ? picker : ""}
+    </div>
+    <div class="field" id="add-npc" style="font-size:.78rem;color:var(--muted);font-weight:500">Add an NPC gang
+      <div class="chips" style="margin-top:4px">${addNpc || `<span class="muted" style="font-size:.85rem">${anyNpc ? "Every NPC gang is in this battle." : "No NPC gangs yet: add them on the NPCs tab."}</span>`}</div>
+      ${pickerForAdd && pg.npc ? picker : ""}
+    </div>
+    <div class="field" id="add-hazards" style="font-size:.78rem;color:var(--muted);font-weight:500">Environmental Hazards?
+      <div class="chips" style="margin-top:4px"><button class="chip" data-act="toggleHazards" aria-pressed="${haz}">🌍 Hazards</button></div>
     </div>
     <div class="field gangs-field" style="font-size:.78rem;color:var(--muted);font-weight:500">Gangs in this battle
       ${inB.length ? `<div class="gang-boxes" style="grid-template-columns:${roleKeys.map(r => `minmax(0, ${groups[r].length}fr)`).join(" ")}">${boxes}</div>` : `<span class="muted" style="font-size:.85rem;margin-top:4px">Add gangs above, then give each one a role.</span>`}
       ${pickerForBox ? picker : ""}
+      ${hzBox}
     </div>`;
 }
 function renderSheet(b) { NAME_DATE = b.date || null; try { return isReport(b) ? renderReportSheet(b) : renderSheetInner(b); } finally { NAME_DATE = null; } }
@@ -3106,7 +3146,7 @@ const prioRoll = p => (p && Number.isInteger(+p.roll) && +p.roll >= 1 && +p.roll
 /* A "Won Priority" tag (like the round tag, as wide) and one button per gang; the gang that won carries a die showing its
    roll. Clicking a gang asks for the roll; clicking the winner again changes the roll or removes it. */
 function prioPicker(b, r) {
-  const gs = (b.gangs || []).filter(id => S.gangs[id]); if (!gs.length) return "";
+  const gs = (b.gangs || []).filter(id => S.gangs[id] && id !== ENV);   // hazards don't roll for priority if (!gs.length) return "";
   const p = prioOf(b, r);
   return `<div class="prio-pick" role="group" aria-label="Won priority${usesRounds(b) ? `, round ${r}` : ""}" data-round="${r}"><span class="tag round-tag prio-tag">Won Priority</span>${gs.map(id => {
     const on = p?.gang === id, roll = on ? prioRoll(p) : 0;
@@ -3142,8 +3182,8 @@ function renderLog(b) {
       : `<span class="tag ${x.xp ? "xpv" : "zero"}" title="${x.bonus ? `Includes +1 for taking ${bonusText(b)} Out of Action` : esc(x.why || "")}">${x.xp}${x.bonus ? "*" : ""} XP</span>`;
     return `<div class="row" data-ev="${e.id}">
       ${handle(e, i)}
-      <div class="who c-by">${gdot(S.gangs[by?.gang])}<select id="ev-${e.id}-by" data-bind="ev.${e.id}.by" aria-label="Action taker">${fighterOptions(b, e.by, { skip: bySkip(b, e.action, e.id), only: tpe, tactics: true })}</select></div>
-      <div class="c-act"><select id="ev-${e.id}-action" data-bind="ev.${e.id}.action" aria-label="Action">${actionOptions(actionsFor(b, e.action, !!e.by && seriouslyInjured(b, e.id).has(e.by)), a)}</select></div>
+      <div class="who c-by">${gdot(S.gangs[by?.gang])}<select id="ev-${e.id}-by" data-bind="ev.${e.id}.by" aria-label="Action taker">${fighterOptions(b, e.by, { skip: bySkip(b, e.action, e.id), only: tpe, tactics: true, hazards: true })}</select></div>
+      <div class="c-act"><select id="ev-${e.id}-action" data-bind="ev.${e.id}.action" aria-label="Action">${actionOptions(actionsFor(b, e.action, !!e.by && seriouslyInjured(b, e.id).has(e.by), isHazard(e.by)), a)}</select></div>
       <div class="who c-tg">${thing ? `${gdot(S.gangs[by?.gang])}${thingSelect(b, thing, `ev-${e.id}-${thing}`, `ev.${e.id}.${thing}`, e[thing], e.id)}` : a === RECOVERY ? `<span class="gdot" style="visibility:hidden" aria-hidden="true"></span><span class="muted self-tg">Themselves</span>` : `${gdot(S.gangs[tg?.gang])}<select id="ev-${e.id}-target" data-bind="ev.${e.id}.target" aria-label="Target">${a === "Coup de Grâce" ? cdgOptions(b, e.target, e.id, e.id) : fighterOptions(b, e.target, { placeholder: fall ? FLOOR : undefined, skip: a === "Assist" ? noAssist : a === MEDICATE ? medicateSkip(b, e.by, e.id) : null, only: tpe })}</select>`}</div>
       <div class="c-res"><select id="ev-${e.id}-result" data-bind="ev.${e.id}.result" aria-label="Result">${opts(resultsFor(b, e.result, e.action), resName(e.result))}</select>${woundsBtn(e, e.id)}</div>
       <div class="xp c-xp">${xpTag}<button class="ghost" data-act="editXp" data-id="${e.id}" title="Override XP" aria-label="Override XP">±</button></div>
@@ -3178,11 +3218,14 @@ function renderLog(b) {
   if (isTacticEv(c) && !((b.gangs || []).includes(c.gang) && S.gangs[c.gang] && !S.gangs[c.gang].npc)) Object.assign(c, { action: "", gang: undefined, tactic: undefined, result: "" });
   const cTac = isTacticEv(c);
   if (cTac && c.tactic && tacticsUsed(b, c.gang, null).has(c.tactic)) c.tactic = "";
+  /* A hazard as action taker: the action is Hazard, and only its results. */
+  const cHaz = isHazard(c.by);
+  if (cHaz && actName(c.action) !== HAZARD) { c.action = HAZARD; if (!OWN_RESULTS[HAZARD].includes(resName(c.result))) c.result = ""; delete c.wounds; }
   /* A Seriously Injured action taker can only attempt recovery; anyone else can't. */
-  const cSI = !!c.by && seriouslyInjured(b, null).has(c.by);
-  if (cTac) { /* the add row is a Gang Tactic: no action, target or result to keep in step */ }
+  const cSI = !cHaz && !!c.by && seriouslyInjured(b, null).has(c.by);
+  if (cTac || cHaz) { /* the add row is a Gang Tactic: no action, target or result to keep in step */ }
   else if (cSI && actName(c.action) !== RECOVERY) { c.action = RECOVERY; c.result = ACTION_DEFAULT_RESULT[RECOVERY]; c.target = ""; delete c.wounds; }
-  else if (c.action && !actionsFor(b, null, cSI).includes(actName(c.action))) { c.action = ""; c.result = ""; delete c.wounds; }
+  else if (c.action && !actionsFor(b, null, cSI, cHaz).includes(actName(c.action))) { c.action = ""; c.result = ""; delete c.wounds; }
   if (actName(c.action) === MEDICATE && c.target && medicateSkip(b, c.by, null)(c.target)) c.target = "";
   const cThing = thingKindOf(actName(c.action)), cFall = actName(c.action) === FALL;
   /* The add row starts on the objective/object added last. */
@@ -3190,11 +3233,11 @@ function renderLog(b) {
   const preview = eventXp({ ...c, xp: null, bonus: null, round: usesRounds(b) ? roundCount(b) : undefined }, b);
   const composer = `<div class="row composer">
         <span class="n">+</span>
-        <div class="who c-by">${cTac ? gdot(S.gangs[c.gang]) : `<span class="gdot" style="visibility:hidden" aria-hidden="true"></span>`}<select id="c-by" data-bind="c.by" aria-label="New action taker">${fighterOptions(b, cTac ? TACTIC_BY + c.gang : c.by, { placeholder: tp.size ? "Action Taker" : PICK_PART, skip: bySkip(b, c.action, null), only: tpC, tactics: true })}</select></div>
+        <div class="who c-by">${cTac ? gdot(S.gangs[c.gang]) : `<span class="gdot" style="visibility:hidden" aria-hidden="true"></span>`}<select id="c-by" data-bind="c.by" aria-label="New action taker">${fighterOptions(b, cTac ? TACTIC_BY + c.gang : c.by, { placeholder: tp.size ? "Action Taker" : PICK_PART, skip: bySkip(b, c.action, null), only: tpC, tactics: true, hazards: true })}</select></div>
         ${cTac ? `<div class="c-act"><select id="c-tactic" data-bind="c.tactic" aria-label="Gang Tactic played">${tacticOptions(b, c.gang, c.tactic, null)}</select></div>
         <div class="who c-tg"><span class="gdot" style="visibility:hidden" aria-hidden="true"></span><span class="muted self-tg">–</span></div>
         <div class="c-res"><span class="muted self-tg">–</span></div>
-        <div class="xp c-xp"><span class="tag zero" title="Gang Tactics give no XP">N/A</span><button class="ghost xp-spacer" type="button" tabindex="-1" aria-hidden="true">✎</button></div>` : `<div class="c-act"><select id="c-action" data-bind="c.action" aria-label="New action"><option value="">Action</option>${actionOptions(actionsFor(b, null, cSI), actName(c.action))}</select></div>
+        <div class="xp c-xp"><span class="tag zero" title="Gang Tactics give no XP">N/A</span><button class="ghost xp-spacer" type="button" tabindex="-1" aria-hidden="true">✎</button></div>` : `<div class="c-act"><select id="c-action" data-bind="c.action" aria-label="New action"><option value="">Action</option>${actionOptions(actionsFor(b, null, cSI, cHaz), actName(c.action))}</select></div>
         <div class="who c-tg"><span class="gdot" style="visibility:hidden" aria-hidden="true"></span>${cThing ? thingSelect(b, cThing, `c-${cThing}`, `c.${cThing}`, c[cThing], "c") : actName(c.action) === RECOVERY ? `<span class="muted self-tg">Themselves</span>` : `<select id="c-target" data-bind="c.target" aria-label="New target">${actName(c.action) === "Coup de Grâce" ? cdgOptions(b, c.target, null, "c") : fighterOptions(b, c.target, { placeholder: cFall ? FLOOR : tp.size ? "Target" : PICK_PART, skip: actName(c.action) === "Assist" ? noAssist : actName(c.action) === MEDICATE ? medicateSkip(b, c.by, null) : null, only: tpC })}</select>`}</div>
         <div class="c-res"><select id="c-result" data-bind="c.result" aria-label="New result">${c.action ? opts(resultsFor(b, null, c.action), resName(c.result), "Result") : `<option value="">Result</option>`}</select>${woundsBtn(c, "c")}</div>
         <div class="xp c-xp"><span class="tag zero" title="XP this event will give">${c.by && c.action && c.result ? (preview.na ? "N/A" : preview.xp + " XP") : "–"}</span><button class="ghost xp-spacer" type="button" tabindex="-1" aria-hidden="true">±</button></div>`}
@@ -3234,7 +3277,7 @@ function renderLog(b) {
       ${b.noRounds || !(b.events || []).some(e => !e.round) ? `<button data-act="toggleRounds" title="${b.noRounds ? "Keep the XP log round by round" : "Use one plain list when the rounds weren't recorded"}">${b.noRounds ? "Log by rounds" : "Rounds not recorded"}</button>` : ""}
     </div>
     ${S.quickFighter ? `<div class="toolbar">
-      <select id="qf-gang" aria-label="Gang">${gangOpts(b.gangs || [], S.qf?.gang || (b.gangs || [])[0], "Gang")}</select>
+      <select id="qf-gang" aria-label="Gang">${gangOpts((b.gangs || []).filter(g => g !== ENV), S.qf?.gang || (b.gangs || []).find(g => g !== ENV), "Gang")}</select>
       <input type="text" id="qf-name" aria-label="Fighter name" placeholder="Fighter name" value="${esc(S.qf?.name || "")}">
       <select id="qf-role" aria-label="Role">${opts(ROLE_OPTS(), S.qf?.role || "ganger")}</select>
       <button class="primary" data-act="quickFighter">Add to roster</button></div>` : ""}
@@ -5540,7 +5583,7 @@ function rosterGroups(list) {
 const inGraveyard = f => isGone(f) || f.status === "retired" || availability().now[f.id]?.s === "dead";
 /* The players' gangs (Gangs & fighters tab) or the NPC sides (NPCs tab): the gang's "NPC side" box decides which tab it's on. */
 function renderGangs(npc) {
-  const c = career(), refs = fighterRefs(), all = gangList().filter(g => !!g.npc === npc), key = npc ? "npcView" : "gangView";
+  const c = career(), refs = fighterRefs(), all = gangList().filter(g => !!g.npc === npc && g.id !== ENV), key = npc ? "npcView" : "gangView";
   if (S[key] === undefined) { try { S[key] = localStorage.getItem(LS_KEY + (npc ? "-npc-view" : "-gang-view")) || "all"; } catch (e) { S[key] = "all"; } }
   const view = S[key] && all.some(g => g.id === S[key]) ? S[key] : "all";
   /* Buttons to show one gang's roster, or every gang's. */
@@ -5590,6 +5633,23 @@ function renderGangs(npc) {
   ${shown.length ? "" : `<div class="empty" style="margin-top:18px">${npc ? "No NPC sides yet." : "No player gangs yet."}</div>`}
   <div class="toolbar"><button data-act="addGang">${npc ? "Add an NPC side" : "Add a gang"}</button><span class="muted" style="font-size:.82rem">${npc ? "NPC sides don't gain XP and can't hold territories. Untick \"NPC side\" to move one to Gangs & fighters." : `Munda XP is from the last Munda Manager roster; Since adds what's been logged here after it; Should show is what Munda Manager ought to say now. Fighters in a battle or post-cycle can't be removed: mark them retired or dead instead.`}</span></div>
   </div>`;
+}
+
+/* Environment & Hazards tab: the battle-specific dangers. They aren't fighters (no role choice, status or injuries); they
+   can only Seriously Injure or take fighters Out of Action. Battles counts the battles a hazard acted in. */
+function renderHazards() {
+  const c = career(), refs = fighterRefs(), list = S.gangs[ENV]?.fighters || [];
+  const row = f => { const k = c[f.id] || { battles: 0, ooa: 0 }, used = k.battles > 0 || refs.has(f.id);
+    return `<tr><td><input type="text" id="f-${f.id}-name" data-bind="f.${ENV}.${f.id}.name" value="${esc(f.name)}" aria-label="Hazard name"></td>
+      <td><span class="tag zero">${HAZARD}</span></td><td class="num">${k.battles}</td><td class="num">${k.ooa}</td>
+      <td><textarea class="grow" rows="1" id="f-${f.id}-note" data-bind="f.${ENV}.${f.id}.note" placeholder="Note" aria-label="Note">${esc(f.note)}</textarea></td>
+      <td>${used ? "" : `<button class="ghost danger" data-act="delFighter" data-gang="${ENV}" data-id="${esc(f.id)}" aria-label="Remove hazard">✕</button>`}</td></tr>`; };
+  return `<div class="gang-cards"><section class="block" aria-labelledby="h-env">
+    <h2 id="h-env" class="gt-title"><span aria-hidden="true">🌍</span>Environment &amp; Hazards</h2>
+    <p class="muted" style="margin:0;font-size:.85rem">Dangers of the battlefield itself. They have no status and can't be injured or taken Out of Action; they can only Seriously Injure fighters or take them Out of Action. Tick "Environmental Hazards?" on a battle to have them present; then they can be picked as action takers in its XP log.</p>
+    ${list.length ? `<div class="table-wrap"><table class="ftable hz-table"><thead><tr><th>Hazard</th><th>Role</th><th class="num">Battles</th><th class="num">OOA dealt</th><th>Note</th><th></th></tr></thead><tbody>${list.map(row).join("")}</tbody></table></div>` : `<div class="empty">No hazards yet.</div>`}
+    <div class="toolbar"><input type="text" id="hz-new" aria-label="New hazard name" placeholder="New hazard, e.g. Ash storm" data-enter="addHazard" style="flex:0 1 260px"><button data-act="addHazard">Add hazard</button><span class="muted" style="font-size:.82rem">Hazards that have acted in a battle can't be removed.</span></div>
+  </section></div>`;
 }
 
 function renderGangTactics(g) {
@@ -5942,6 +6002,10 @@ function setBound(el) {
     }
     if (parts[1] === "by" && isTacticEv(S.composer)) S.composer = freshComposer();
     S.composer[parts[1]] = val;
+    if (parts[1] === "by") {
+      if (isHazard(val)) { S.composer.action = HAZARD; if (!OWN_RESULTS[HAZARD].includes(resName(S.composer.result))) S.composer.result = ""; delete S.composer.wounds; }
+      else if (actName(S.composer.action) === HAZARD) { S.composer.action = ""; S.composer.result = ""; }
+    }
     if (parts[1] === "action") {
       if (ACTION_DEFAULT_RESULT[val]) S.composer.result = ACTION_DEFAULT_RESULT[val];
       else if (!val || !resultsFor(b, null, val).includes(resName(S.composer.result))) S.composer.result = "";
@@ -6087,6 +6151,8 @@ function setBound(el) {
       touch(b); setTimeout(() => $(`#ev-${e.id}-tactic`)?.focus(), 0); return "rerender";
     }
     if (fld === "by" && isTacticEv(e)) { delete e.gang; delete e.tactic; e.action = "Shoot"; e.result = "Seriously Injured"; }
+    if (fld === "by" && isHazard(val)) { e.action = HAZARD; if (!OWN_RESULTS[HAZARD].includes(resName(e.result))) e.result = "Seriously Injured"; delete e.wounds; }
+    else if (fld === "by" && actName(e.action) === HAZARD) e.action = "Shoot";
     if (fld === "result") { const prev = e.result; if (val !== WOUNDED) delete e.wounds; else if (resName(prev) !== WOUNDED) setTimeout(() => askWounds(e.id, prev), 0); }
     if (fld === "xp") e.xp = val === "" ? null : Number(val);
     else if (fld === "bonus") e.bonus = val === "yes" ? true : val === "no" ? false : null;
@@ -6546,7 +6612,7 @@ function act(a, el) {
     case "setGangSide": {
       const side = el.dataset.side;
       const g = new Set(b.gangs || []);
-      if (side !== "remove" && !g.has(id) && g.size >= MAX_GANGS) { toast("Four gangs is the most a battle can have"); return; }
+      if (side !== "remove" && !g.has(id) && [...g].filter(x => x !== ENV).length >= MAX_GANGS) { toast("Four gangs is the most a battle can have"); return; }
       b.attacker = sideOf(b, "attacker").filter(x => x !== id);
       b.defender = sideOf(b, "defender").filter(x => x !== id);
       b.roles = { ...(b.roles || {}) }; delete b.roles[id];
@@ -6691,7 +6757,7 @@ function act(a, el) {
       try { navigator.clipboard.writeText(text).then(done, fail); } catch (e) { fail(); return; }
       render(); return;
     }
-    case "toggleQuickFighter": S.quickFighter = !S.quickFighter; S.qf = { gang: (b.gangs || [])[0], name: "", role: "ganger" }; render(); $("#qf-name")?.focus(); return;
+    case "toggleQuickFighter": S.quickFighter = !S.quickFighter; S.qf = { gang: (b.gangs || []).find(g => g !== ENV), name: "", role: "ganger" }; render(); $("#qf-name")?.focus(); return;
     case "quickFighter": {
       const gid = $("#qf-gang").value, name = $("#qf-name").value.trim(), role = $("#qf-role").value;
       if (!gid || !name) { toast("Pick a gang and type a name"); return; }
@@ -6705,6 +6771,21 @@ function act(a, el) {
       const fid = addFighter(gid, name, $("#addrole-" + CSS.escape(gid)).value);
       if (type) { const f = S.gangs[gid].fighters.find(x => x.id === fid); if (f) { f.type = type; save("gangs", gid); } }
       render(); $("#add-" + CSS.escape(gid))?.focus(); return;
+    }
+    case "addHazard": {
+      const inp = $("#hz-new"), name = (inp?.value || "").trim();
+      if (!name) { inp?.focus(); toast("Type the hazard's name first"); return; }
+      ensureEnvGang(); addFighter(ENV, name, "hazard"); render(); $("#hz-new")?.focus(); return;
+    }
+    case "toggleHazards": {
+      const on = (b.gangs || []).includes(ENV);
+      if (on && (b.events || []).some(e => isHazard(e.by))) { toast("Hazards have acted in this battle's XP log: remove those events first"); return; }
+      if (!on) ensureEnvGang();
+      const g = new Set(b.gangs || []); on ? g.delete(ENV) : g.add(ENV);
+      b.gangs = gangList().map(x => x.id).filter(x => g.has(x));
+      b.roles = { ...(b.roles || {}) }; if (on) delete b.roles[ENV]; else b.roles[ENV] = "env";
+      if (S.gangPick === ENV) S.gangPick = null;
+      touch(b); render(); return;
     }
     case "delFighter": { if (fighterRefs().has(id)) { toast("This fighter is in a battle or post-cycle: mark them retired or dead instead"); return; }
       const g = S.gangs[el.dataset.gang]; g.fighters = g.fighters.filter(f => f.id !== id); save("gangs", g.id); render(); return; }
@@ -6790,7 +6871,8 @@ function reportBodyInner(b) {
     ? `${roleTag("attacker", att.length)} ${gangsLine(att)} &nbsp;<span class="muted">vs</span>&nbsp; ${roleTag("defender", def.length)} ${gangsLine(def)}`
     : gangsLine(real);
   const kv = [["Gangs", gangsLine(real)]];
-  for (const [k] of GANG_ROLES) { const gs = byRole(k); if (gs.length) kv.push([roleTag(k, gs.length), gangsLine(gs)]); }
+  for (const [k] of GANG_ROLES) { if (k === "env") continue; const gs = byRole(k).filter(g => g !== ENV); if (gs.length) kv.push([roleTag(k, gs.length), gangsLine(gs)]); }
+  if ((b.gangs || []).includes(ENV)) kv.push([`<span class="role zero">🌍 Hazards</span>`, `There are dangerous environmental hazards present in this match${hazardList().length ? `: ${esc(hazardList().map(f => f.name).join(", "))}` : ""}`]);
   if (isConflict(b)) kv.push(["Campaign phase", esc(PHASES[battlePhase(b)])]);
   if (isConflict(b) && S.territories[b.stake]) { const tr = S.territories[b.stake], r = terrRules(tr), so = outsetOwner(b); kv.push(["Territory at stake (outset)", `${so ? `${dot(so)}${esc(gName(so))} holds <strong>${esc(tr.name)}</strong>` : `<strong>${esc(tr.name)}</strong> is unclaimed`}${r.effectName || r.effect ? `<div class="muted" style="font-size:8.5pt"><b>${esc(r.effectName || "Special rule")}:</b> ${esc(r.effect)}</div>` : ""}`]); }
   { const ps = prioSummary(b, g => `${dot(g)}${esc(gName(g))}`); if (ps) kv.push(["Won priority", ps]); }
@@ -6915,7 +6997,8 @@ function reportTextInner(b) {
     const gs = sideOf(b, side).filter(g => (b.gangs || []).includes(g));
     if (gs.length) L.push(`${side === "attacker" ? "⚔️" : "🛡️"} ${gs.length > 1 ? (side === "attacker" ? "Attackers" : "Defenders") : (side === "attacker" ? "Attacker" : "Defender")}: ${gs.map(gn).join(", ")}`);
   }
-  for (const [k, l, ic] of [["npc", "NPC", "💀"], ["env", "Environment", "🌍"]]) { const gs = (b.gangs || []).filter(g => S.gangs[g] && roleOf(b, g) === k); if (gs.length) L.push(`${ic} ${l}: ${gs.map(gn).join(", ")}`); }
+  { const gs = (b.gangs || []).filter(g => S.gangs[g] && g !== ENV && roleOf(b, g) === "npc"); if (gs.length) L.push(`💀 NPC: ${gs.map(gn).join(", ")}`); }
+  if ((b.gangs || []).includes(ENV)) L.push(`🌍 There are dangerous environmental hazards present in this match${hazardList().length ? `: ${hazardList().map(f => f.name).join(", ")}` : ""}`);
   if (isConflict(b)) L.push(`Campaign phase: ${PHASES[battlePhase(b)]}`);
   if (isConflict(b) && S.territories[b.stake]) { const tr = S.territories[b.stake], so = outsetOwner(b); L.push(`Territory at stake (outset of battle): ${so ? gName(so) + " holds " + tr.name : tr.name + " is unclaimed"}${stakeEffectText(tr) ? " – " + stakeEffectText(tr) : ""}`); }
   { const ps = prioSummary(b, gn); if (ps) L.push(`Won priority: ${ps}`); }
