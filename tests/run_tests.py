@@ -1317,7 +1317,7 @@ def t_action_groups():
     Desperation, Vehicle (with the new Rams), Misc. (Hazard is only for hazards). Rams can be logged and gives XP like other attacks."""
     out = []
     want = [['Melee', ['Fights', 'Charges', 'Coup de Grâce']], ['Shooting', ['Shoots', 'Overwatches']], ['Tactical', ['Assists', 'Controls Objective', 'Interacts with', 'Medicates']],
-            ['Desperation', ['Falls On', 'Crushes']], ['Vehicle', ['Runs Over', 'Rams']], ['Misc.', ['Other']]]
+            ['Desperation', ['Falls On', 'Crushes', 'Takes a nerve test']], ['Vehicle', ['Runs Over', 'Rams']], ['Misc.', ['Other']]]
     pg = page('claude')
     bid = pg.evaluate("Object.keys(S.battles).find(id => !isPC(S.battles[id]) && newXpRules(S.battles[id]) && (S.battles[id].events || []).length)")
     pg.evaluate('id => { S.tab = "battles"; S.sel = id; S.composer = null; render(); }', bid); pg.wait_for_timeout(200)
@@ -2803,6 +2803,47 @@ def t_select_all_part():
     return out
 
 
+def t_nerve_test():
+    """Desperation has "Takes a nerve test": the target is "Themselves", the result Stays cool or Suppressed, and neither gives XP
+    (in older battles too)."""
+    out = []
+    pg = page('claude')
+    bid = new_battle(pg)
+    b = "S.battles['%s']" % bid
+    grp = pg.evaluate("() => [...document.querySelectorAll('#c-action optgroup')].map(g => [g.label, [...g.children].map(o => o.textContent)]).find(g => g[0] === 'Desperation')")
+    if not grp or grp[1][-1] != 'Takes a nerve test': out.append(f'Desperation: {grp}'); close(pg); return out
+    by = pg.evaluate(f"() => participants({b}).find(id => FIDX[id].gang === 'kyn' && canEarnXp(id))")
+    pg.select_option('#c-by', by); pg.wait_for_timeout(1400)
+    pg.select_option('#c-action', 'Nerve Test'); pg.wait_for_timeout(1400)
+    if pg.query_selector('#c-target'): out.append('a target list for a nerve test')
+    if pg.evaluate("() => document.querySelector('.composer .c-tg')?.innerText.trim()") != 'Themselves': out.append('target not Themselves')
+    res = pg.eval_on_selector_all('#c-result option', 'els => els.map(e => e.value).filter(Boolean)')
+    if res != ['Stays cool', 'Suppressed']: out.append(f'results {res}')
+    for r in res:
+        pg.select_option('#c-result', r); pg.wait_for_timeout(1400)
+        pv = pg.evaluate("() => document.querySelector('.composer .c-xp .tag')?.textContent")
+        if pv != '0 XP': out.append(f'{r} preview {pv}')
+    pg.click('[data-act=addEvent]'); pg.wait_for_timeout(400)
+    e = pg.evaluate(f"() => {b}.events.at(-1)")
+    if not e or e['action'] != 'Nerve Test' or e['target'] != '' or e['by'] != by or e['result'] != 'Suppressed': out.append(f'logged {e}')
+    else:
+        if pg.evaluate(f"() => document.querySelector('[data-ev=\"{e['id']}\"] .c-tg')?.innerText.trim()") != 'Themselves': out.append('logged row target not Themselves')
+        x = pg.evaluate(f"() => eventXp({b}.events.at(-1), {b})")
+        if x['xp'] != 0 or 'nerve' not in x.get('why', ''): out.append(f'xp {x}')
+        rr = pg.eval_on_selector_all(f"#ev-{e['id']}-result option", 'els => els.map(e => e.value).filter(Boolean)')
+        if rr != ['Stays cool', 'Suppressed']: out.append(f'logged row results {rr}')
+    # switching a logged Shoots row to a nerve test clears its target
+    t = pg.evaluate(f"() => participants({b}).find(id => FIDX[id].gang === 'fangs')")
+    pg.evaluate(f"([f, t]) => {{ const bb = {b}; bb.events.push({{ id: 'e-s', action: 'Shoot', by: f, target: t, result: 'Seriously Injured', xp: null, bonus: null, note: '' }}); touch(bb); render(); }}", [by, t]); pg.wait_for_timeout(300)
+    pg.select_option('#ev-e-s-action', 'Nerve Test'); pg.wait_for_timeout(1500)
+    e2 = pg.evaluate(f"() => {b}.events.find(e => e.id === 'e-s')")
+    if e2['target'] or e2['result'] not in ('Stays cool', 'Suppressed'): out.append(f'switched row {e2}')
+    old = pg.evaluate("() => [actionsFor({ date: '2026-10-01' }, null, false).includes('Nerve Test'), resultsFor({ date: '2026-10-01' }, null, 'Nerve Test')]")
+    if old != [True, ['Stays cool', 'Suppressed']]: out.append(f'older battle {old}')
+    out += pg.errors; close(pg)
+    return out
+
+
 TESTS = {'syntax': t_syntax, 'equipment': t_equipment, 'every-view': t_every_view, 'injection': t_injection,
          'typing-during-save': t_typing_during_save, 'two-editors': t_two_editors, 'critical-injury': t_critical_injury,
          'map-setup': t_map_setup, 'missing-gang': t_missing_gang, 'log-record-purchases': t_log_record_purchases, 'laptop-build': t_laptop_build,
@@ -2822,7 +2863,7 @@ TESTS = {'syntax': t_syntax, 'equipment': t_equipment, 'every-view': t_every_vie
          'avail-note-spacing': t_avail_note_spacing, 'unavailable-chips': t_unavailable_chips,
          'history-out': t_history_out, 'wounded': t_wounded, 'medicate-recovery': t_medicate_recovery,
          'medicate-targets': t_medicate_targets, 'priority-picker': t_priority_picker,
-         'beasts-go-with-owner': t_beasts_go_with_owner, 'gang-tactics': t_gang_tactics, 'gang-box-player': t_gang_box_player, 'location-icons': t_location_icons, 'xp-log-zero': t_xp_log_zero, 'add-row-fresh': t_add_row_fresh, 'themselves-aligned': t_themselves_aligned, 'xp-box-steady': t_xp_box_steady, 'injury-dice': t_injury_dice, 'ooa-off-table': t_ooa_off_table, 'dice-fields': t_dice_fields, 'dice-2d6': t_dice_2d6, 'prebattle-order': t_prebattle_order, 'select-keys': t_select_keys, 'rolltype-keys': t_rolltype_keys, 'dice-random': t_dice_random, 'treach-groups': t_treach_groups, 'preview-all': t_preview_all, 'treach-66': t_treach_66, 'rules-field': t_rules_field, 'hazards': t_hazards, 'action-results': t_action_results, 'select-all-part': t_select_all_part}
+         'beasts-go-with-owner': t_beasts_go_with_owner, 'gang-tactics': t_gang_tactics, 'gang-box-player': t_gang_box_player, 'location-icons': t_location_icons, 'xp-log-zero': t_xp_log_zero, 'add-row-fresh': t_add_row_fresh, 'themselves-aligned': t_themselves_aligned, 'xp-box-steady': t_xp_box_steady, 'injury-dice': t_injury_dice, 'ooa-off-table': t_ooa_off_table, 'dice-fields': t_dice_fields, 'dice-2d6': t_dice_2d6, 'prebattle-order': t_prebattle_order, 'select-keys': t_select_keys, 'rolltype-keys': t_rolltype_keys, 'dice-random': t_dice_random, 'treach-groups': t_treach_groups, 'preview-all': t_preview_all, 'treach-66': t_treach_66, 'rules-field': t_rules_field, 'hazards': t_hazards, 'action-results': t_action_results, 'select-all-part': t_select_all_part, 'nerve-test': t_nerve_test}
 
 failed = 0
 for name, fn in TESTS.items():
