@@ -731,6 +731,7 @@ td.total { font-weight: 600; color: var(--ok); }
 .eq-tip-tab tbody th { text-align: left; font-family: var(--font-body); font-size: .8rem; text-transform: none; letter-spacing: 0; color: var(--ink); font-weight: 600; }
 .eq-tip-tab td.tr { text-align: left; white-space: normal; min-width: 140px; }
 .eq-tip-star { font-size: .8rem; border-top: 1px solid var(--line); padding-top: 5px; }
+.eq-has.eq-lite { text-decoration: none; }   /* names in the weapon tables: hover for where to buy, without the underline */
 .eq-tip-sub { color: var(--muted); font-size: .76rem; margin-top: -4px; }
 #eq-tip ul { margin: 0; padding-left: 18px; display: grid; gap: 3px; }
 #eq-tip.is-trait { max-width: min(460px, calc(100vw - 16px)); }
@@ -5967,12 +5968,12 @@ function eqWhere(it) {
 }
 /* Hover (or keyboard focus) card for an item: its profile as a small table in the same scheme as the weapon tables (every
    cell boxed, titles a shade darker), or its rules, then where it can be bought. */
-function eqTipHtml(it, label) {
+function eqTipHtml(it, label, lite) {
   const cells = p => `<td>${eqDash(p.sr)}</td><td>${eqDash(p.lr)}</td><td>${eqDash(p.str)}</td><td>${eqDash(p.ap)}</td><td>${eqDash(p.l)}</td><td class="tr">${p.traits.length ? esc(p.traits.join(", ")) : "–"}</td>`;
   let rows = it.profile ? `<tr><th scope="row">${esc(eqName(it))}</th>${cells(it.profile)}</tr>` : "";
   for (const pt of it.parts || []) rows += `<tr><th scope="row">${esc(pt.role)}${pt.name ? `: ${esc(pt.name)}` : ""}</th>${cells(pt.profile)}</tr>`;
   for (const m of it.modes || []) rows += `<tr><th scope="row">${esc(m.name)}</th>${cells(m.profile)}</tr>`;
-  const body = rows ? `<table class="eq-tip-tab"><thead><tr><th>Weapon</th><th>SR</th><th>LR</th><th>Str</th><th>AP</th><th>L</th><th>Traits</th></tr></thead><tbody>${rows}</tbody></table>`
+  const body = lite ? "" : rows ? `<table class="eq-tip-tab"><thead><tr><th>Weapon</th><th>SR</th><th>LR</th><th>Str</th><th>AP</th><th>L</th><th>Traits</th></tr></thead><tbody>${rows}</tbody></table>`
     : [...(it.rules || []).map(r => `<p>${esc(r)}</p>`), ...(it.variants || []).map(v => `<p><strong>${esc(v.name)}:</strong> ${esc(v.rules.join(" "))}</p>`)].join("");
   const where = eqWhere(it);
   return `<div class="eq-tip-name">${esc(eqName(it))}</div>${body}${where ? `<div class="eq-tip-where">${where.split("\n").map(esc).join("<br>")}</div>` : ""}${eqStarred(it, label) ? `<div class="eq-tip-star">${esc(STAR_NOTE)}</div>` : ""}`;
@@ -5985,7 +5986,7 @@ function traitTipHtml(tr) {
 function eqTipShow(el) {
   const tr = el.dataset.trait ? traitOf(el.dataset.trait) : null, it = tr ? null : eqItem(el.dataset.tip); if (!tr && !it) return;
   let tip = $("#eq-tip"); if (!tip) { tip = document.createElement("div"); tip.id = "eq-tip"; tip.setAttribute("role", "tooltip"); document.body.append(tip); }
-  tip.innerHTML = tr ? traitTipHtml(tr) : eqTipHtml(it, el.textContent); tip.classList.toggle("is-trait", !!tr); tip.hidden = false; el.setAttribute("aria-describedby", "eq-tip");
+  tip.innerHTML = tr ? traitTipHtml(tr) : eqTipHtml(it, el.textContent, !!el.dataset.lite); tip.classList.toggle("is-trait", !!tr); tip.hidden = false; el.setAttribute("aria-describedby", "eq-tip");
   const r = el.getBoundingClientRect(), w = tip.offsetWidth, h = tip.offsetHeight;
   const left = Math.max(8, Math.min(r.left, innerWidth - w - 8)), below = r.bottom + 6 + h <= innerHeight - 8;
   tip.style.left = left + "px"; tip.style.top = (below ? r.bottom + 6 : Math.max(8, r.top - h - 6)) + "px";
@@ -6009,7 +6010,7 @@ function eqWeaponRows(it, ctx) {
   const q = eqQ(it), cells = p => p ? `<td class="st">${eqDash(p.sr)}</td><td class="st">${eqDash(p.lr)}</td><td class="st">${eqDash(p.str)}</td><td class="st">${eqDash(p.ap)}</td><td class="st">${eqDash(p.l)}</td><td>${p.traits.length ? eqTraitsHtml(p.traits) : "–"}</td>`
     : `<td class="st">–</td><td class="st">–</td><td class="st">–</td><td class="st">–</td><td class="st">–</td><td>–</td>`;
   const cr = ctx === "ref" ? "–" : it.tradingPost?.credits, tp = ctx === "ref" ? "E" : it.tradingPost?.tp;
-  let h = `<tr class="eq-main" data-q="${q}"><th scope="row" title="${esc(withStar(eqWhere(it), it))}">${esc(eqName(it))}</th>${cells(it.profile)}<td class="num">${eqCr(cr)}</td><td class="st">${eqTp(tp)}</td></tr>`;
+  let h = `<tr class="eq-main" data-q="${q}"><th scope="row"><span class="eq-has eq-lite" tabindex="0" data-tip="${esc(it.id)}" data-lite="1">${esc(eqName(it))}</span></th>${cells(it.profile)}<td class="num">${eqCr(cr)}</td><td class="st">${eqTp(tp)}</td></tr>`;
   for (const pt of it.parts || []) h += `<tr class="eq-sub" data-q="${q}"><th scope="row">– ${esc(pt.role.toLowerCase())}${pt.name ? `: ${esc(pt.name)}` : ""}</th>${cells(pt.profile)}<td class="num">–</td><td class="st">–</td></tr>`;
   for (const m of it.modes || []) h += `<tr class="eq-sub" data-q="${q}"><th scope="row">– ${esc(m.name)}</th>${cells(m.profile)}<td class="num">${eqCr(m.credits)}</td><td class="st">${eqTp(m.tp)}</td></tr>`;
   return h;

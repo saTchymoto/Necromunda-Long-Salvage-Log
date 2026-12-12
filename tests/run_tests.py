@@ -185,12 +185,19 @@ def t_equipment():
     # Weapons with a * (two weapon slots): every hover over them ends with that, on its own line; others don't say it
     NOTE = 'This weapon takes up two weapon slots instead of one.'
     pg2.evaluate("() => { S.eqView = 'tp'; render(); }"); pg2.wait_for_timeout(250)
-    ths = pg2.evaluate("() => [...document.querySelectorAll('#view .eq-weap tr.eq-main th[scope=row]')].map(th => [th.textContent.trim(), th.title])")
-    starred = [t for t in ths if t[0].endswith('*')]
+    names = pg2.query_selector_all('#view .eq-weap tr.eq-main th[scope=row] .eq-has[data-tip]')
+    if len(names) != len(pg2.query_selector_all('#view .eq-weap tr.eq-main th[scope=row]')): out.append('weapon table names without a hover card')
+    starred = [n for n in names if n.text_content().strip().endswith('*')]
     if not starred: out.append('no starred weapons in the Trading Post tables')
-    for name, title in starred:
-        if not title.endswith('\n' + NOTE) and title != NOTE: out.append(f'{name} hover: {title!r}')
-    if [n for n, t in ths if not n.endswith('*') and NOTE in t]: out.append('unstarred weapons say they take two slots')
+    for el in [starred[0], starred[-1]] if starred else []:
+        el.scroll_into_view_if_needed(); el.hover(); pg2.wait_for_timeout(150)
+        card = pg2.evaluate("""() => { const t = document.getElementById('eq-tip'), kids = [...t.children], line = e => getComputedStyle(e).borderTopStyle !== 'none' && getComputedStyle(e).borderTopWidth !== '0px';
+          return { hidden: t.hidden, last: kids.at(-1)?.textContent, lastLine: line(kids.at(-1)), where: kids.at(-2)?.className, whereLine: line(kids.at(-2)), table: !!t.querySelector('table') }; }""")
+        if card['hidden'] or card['last'] != NOTE or not card['lastLine'] or card['where'] != 'eq-tip-where' or not card['whereLine'] or card['table']: out.append(f'{el.text_content()} card {card}')
+        pg2.mouse.move(2, 2); pg2.wait_for_timeout(100)
+    plain = next(n for n in names if not n.text_content().strip().endswith('*')); plain.scroll_into_view_if_needed(); plain.hover(); pg2.wait_for_timeout(150)
+    if NOTE in pg2.evaluate("() => document.getElementById('eq-tip').innerText"): out.append('unstarred weapons say they take two slots')
+    pg2.mouse.move(2, 2)
     gl = pg2.evaluate("() => EQUIPMENT.gangLists.find(g => g.list.ranged.some(gr => gr.entries.some(e => eqItem(e.item).star)))?.id")
     pg2.evaluate(f"() => {{ S.eqView = '{gl}'; render(); }}"); pg2.wait_for_timeout(250)
     hs = pg2.query_selector_all('#view .eq-list .eq-has[data-tip]')
