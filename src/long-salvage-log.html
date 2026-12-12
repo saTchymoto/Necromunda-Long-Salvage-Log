@@ -689,8 +689,17 @@ td.total { font-weight: 600; color: var(--ok); }
 .eq-list td { padding: 4px 6px; }
 .eq-lgroup th { padding: 10px 6px 3px; color: var(--muted); }
 .eq-restr { font-size: .8rem; }
-.sk-tables { display: flex; flex-wrap: wrap; gap: 14px; }
-.sk-tables > .table-wrap { max-width: 100%; }
+.sk-intro-body { display: flex; gap: 18px; align-items: flex-start; flex-wrap: wrap; }
+.sk-intro-main { display: grid; gap: 10px; flex: 1 1 min(520px, 100%); min-width: 0; max-width: 100%; }
+.sk-filter { flex: 0 0 200px; display: grid; gap: 6px; align-content: start; padding-left: 16px; border-left: 1px solid var(--line); }
+.sk-filter h3 { margin: 0; font-size: .9rem; }
+.sk-filter-note { margin: 0; font-size: .78rem; }
+@media (max-width: 760px) { .sk-filter { flex-basis: 100%; padding-left: 0; border-left: 0; } }
+.sk-item.sk-off { visibility: hidden; }   /* filtered out: keeps its place, so nothing shifts */
+.sk-d6 td.sk-off a { visibility: hidden; }
+.sk-none { margin: 0; font-size: .86rem; }
+.sk-tables { display: flex; flex-wrap: wrap; gap: 14px; min-width: 0; }
+.sk-tables > .table-wrap { max-width: 100%; min-width: 0; }
 @media (max-width: 420px) { .sk-d6 th, .sk-d6 td { padding: 4px 6px; } }
 .sk-d6 { border-collapse: collapse; font-size: .86rem; }
 .sk-d6 th, .sk-d6 td { border: 1px solid var(--line); padding: 4px 10px; text-align: center; }
@@ -6013,24 +6022,27 @@ function skillCard(sk, st) {
   const w = sk.weapon ? `<div class="table-wrap"><table class="sk-weap"><thead><tr><th>Weapon</th><th>SR</th><th>LR</th><th>Str</th><th>AP</th><th>L</th><th>Traits</th></tr></thead>
       <tbody><tr><td>${esc(sk.weapon.name)}</td><td>${esc(sk.weapon.sr)}</td><td>${esc(sk.weapon.lr)}</td><td>${esc(sk.weapon.str)}</td><td>${esc(sk.weapon.ap)}</td><td>${esc(sk.weapon.l)}</td><td>${esc(sk.weapon.traits)}</td></tr></tbody></table></div>` : "";
   const q = eqNorm([sk.name, st.name, sk.who, ...sk.rules, ...(sk.actions || []).flatMap(a => [a.name, a.text]), sk.weapon?.traits || ""].join(" "));
-  return `<article class="eq-item sk-item" id="sk-${sk.id}" data-q="${esc(q)}"><div class="eq-item-head">${sk.n ? `<span class="mono muted">${sk.n}.</span>` : ""}<strong>${esc(sk.name)}</strong><span class="tag zero">${esc(sk.who)}</span></div>
+  return `<article class="eq-item sk-item" id="sk-${sk.id}" data-q="${esc(q)}" data-models="${esc(sk.models.join(" "))}"><div class="eq-item-head">${sk.n ? `<span class="mono muted">${sk.n}.</span>` : ""}<strong>${esc(sk.name)}</strong><span class="tag zero">${esc(sk.who)}</span></div>
     ${sk.rules.map(p => `<p>${esc(p)}</p>`).join("")}${acts}${w}</article>`;
 }
 function renderSkills() {
   if (!SKILLS.sets) return `<div class="empty">The skills list didn't load.</div>`;
   const rolled = SKILLS.sets.filter(st => !st.inherent);
   const table = sets => `<table class="sk-d6"><thead><tr><th>D6</th>${sets.map(st => `<th>${esc(st.name)}</th>`).join("")}</tr></thead>
-    <tbody>${[1, 2, 3, 4, 5, 6].map(n => `<tr><td class="mono">${n}</td>${sets.map(st => { const sk = st.skills.find(x => x.n === n); return `<td>${sk ? `<a href="#sk-${sk.id}" data-act="eqJump" data-id="sk-${sk.id}">${esc(sk.name)}</a>` : ""}</td>`; }).join("")}</tr>`).join("")}</tbody></table>`;
+    <tbody>${[1, 2, 3, 4, 5, 6].map(n => `<tr><td class="mono">${n}</td>${sets.map(st => { const sk = st.skills.find(x => x.n === n); return `<td${sk ? ` data-models="${esc(sk.models.join(" "))}"` : ""}>${sk ? `<a href="#sk-${sk.id}" data-act="eqJump" data-id="sk-${sk.id}">${esc(sk.name)}</a>` : ""}</td>`; }).join("")}</tr>`).join("")}</tbody></table>`;
   return `<div class="eq sk">
     <div class="toolbar eq-top"><p class="muted eq-jump" style="margin:0">${SKILLS.sets.map(st => `<a href="#sks-${st.id}" data-act="eqJump" data-id="sks-${st.id}">${esc(st.name)}</a>`).join(" · ")}</p>
       <label class="eq-search"><span class="sr-only">Search skills</span><input type="search" id="sk-q" placeholder="Search skills and rules" value="${esc(S.skQ || "")}" autocomplete="off"></label></div>
     <p class="muted eq-note">From NecroRAW, version ${esc(SKILLS.version)}: ${esc(SKILLS.source)}.</p>
     <section class="block eq-sec sk-intro"><div class="block-head"><h2>Skills</h2><span class="rule-src">${esc(SKILLS.source)}</span></div>
-      ${SKILLS.intro.map(p => `<p class="eq-grule">${esc(p)}</p>`).join("")}
-      <div class="sk-tables"><div class="table-wrap">${table(rolled.slice(0, 3))}</div><div class="table-wrap">${table(rolled.slice(3, 6))}</div></div></section>
+      <div class="sk-intro-body"><div class="sk-intro-main">${SKILLS.intro.map(p => `<p class="eq-grule">${esc(p)}</p>`).join("")}
+        <div class="sk-tables"><div class="table-wrap">${table(rolled.slice(0, 3))}</div><div class="table-wrap">${table(rolled.slice(3, 6))}</div></div></div>
+        <div class="sk-filter" role="group" aria-labelledby="sk-filter-h"><h3 id="sk-filter-h">Filter</h3>
+          <div class="chips">${[["walker", "Walker"], ["vehicle", "Vehicle"]].map(([k, l]) => `<button class="chip" data-act="skTag" data-id="${k}" aria-pressed="${(S.skTags || []).includes(k)}">${l}</button>`).join("")}</div>
+          <p class="muted sk-filter-note">${(S.skTags || []).length ? `Showing only the skills a ${esc(S.skTags.map(t => t[0].toUpperCase() + t.slice(1)).join(" or "))} may use.` : "Pick one to show only the skills it may use."}</p></div></div></section>
     <div class="eq-empty empty" hidden>No skill matches that search.</div>
     ${SKILLS.sets.map(st => `<section class="block eq-sec" id="sks-${st.id}" data-eqsec><div class="block-head"><h2>${esc(st.name)}</h2><span class="rule-src">${st.inherent ? "Inherent skills" : `Skill Set · ${st.skills.length} skills`}</span></div>
-      <div class="eq-gear">${st.skills.map(sk => skillCard(sk, st)).join("")}</div></section>`).join("")}
+      <div class="eq-gear">${st.skills.map(sk => skillCard(sk, st)).join("")}</div><p class="muted sk-none" hidden>No ${esc(st.name)} skills for the chosen models.</p></section>`).join("")}
   </div>`;
 }
 function skFilter() {
@@ -6041,6 +6053,16 @@ function skFilter() {
   for (const sec of root.querySelectorAll("[data-eqsec]")) { const on = !words.length || !!sec.querySelector("[data-q]:not([hidden])"); sec.hidden = !on; shown += on; }
   root.querySelector(".eq-empty").hidden = shown > 0;
   root.querySelector(".sk-intro").hidden = !!words.length;
+  /* Walker / Vehicle tags: skills not usable by any chosen kind of model go blank but keep their place (cards and the D6
+     tables alike); a set with nothing left shows a line saying so instead of its cards. */
+  const tags = S.skTags || [], fits = el => !tags.length || tags.some(t => (el.dataset.models || "").split(" ").includes(t));
+  for (const c of root.querySelectorAll(".sk-item")) c.classList.toggle("sk-off", !fits(c));
+  for (const td of root.querySelectorAll(".sk-d6 td[data-models]")) td.classList.toggle("sk-off", !fits(td));
+  for (const sec of root.querySelectorAll("[data-eqsec]")) {
+    const none = !!tags.length && !sec.querySelector(".sk-item:not(.sk-off)");
+    sec.querySelector(".eq-gear").hidden = none;
+    const note = sec.querySelector(".sk-none"); if (note) note.hidden = !none;
+  }
 }
 document.addEventListener("input", ev => { if (ev.target.id === "sk-q") { S.skQ = ev.target.value; skFilter(); } });
 /* Search: hide rows, then groups and sections with nothing left, without redrawing the page. */
@@ -7005,6 +7027,7 @@ function act(a, el) {
     case "rollD66": { const i = b.injuries.find(x => x.id === id); i.roll = "" + d6() + d6(); i.result = ""; touch(b); render(); return; }
     case "rollEscape": { const i = b.injuries.find(x => x.id === id); i.escape = "" + d6(); if (escapeOf(i)?.[2] !== "Ransomed") { i.ransomD6 = ""; i.ransomPaid = ""; } touch(b); render(); return; }
     case "eqView": S.eqView = id; render(); return;
+    case "skTag": { const t = new Set(S.skTags || []); t.has(id) ? t.delete(id) : t.add(id); S.skTags = [...t]; render(); $(`#view [data-act="skTag"][data-id="${id}"]`)?.focus(); return; }
     case "eqJump": { document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" }); return; }
     case "rollMed": { const i = b.injuries.find(x => x.id === id), k = el.dataset.k === "medD6b" ? "medD6b" : "medD6"; i[k] = "" + d6(); if (k === "medD6" && medResult(injMed(i))?.row?.[2] !== "Stabilised") i.medD6b = ""; touch(b); render(); return; }
     case "rollRansom": { const i = b.injuries.find(x => x.id === id); i.ransomD6 = "" + d6(); touch(b); render(); return; }

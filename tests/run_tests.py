@@ -3036,6 +3036,32 @@ def t_skills():
     # D6 table links jump to the skill
     pg.click('.sk-d6 a[data-id="sk-munitioneer"]'); pg.wait_for_timeout(700)
     if not pg.evaluate("() => { const r = document.getElementById('sk-munitioneer').getBoundingClientRect(); return r.top >= -2 && r.top < innerHeight; }"): out.append('table link did not jump')
+    # Walker / Vehicle filter (right of the intro): others go blank in place, also in the D6 tables
+    if pg.eval_on_selector_all('#view .sk-intro .sk-filter [data-act=skTag]', 'els => els.map(e => e.textContent)') != ['Walker', 'Vehicle'] or pg.text_content('#sk-filter-h') != 'Filter': out.append('filter tags')
+    fpos = lambda: pg.evaluate("() => { const r = document.querySelector('.sk-filter').getBoundingClientRect(), m = document.querySelector('.sk-intro-main').getBoundingClientRect(); return r.left > m.right - 1; }")
+    if not fpos(): out.append('filter not to the right')
+    def shown():
+        return pg.evaluate("() => [...document.querySelectorAll('.sk-item')].filter(e => getComputedStyle(e).visibility !== 'hidden' && !e.closest('[hidden]')).map(e => e.id.slice(3))")
+    def table():
+        return pg.evaluate("() => [...document.querySelectorAll('.sk-d6 td a')].filter(a => getComputedStyle(a).visibility !== 'hidden').map(a => a.textContent)")
+    for tags in (['walker'], ['vehicle'], ['walker', 'vehicle']):
+        for t in tags: pg.click(f'#view [data-act=skTag][data-id={t}]'); pg.wait_for_timeout(150)
+        want = [s['id'] for st in data['sets'] for s in st['skills'] if any(t in s['models'] for t in tags)]
+        if shown() != want: out.append(f'{tags}: shown {shown()}')
+        wt = [s['name'] for st in data['sets'] if not st.get('inherent') for s in st['skills'] if any(t in s['models'] for t in tags)]
+        if sorted(table()) != sorted(wt): out.append(f'{tags}: table {table()}')
+        if not all(pg.evaluate(f"t => document.querySelector('[data-act=skTag][data-id=' + t + ']').getAttribute('aria-pressed') === 'true'", t) for t in tags): out.append('tag not pressed')
+        for t in tags: pg.click(f'#view [data-act=skTag][data-id={t}]'); pg.wait_for_timeout(150)
+    # within a set, cards keep their places (Walker: Agility keeps Catfall in slot 1 and Mighty Leap in slot 4)
+    pg.click('#view [data-act=skTag][data-id=walker]'); pg.wait_for_timeout(150)
+    ag = pg.evaluate("() => { const r = id => document.getElementById(id).getBoundingClientRect(); return [r('sk-catfall').left, r('sk-mighty-leap').left, r('sk-clamber').left] }")
+    pg.click('#view [data-act=skTag][data-id=walker]'); pg.wait_for_timeout(150)
+    ag2 = pg.evaluate("() => { const r = id => document.getElementById(id).getBoundingClientRect(); return [r('sk-catfall').left, r('sk-mighty-leap').left, r('sk-clamber').left] }")
+    if ag != ag2: out.append(f'cards moved when filtered: {ag} vs {ag2}')
+    pg.click('#view [data-act=skTag][data-id=walker]'); pg.wait_for_timeout(150)
+    if not pg.evaluate("() => !document.querySelector('#sks-brawn .sk-none').hidden && document.querySelector('#sks-brawn .eq-gear').hidden"): out.append('Brawn (no Walker skills) not noted')
+    pg.click('#view [data-act=skTag][data-id=walker]'); pg.wait_for_timeout(150)
+    if len(shown()) != 39 or len(table()) != 36: out.append('clearing the filter did not bring everything back')
     # lookup for later use
     look = pg.evaluate("() => [skill('Catfall')?.set, skill('two-weapon fighter')?.id, skill('Hit & Run')?.setName, skill('nope')]")
     if look != ['agility', 'two-weapon-fighter', 'Inherent', None]: out.append(f'lookup {look}')
