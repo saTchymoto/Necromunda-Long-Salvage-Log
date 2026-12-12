@@ -3019,6 +3019,13 @@ def t_skills():
     if any(b.startswith('none') or b.endswith(' 0px') for b in box): out.append(f'action not boxed all round: {box}')
     cells = pg.evaluate("() => [...document.querySelectorAll('#sk-headbutt .sk-weap th, #sk-headbutt .sk-weap td')].map(e => { const c = getComputedStyle(e); return ['Top','Right','Bottom','Left'].every(k => c['border' + k + 'Style'] !== 'none' && c['border' + k + 'Width'] !== '0px'); })")
     if not cells or not all(cells): out.append('weapon profile cells lack full borders')
+    shades = pg.evaluate("""() => { const bg = e => getComputedStyle(e).backgroundColor, card = document.getElementById('sk-sprint'), hb = document.getElementById('sk-headbutt');
+      return { card: bg(card), act: bg(card.querySelector('.sk-act')), sunk: getComputedStyle(document.documentElement).getPropertyValue('--sunk').trim(),
+               th: bg(hb.querySelector('.sk-weap thead th')), td: bg(hb.querySelector('.sk-weap tbody td')), hbcard: bg(hb) }; }""")
+    lum = lambda c: sum(int(x) for x in re.findall(r'\d+', c)[:3])
+    if not lum(shades['act']) < lum(shades['card']): out.append(f'action box not darker than its card: {shades}')
+    if not lum(shades['th']) < lum(shades['hbcard']): out.append(f'weapon titles not darker: {shades}')
+    if shades['td'] not in ('rgba(0, 0, 0, 0)', 'transparent', shades['hbcard']): out.append(f'weapon profile row changed shade: {shades}')
     # search
     pg.fill('#sk-q', 'suppressed agility'); pg.wait_for_timeout(200)
     vis = pg.eval_on_selector_all('#view .sk-item:not([hidden]) strong', 'els => els.map(e => e.textContent)')

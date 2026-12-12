@@ -697,9 +697,10 @@ td.total { font-weight: 600; color: var(--ok); }
 .sk-d6 td:first-child, .sk-d6 th:first-child { color: var(--muted); }
 .sk-d6 a { color: var(--ink); text-decoration: none; }
 .sk-d6 a:hover { text-decoration: underline; }
-.sk-act { padding: 6px 9px; border: 1px solid var(--line); border-radius: var(--r); background: var(--bg); }
+.sk-act { padding: 6px 9px; border: 1px solid var(--line); border-radius: var(--r); background: var(--sunk); }   /* a shade off the card */
 .sk-weap { font-size: .82rem; border-collapse: collapse; }
 .sk-weap th, .sk-weap td { padding: 3px 6px; border: 1px solid var(--line); text-align: left; }
+.sk-weap thead th { background: var(--sunk); }   /* titles a shade off; the profile row keeps the card's shade */
 .eq-has { text-decoration: underline dotted; text-underline-offset: 2px; cursor: help; }
 .rules .house h3 { font-size: 1rem; margin: 6px 0 0; }
 .rules .house p { margin: 0; }
