@@ -358,7 +358,7 @@ def t_munda_same_day():
 
 def views_of(pg):
     """Every view: the tabs, each gang page, each battle, and each gang's sheet of each post-cycle."""
-    v = [{'label': 'battle list', 'tab': 'battles'}] + [{'label': 'tab ' + t, 'tab': t} for t in ('territories', 'equipment', 'rules')]
+    v = [{'label': 'battle list', 'tab': 'battles'}] + [{'label': 'tab ' + t, 'tab': t} for t in ('territories', 'equipment', 'skills', 'rules')]
     for g in pg.evaluate('Object.keys(S.gangs)'):
         if g == 'env': v.append({'label': 'tab env', 'tab': 'env'}); continue
         npc = pg.evaluate('g => !!S.gangs[g].npc', g); v.append({'label': ('npcs/' if npc else 'gangs/') + g, 'tab': 'npcs' if npc else 'gangs', 'gangView': g})
@@ -624,7 +624,7 @@ def t_odd_records():
     a backup file. If the gang strip itself fails, the rest of the log still shows. Records of the right shape are untouched."""
     import copy
     out = []
-    views = "() => { const v = []; for (const t of ['battles','gangs','npcs','env','territories','stats','equipment','rules']) v.push([t, null]); for (const id of Object.keys(S.battles)) v.push(['battles', id]); return v; }"
+    views = "() => { const v = []; for (const t of ['battles','gangs','npcs','env','territories','stats','equipment','skills','rules']) v.push([t, null]); for (const id of Object.keys(S.battles)) v.push(['battles', id]); return v; }"
     def check(pg, label):
         if pg.evaluate('!S.loaded') or 'Loading the campaign log' in pg.inner_text('#view'): out.append(f'{label}: stuck on Loading'); return
         for t, sel in pg.evaluate(views):
@@ -1085,7 +1085,7 @@ def t_contrast():
     out = []
     for scheme in ('light', 'dark'):
         pg = page('claude'); pg.emulate_media(color_scheme=scheme); pg.evaluate('render()')
-        views = pg.evaluate("() => { const v = []; for (const t of ['battles','gangs','npcs','env','territories','equipment','rules']) v.push([t, null]); for (const id of Object.keys(S.battles)) v.push(['battles', id]); return v; }")
+        views = pg.evaluate("() => { const v = []; for (const t of ['battles','gangs','npcs','env','territories','equipment','skills','rules']) v.push([t, null]); for (const id of Object.keys(S.battles)) v.push(['battles', id]); return v; }")
         seen = {}
         for t, sel in views:
             pg.evaluate('([t, s]) => { S.tab = t; S.sel = s; render(); }', [t, sel]); pg.wait_for_timeout(60)
@@ -2989,6 +2989,49 @@ def t_dice_throw():
     return out
 
 
+def t_skills():
+    """Skills tab, right of Equipment: every skill from NecroRAW "Skills" (N26), the two D6 tables of the six Skill Sets,
+    each set's skills numbered with who may use them and their rules (Sprint/Heal Ally/Distribute Ammo as actions, the
+    Headbutt weapon profile), then the Inherent skills. Search narrows it. The list matches data/skills.json, and the app
+    can look a skill up by name or id for gangers and actions later."""
+    import json, re
+    out = []
+    data = json.load(open(os.path.join(ROOT, 'data', 'skills.json'), encoding='utf-8'))
+    pg = page('claude')
+    tabs = pg.eval_on_selector_all('#tabs [data-tab]', 'els => els.map(e => e.dataset.tab)')
+    if 'skills' not in tabs or tabs.index('skills') != tabs.index('equipment') + 1: out.append(f'tab order {tabs}')
+    if pg.text_content('#tab-skills').strip() != 'Skills': out.append('tab label')
+    pg.click('#tab-skills'); pg.wait_for_timeout(300)
+    if pg.evaluate("() => JSON.stringify(SKILLS)") != json.dumps(data, ensure_ascii=False, separators=(',', ':')): out.append('page and data/skills.json differ')
+    secs = pg.eval_on_selector_all('#view .sk section[data-eqsec] h2', 'els => els.map(e => e.textContent)')
+    if secs != ['Agility', 'Brawn', 'Combat', 'Cunning', 'Savant', 'Shooting', 'Inherent']: out.append(f'sections {secs}')
+    cards = pg.eval_on_selector_all('#view .sk-item', 'els => els.map(e => [e.querySelector("strong").textContent, e.querySelector(".tag").textContent])')
+    want = [(s['name'], s['who']) for st in data['sets'] for s in st['skills']]
+    if [tuple(c) for c in cards] != want or len(cards) != 39: out.append(f'{len(cards)} skill cards')
+    d6 = pg.eval_on_selector_all('#view .sk-d6', 'ts => ts.map(t => [...t.querySelectorAll("tr")].map(r => [...r.children].map(c => c.textContent.trim())))')
+    if d6[0][0] != ['D6', 'Agility', 'Brawn', 'Combat'] or d6[0][1] != ['1', 'Catfall', 'Bull Charge', 'Berserker'] or d6[1][6] != ['6', 'Overwatch', 'Munitioneer', 'Sharpshooter']: out.append(f'D6 tables {d6[0][:2]} {d6[1][-1:]}')
+    sprint = pg.inner_text('#sk-sprint')
+    if 'Sprint (Double):' not in sprint or 'two times their Initiative' not in sprint: out.append('Sprint action')
+    hb = pg.eval_on_selector_all('#sk-headbutt .sk-weap td', 'els => els.map(e => e.textContent)')
+    if hb != ['Headbutt', 'E', '-', 'S+1', '-', '1', 'Additional Attack (1), Melee']: out.append(f'Headbutt profile {hb}')
+    if 'Heal Ally (Single):' not in pg.inner_text('#sk-medicate'): out.append('Heal Ally action')
+    # search
+    pg.fill('#sk-q', 'suppressed agility'); pg.wait_for_timeout(200)
+    vis = pg.eval_on_selector_all('#view .sk-item:not([hidden]) strong', 'els => els.map(e => e.textContent)')
+    if vis != ['Catfall', 'Spring Up']: out.append(f'search found {vis}')
+    pg.fill('#sk-q', 'zzzz'); pg.wait_for_timeout(200)
+    if pg.evaluate("() => document.querySelector('.sk .eq-empty').hidden"): out.append('no "nothing matches" note')
+    pg.fill('#sk-q', ''); pg.wait_for_timeout(200)
+    # D6 table links jump to the skill
+    pg.click('.sk-d6 a[data-id="sk-munitioneer"]'); pg.wait_for_timeout(700)
+    if not pg.evaluate("() => { const r = document.getElementById('sk-munitioneer').getBoundingClientRect(); return r.top >= -2 && r.top < innerHeight; }"): out.append('table link did not jump')
+    # lookup for later use
+    look = pg.evaluate("() => [skill('Catfall')?.set, skill('two-weapon fighter')?.id, skill('Hit & Run')?.setName, skill('nope')]")
+    if look != ['agility', 'two-weapon-fighter', 'Inherent', None]: out.append(f'lookup {look}')
+    out += pg.errors; close(pg)
+    return out
+
+
 TESTS = {'syntax': t_syntax, 'equipment': t_equipment, 'every-view': t_every_view, 'injection': t_injection,
          'typing-during-save': t_typing_during_save, 'two-editors': t_two_editors, 'critical-injury': t_critical_injury,
          'map-setup': t_map_setup, 'missing-gang': t_missing_gang, 'log-record-purchases': t_log_record_purchases, 'laptop-build': t_laptop_build,
@@ -3008,7 +3051,7 @@ TESTS = {'syntax': t_syntax, 'equipment': t_equipment, 'every-view': t_every_vie
          'avail-note-spacing': t_avail_note_spacing, 'unavailable-chips': t_unavailable_chips,
          'history-out': t_history_out, 'wounded': t_wounded, 'medicate-recovery': t_medicate_recovery,
          'medicate-targets': t_medicate_targets, 'priority-picker': t_priority_picker,
-         'beasts-go-with-owner': t_beasts_go_with_owner, 'gang-tactics': t_gang_tactics, 'gang-box-player': t_gang_box_player, 'location-icons': t_location_icons, 'xp-log-zero': t_xp_log_zero, 'add-row-fresh': t_add_row_fresh, 'themselves-aligned': t_themselves_aligned, 'xp-box-steady': t_xp_box_steady, 'injury-dice': t_injury_dice, 'ooa-off-table': t_ooa_off_table, 'dice-fields': t_dice_fields, 'dice-2d6': t_dice_2d6, 'prebattle-order': t_prebattle_order, 'select-keys': t_select_keys, 'rolltype-keys': t_rolltype_keys, 'dice-random': t_dice_random, 'treach-groups': t_treach_groups, 'preview-all': t_preview_all, 'treach-66': t_treach_66, 'rules-field': t_rules_field, 'hazards': t_hazards, 'action-results': t_action_results, 'select-all-part': t_select_all_part, 'nerve-test': t_nerve_test, 'prio-multi': t_prio_multi, 'dice-throw': t_dice_throw}
+         'beasts-go-with-owner': t_beasts_go_with_owner, 'gang-tactics': t_gang_tactics, 'gang-box-player': t_gang_box_player, 'location-icons': t_location_icons, 'xp-log-zero': t_xp_log_zero, 'add-row-fresh': t_add_row_fresh, 'themselves-aligned': t_themselves_aligned, 'xp-box-steady': t_xp_box_steady, 'injury-dice': t_injury_dice, 'ooa-off-table': t_ooa_off_table, 'dice-fields': t_dice_fields, 'dice-2d6': t_dice_2d6, 'prebattle-order': t_prebattle_order, 'select-keys': t_select_keys, 'rolltype-keys': t_rolltype_keys, 'dice-random': t_dice_random, 'treach-groups': t_treach_groups, 'preview-all': t_preview_all, 'treach-66': t_treach_66, 'rules-field': t_rules_field, 'hazards': t_hazards, 'action-results': t_action_results, 'select-all-part': t_select_all_part, 'nerve-test': t_nerve_test, 'prio-multi': t_prio_multi, 'dice-throw': t_dice_throw, 'skills': t_skills}
 
 failed = 0
 for name, fn in TESTS.items():
