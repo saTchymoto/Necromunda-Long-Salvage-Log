@@ -656,7 +656,6 @@ td.total { font-weight: 600; color: var(--ok); }
 .eq .rule-src { white-space: normal; }
 .eq-top { justify-content: space-between; align-items: flex-start; }
 .eq-views .chip { gap: 6px; }
-.eq-who { font-weight: 400; font-size: .76rem; }
 .eq-search input { width: 240px; max-width: 100%; }
 .eq-note, .eq-jump { margin: -6px 0 0; font-size: .82rem; }
 .eq-jump a { color: var(--ink); }
@@ -721,6 +720,17 @@ td.total { font-weight: 600; color: var(--ok); }
 .sk-weap { font-size: .82rem; border-collapse: collapse; }
 .sk-weap th, .sk-weap td { padding: 3px 6px; border: 1px solid var(--line); text-align: left; }
 .sk-weap thead th { background: var(--sunk); }   /* titles a shade off; the profile row keeps the card's shade */
+#eq-tip { position: fixed; z-index: 1500; pointer-events: none; max-width: min(560px, calc(100vw - 16px)); padding: 8px 10px; display: grid; gap: 6px;
+  background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: var(--r); box-shadow: 0 6px 20px rgba(0,0,0,.18); font-size: .82rem; }
+#eq-tip[hidden] { display: none; }
+#eq-tip p { margin: 0; }
+.eq-tip-name { font-weight: 600; font-size: .9rem; }
+.eq-tip-tab { border-collapse: collapse; width: auto; font-size: .8rem; }
+.eq-tip-tab th, .eq-tip-tab td { border: 1px solid var(--line); padding: 3px 6px; text-align: center; white-space: nowrap; }
+.eq-tip-tab thead th { background: var(--sunk); }
+.eq-tip-tab tbody th { text-align: left; font-family: var(--font-body); font-size: .8rem; text-transform: none; letter-spacing: 0; color: var(--ink); font-weight: 600; }
+.eq-tip-tab td.tr { text-align: left; white-space: normal; min-width: 140px; }
+.eq-tip-where { color: var(--muted); font-size: .78rem; border-top: 1px solid var(--line); padding-top: 5px; }
 .eq-has { text-decoration: underline dotted; text-underline-offset: 2px; cursor: help; }
 .rules .house h3 { font-size: 1rem; margin: 6px 0 0; }
 .rules .house p { margin: 0; }
@@ -5932,11 +5942,33 @@ function eqWhere(it) {
   const os = eqOffers(it.id), many = gid => os.filter(o => o.from === gid).length > 1;
   return os.map(o => eqOfferText(o) + (o.from !== "tp" && many(o.from) ? ` (under ${o.group})` : "")).join("\n");
 }
-function eqTip(it) {
-  const rules = it.profile ? eqProfText(it.profile) : (it.modes || it.parts) ? (it.modes || it.parts).map(m => `${m.name || m.role}: ${eqProfText(m.profile)}`).join("\n")
-    : [...(it.rules || []), ...(it.variants || []).map(v => `${v.name}: ${v.rules.join(" ")}`)].join(" ");
-  return [rules, eqWhere(it)].filter(Boolean).join("\n\n");
+/* Hover (or keyboard focus) card for an item: its profile as a small table in the same scheme as the weapon tables (every
+   cell boxed, titles a shade darker), or its rules, then where it can be bought. */
+function eqTipHtml(it) {
+  const cells = p => `<td>${eqDash(p.sr)}</td><td>${eqDash(p.lr)}</td><td>${eqDash(p.str)}</td><td>${eqDash(p.ap)}</td><td>${eqDash(p.l)}</td><td class="tr">${p.traits.length ? esc(p.traits.join(", ")) : "–"}</td>`;
+  let rows = it.profile ? `<tr><th scope="row">${esc(eqName(it))}</th>${cells(it.profile)}</tr>` : "";
+  for (const pt of it.parts || []) rows += `<tr><th scope="row">${esc(pt.role)}${pt.name ? `: ${esc(pt.name)}` : ""}</th>${cells(pt.profile)}</tr>`;
+  for (const m of it.modes || []) rows += `<tr><th scope="row">${esc(m.name)}</th>${cells(m.profile)}</tr>`;
+  const body = rows ? `<table class="eq-tip-tab"><thead><tr><th>Weapon</th><th>SR</th><th>LR</th><th>Str</th><th>AP</th><th>L</th><th>Traits</th></tr></thead><tbody>${rows}</tbody></table>`
+    : [...(it.rules || []).map(r => `<p>${esc(r)}</p>`), ...(it.variants || []).map(v => `<p><strong>${esc(v.name)}:</strong> ${esc(v.rules.join(" "))}</p>`)].join("");
+  const where = eqWhere(it);
+  return `<div class="eq-tip-name">${esc(eqName(it))}</div>${body}${where ? `<div class="eq-tip-where">${where.split("\n").map(esc).join("<br>")}</div>` : ""}`;
 }
+function eqTipShow(el) {
+  const it = eqItem(el.dataset.tip); if (!it) return;
+  let tip = $("#eq-tip"); if (!tip) { tip = document.createElement("div"); tip.id = "eq-tip"; tip.setAttribute("role", "tooltip"); document.body.append(tip); }
+  tip.innerHTML = eqTipHtml(it); tip.hidden = false; el.setAttribute("aria-describedby", "eq-tip");
+  const r = el.getBoundingClientRect(), w = tip.offsetWidth, h = tip.offsetHeight;
+  const left = Math.max(8, Math.min(r.left, innerWidth - w - 8)), below = r.bottom + 6 + h <= innerHeight - 8;
+  tip.style.left = left + "px"; tip.style.top = (below ? r.bottom + 6 : Math.max(8, r.top - h - 6)) + "px";
+}
+function eqTipHide(el) { const tip = $("#eq-tip"); if (tip) tip.hidden = true; el?.removeAttribute?.("aria-describedby"); }
+document.addEventListener("mouseover", ev => { const el = ev.target.closest?.(".eq-has[data-tip]"); if (el) eqTipShow(el); });
+document.addEventListener("mouseout", ev => { const el = ev.target.closest?.(".eq-has[data-tip]"); if (el && !el.contains(ev.relatedTarget)) eqTipHide(el); });
+document.addEventListener("focusin", ev => { if (ev.target.matches?.(".eq-has[data-tip]")) eqTipShow(ev.target); });
+document.addEventListener("focusout", ev => { if (ev.target.matches?.(".eq-has[data-tip]")) eqTipHide(ev.target); });
+document.addEventListener("keydown", ev => { if (ev.key === "Escape" && $("#eq-tip") && !$("#eq-tip").hidden) eqTipHide(document.activeElement); });
+document.addEventListener("scroll", () => { const tip = $("#eq-tip"); if (tip && !tip.hidden) tip.hidden = true; }, true);
 const eqQ = it => esc(eqNorm([it.name, it.category, ...(it.profile?.traits || []), ...[...(it.modes || []), ...(it.parts || [])].flatMap(m => [m.name || "", ...m.profile.traits]),
   ...(it.rules || []), ...(it.variants || []).flatMap(v => [v.name, ...v.rules])].join(" ")));
 /* Every weapon table has the same columns at the same widths, so the stat lines line up down the whole page. */
@@ -5985,13 +6017,13 @@ function eqSection(sec, ctx, title = sec.title) {
 function eqListPart(title, groups) {
   return `<div class="eq-list" data-eqgroup><h3>${esc(title)}</h3><table class="eq-ltab"><colgroup><col><col class="eqc-cr"></colgroup><tbody>${groups.map(g => `<tr class="eq-lgroup"><th colspan="2">${esc(g.title)}</th></tr>${g.entries.map(e => {
     const it = eqItem(e.item), label = e.label || eqName(it), known = it.profile || it.modes || it.parts || it.rules || it.variants;
-    return `<tr data-q="${esc(eqNorm(label + " " + it.name + " " + (e.restriction || "") + " " + g.title))}"><td>${known ? `<span class="eq-has" title="${esc(eqTip(it))}">${esc(label)}</span>` : `<span title="${esc(eqWhere(it))}">${esc(label)}</span>`}${e.restriction ? ` <span class="muted eq-restr">(${esc(e.restriction)})</span>` : ""}</td><td class="num">${e.credits}</td></tr>`;
+    return `<tr data-q="${esc(eqNorm(label + " " + it.name + " " + (e.restriction || "") + " " + g.title))}"><td>${known ? `<span class="eq-has" tabindex="0" data-tip="${esc(it.id)}">${esc(label)}</span>` : `<span title="${esc(eqWhere(it))}">${esc(label)}</span>`}${e.restriction ? ` <span class="muted eq-restr">(${esc(e.restriction)})</span>` : ""}</td><td class="num">${e.credits}</td></tr>`;
   }).join("")}`).join("")}</tbody></table></div>`;
 }
 /* Each item once, with everywhere it can be bought. */
 function eqAllItems() {
   const lists = EQUIPMENT.gangLists, its = Object.values(EQUIPMENT.items);
-  const rows = its.map(it => `<tr data-q="${eqQ(it)}"><th scope="row">${it.profile || it.modes || it.parts || it.rules ? `<span class="eq-has" title="${esc(eqTip(it))}">${esc(eqName(it))}</span>` : esc(eqName(it))}</th>
+  const rows = its.map(it => `<tr data-q="${eqQ(it)}"><th scope="row">${it.profile || it.modes || it.parts || it.rules ? `<span class="eq-has" tabindex="0" data-tip="${esc(it.id)}">${esc(eqName(it))}</span>` : esc(eqName(it))}</th>
     <td>${esc(EQ_KIND[it.kind] || it.kind)}<div class="muted eq-cat">${esc(it.category)}</div></td>
     <td class="num">${(() => { const tp = eqOffers(it.id).filter(o => o.from === "tp");
       return tp.length ? tp.map(o => `<div${o.option ? ` title="${esc(eqOfferText(o))}"` : ""}>${o.option ? `<span class="muted">option </span>` : ""}${o.variant ? `<span class="muted">${esc(o.variant)} </span>` : ""}${o.credits}<span class="muted"> · TP ${esc(String(o.tp))}</span></div>`).join("") : it.exclusive ? `<span class="muted">Exclusive</span>` : "–"; })()}</td>
@@ -6007,10 +6039,8 @@ function eqAllItems() {
 function renderEquipment() {
   const views = [["tp", "Trading Post"], ...EQUIPMENT.gangLists.map(gl => [gl.id, gl.title]), ["all", "All items"]];
   const view = views.some(v => v[0] === S.eqView) ? S.eqView : "tp";
-  const used = gl => (gl.gangs || []).map(id => S.gangs[id]).filter(Boolean);
   const nav = `<div class="chips eq-views" role="group" aria-label="Show">${views.map(([id, t]) => {
-    const gl = eqList(id), gs = gl ? used(gl) : [];
-    return `<button class="chip" data-act="eqView" data-id="${id}" aria-pressed="${view === id}">${gs.map(g => gdot(g)).join("")}${esc(t)}${gs.length ? `<span class="muted eq-who">${esc(gs.map(g => g.name).join(", "))}</span>` : ""}</button>`;
+    return `<button class="chip" data-act="eqView" data-id="${id}" aria-pressed="${view === id}">${esc(t)}</button>`;   // house lists are for every gang of that house, not just ours
   }).join("")}</div>`;
   let body;
   if (view === "tp") {
@@ -6022,9 +6052,9 @@ function renderEquipment() {
       ${EQUIPMENT.tradingPost.map(sec => eqSection(sec, "tp")).join("")}`;
   } else if (view === "all") body = eqAllItems();
   else {
-    const gl = eqList(view), gs = used(gl);
+    const gl = eqList(view);
     body = `<section class="block eq-sec" data-eqsec><div class="block-head"><h2>${esc(gl.title)}: Equipment List</h2><span class="rule-src">${esc(gl.source)}</span></div>
-        <p class="eq-rule">${gs.length ? `Used by ${gs.map(g => `${gdot(g)}<strong>${esc(g.name)}</strong>`).join(", ")}. ` : ""}Items with a dotted underline have a profile or rules further down or in the Trading Post: hover over them to see it, and where else they're sold.</p>
+        <p class="eq-rule">Items with a dotted underline have a profile or rules further down or in the Trading Post: hover over them to see it, and where else they're sold.</p>
         <div class="eq-lists">${eqListPart("Ranged Weapons", gl.list.ranged)}${eqListPart("Close Combat Weapons", gl.list.close)}${eqListPart("Wargear", gl.list.wargear)}</div></section>
       ${gl.reference.map(sec => eqSection(sec, "ref", gl.title + " – " + sec.title)).join("")}
       ${gl.powers ? `<section class="block eq-sec" data-eqsec><div class="block-head"><h2>${esc(gl.powers.title)}</h2></div><p class="eq-rule">${esc(gl.powers.intro)}</p>

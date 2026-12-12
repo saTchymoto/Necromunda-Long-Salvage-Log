@@ -158,6 +158,30 @@ def t_equipment():
             pg2.click(f'.eq-jtab a:text-is("{label}")'); pg2.wait_for_timeout(1800)
             top = pg2.evaluate(f"() => {{ const e = document.getElementById('{target}'); return e ? Math.round(e.getBoundingClientRect().top) : null; }}")
             if top is None or not (-5 <= top < 200): out.append(f'{label} went to {top}')
+    # House lists name no gangs (they're for every gang of that house)
+    names = pg2.evaluate("() => Object.values(S.gangs).flatMap(g => [g.name, g.short]).filter(Boolean)")
+    chips = pg2.eval_on_selector_all('#view .eq-views .chip', 'els => els.map(e => e.textContent.trim())')
+    if [c for c in chips if any(n in c for n in names)] or pg2.query_selector('#view .eq-views .gdot'): out.append(f'gang names on the list buttons: {chips}')
+    for gl in pg2.evaluate("() => EQUIPMENT.gangLists.map(g => g.id)"):
+        pg2.evaluate(f"() => {{ S.eqView = '{gl}'; render(); }}"); pg2.wait_for_timeout(150)
+        rule = pg2.evaluate("() => document.querySelector('#view .eq-sec .eq-rule')?.textContent || ''")
+        if 'Used by' in rule or any(n in rule for n in names): out.append(f'{gl} list names our gangs: {rule[:80]}')
+    # Hovering an item shows a card: its profile as a small table (all cells boxed, titles darker), or its rules, and where to buy
+    if pg2.query_selector('#view .eq-has[title]'): out.append('items still use the plain browser tooltip')
+    weap = pg2.evaluate("() => [...document.querySelectorAll('#view .eq-list .eq-has')].findIndex(e => eqItem(e.dataset.tip)?.profile)")
+    el = pg2.query_selector_all('#view .eq-list .eq-has')[weap]; el.scroll_into_view_if_needed(); el.hover(); pg2.wait_for_timeout(200)
+    tip = pg2.evaluate("""() => { const t = document.getElementById('eq-tip'); if (!t || t.hidden) return null;
+      const full = e => { const c = getComputedStyle(e); return ['Top','Right','Bottom','Left'].every(k => c['border' + k + 'Style'] !== 'none' && c['border' + k + 'Width'] !== '0px'); };
+      const tab = t.querySelector('.eq-tip-tab'), bg = e => getComputedStyle(e).backgroundColor;
+      return { tab: !!tab, cells: tab ? [...tab.querySelectorAll('th, td')].every(full) : false,
+        darker: tab ? bg(tab.querySelector('thead th')) !== bg(tab.querySelector('tbody td')) : false, where: !!t.querySelector('.eq-tip-where'),
+        heads: tab ? [...tab.querySelectorAll('thead th')].map(h => h.textContent) : [] }; }""")
+    if not tip or not tip['tab'] or not tip['cells'] or not tip['darker'] or not tip['where'] or tip['heads'] != ['Weapon', 'SR', 'LR', 'Str', 'AP', 'L', 'Traits']: out.append(f'weapon hover card {tip}')
+    pg2.mouse.move(5, 5); pg2.wait_for_timeout(150)
+    if not pg2.evaluate("() => document.getElementById('eq-tip').hidden"): out.append('hover card stays after the pointer leaves')
+    gear = pg2.evaluate("() => [...document.querySelectorAll('#view .eq-list .eq-has')].findIndex(e => { const i = eqItem(e.dataset.tip); return !i.profile && !i.modes && !i.parts && (i.rules || []).length; })")
+    el = pg2.query_selector_all('#view .eq-list .eq-has')[gear]; el.focus(); pg2.wait_for_timeout(150)
+    if not pg2.evaluate("() => { const t = document.getElementById('eq-tip'); return !t.hidden && !!t.querySelector('p') && !t.querySelector('table'); }"): out.append('wargear card (keyboard) missing its rules')
     out += pg2.errors; close(pg2)
     return out
 
