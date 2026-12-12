@@ -240,7 +240,12 @@
    "name": "Rapid Fire",
    "param": "X",
    "rules": [
-    "A weapon with this trait follows the rules for Rapid Fire, as described on page 73."
+    "Some weapons fire a huge quantity of shots at one time; these are represented by the Rapid Fire (X) trait. When firing a weapon with this trait, you may also roll a number of Firepower dice up to X. If the attack hits, resolve a number of Hits equal to the number of bullet holes across all the Firepower dice.",
+    "Regardless of whether the shots hit or not, if any ammo symbols are rolled the weapon has run Out of Ammo. If multiple ammo symbols are rolled then the weapon jams and cannot be used again this battle. A weapon with the Ammo (X+) trait is considered to have rolled one additional ammo symbol if it fails the test.",
+    "Weapons with both the Rapid Fire (X) and Light traits can only fire single shots when used in close combat"
+   ],
+   "list": [
+    "the Firepower dice is never rolled when using them in this manner."
    ]
   },
   {

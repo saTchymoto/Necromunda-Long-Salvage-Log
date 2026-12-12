@@ -3152,7 +3152,7 @@ def t_weapon_traits():
     # every trait in the Trading Post profiles is hoverable
     plain = pg.evaluate("() => [...document.querySelectorAll('#view .eq-weap tbody tr td:nth-child(7)')].filter(td => td.textContent.trim() !== '–' && !td.querySelector('.eq-trait')).length")
     if plain: out.append(f'{plain} trait cells without hover')
-    for txt, want in [('Rapid Fire (2)', ['A weapon with this trait follows the rules for Rapid Fire', 'Here X = 2']), ('Knockback (6+)', ['moved 1" directly away', 'Here X = 6']), ('Melee', ['used to make attacks whilst Engaged'])]:
+    for txt, want in [('Rapid Fire (2)', ['Some weapons fire a huge quantity of shots', 'cannot be used again this battle', 'the Firepower dice is never rolled when using them in this manner.', 'Here X = 2']), ('Knockback (6+)', ['moved 1" directly away', 'Here X = 6']), ('Melee', ['used to make attacks whilst Engaged'])]:
         el = pg.query_selector(f'#view .eq-trait[data-trait="{txt}"]') if '"' not in txt else None
         if not el: out.append(f'no hoverable {txt}'); continue
         el.scroll_into_view_if_needed(); el.hover(); pg.wait_for_timeout(150)
