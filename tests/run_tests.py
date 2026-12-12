@@ -3015,6 +3015,10 @@ def t_skills():
     hb = pg.eval_on_selector_all('#sk-headbutt .sk-weap td', 'els => els.map(e => e.textContent)')
     if hb != ['Headbutt', 'E', '-', 'S+1', '-', '1', 'Additional Attack (1), Melee']: out.append(f'Headbutt profile {hb}')
     if 'Heal Ally (Single):' not in pg.inner_text('#sk-medicate'): out.append('Heal Ally action')
+    box = pg.evaluate("() => { const c = getComputedStyle(document.querySelector('#sk-sprint .sk-act')); return ['Top','Right','Bottom','Left'].map(k => c['border' + k + 'Style'] + ' ' + c['border' + k + 'Width']); }")
+    if any(b.startswith('none') or b.endswith(' 0px') for b in box): out.append(f'action not boxed all round: {box}')
+    cells = pg.evaluate("() => [...document.querySelectorAll('#sk-headbutt .sk-weap th, #sk-headbutt .sk-weap td')].map(e => { const c = getComputedStyle(e); return ['Top','Right','Bottom','Left'].every(k => c['border' + k + 'Style'] !== 'none' && c['border' + k + 'Width'] !== '0px'); })")
+    if not cells or not all(cells): out.append('weapon profile cells lack full borders')
     # search
     pg.fill('#sk-q', 'suppressed agility'); pg.wait_for_timeout(200)
     vis = pg.eval_on_selector_all('#view .sk-item:not([hidden]) strong', 'els => els.map(e => e.textContent)')
