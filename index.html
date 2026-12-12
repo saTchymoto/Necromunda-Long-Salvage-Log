@@ -7,7 +7,7 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script>window.FB_CONFIG = {"apiKey": "AIzaSyBzlJ3VWoea5h9DXxR9F1MjSQWxu5GafVA", "authDomain": "necromunda-long-salvage.firebaseapp.com", "projectId": "necromunda-long-salvage", "storageBucket": "necromunda-long-salvage.firebasestorage.app", "messagingSenderId": "130016889877", "appId": "1:130016889877:web:fa20c31d89bb5757cd121c"}; window.HOSTED_BUILD = "20261212114246";</script>
+<script>window.FB_CONFIG = {"apiKey": "AIzaSyBzlJ3VWoea5h9DXxR9F1MjSQWxu5GafVA", "authDomain": "necromunda-long-salvage.firebaseapp.com", "projectId": "necromunda-long-salvage", "storageBucket": "necromunda-long-salvage.firebasestorage.app", "messagingSenderId": "130016889877", "appId": "1:130016889877:web:fa20c31d89bb5757cd121c"}; window.HOSTED_BUILD = "20261212115213";</script>
 <title>Long Salvage Battle Log</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -684,13 +684,15 @@ td.total { font-weight: 600; color: var(--ok); }
 .eq-weap .eq-sub td, .eq-weap .eq-sub th { border-bottom-style: dashed; }
 /* Same scheme as the Skills tab's weapon profile: every cell boxed, the titles row a shade darker, the rows below as they are. */
 .eq-weap th, .eq-weap td, .eq-all th, .eq-all td, .eq-ltab th, .eq-ltab td, .eq-jtab th, .eq-jtab td { border: 1px solid var(--line); }
-.eq-weap thead th, .eq-all thead th, .eq-ltab thead th, .eq-lgroup th, .eq-jtab thead th { background: var(--sunk); }
+.eq-weap thead th, .eq-all thead th, .eq-ltab thead th, .eq-lgroup th, .eq-jtab th { background: var(--sunk); }
 .eq-jump.table-wrap { margin: 0; }
-.eq-jtab { table-layout: fixed; min-width: 720px; font-size: .84rem; }
-.eq-jtab th, .eq-jtab td { padding: 4px 8px; }
+.eq-jtab { table-layout: fixed; font-size: .84rem; }
+.eqc-jmain { width: 225px; }
+@media (max-width: 520px) { .eqc-jmain { width: 120px; } }
+.eq-jtab th, .eq-jtab td { padding: 5px 8px; vertical-align: top; }
 .eq-jtab th a { color: var(--ink); font-family: var(--font-body); font-size: .8rem; }
-.eq-jtab td a { color: var(--ink); }
-.eq-jtab tbody td:empty { background: transparent; }   /* the lists' group titles too */
+.eq-jtab td a { color: var(--ink); display: inline-block; margin: 0 14px 2px 0; }
+.eq-jtab td .muted { font-size: .8rem; }   /* the lists' group titles too */
 .eq-cat { font-size: .76rem; }
 .eq-grule { margin: 0; font-size: .86rem; max-width: 110ch; }
 .eq-gear > .eq-item.wide { grid-column: 1 / -1; }
@@ -5977,14 +5979,15 @@ function eqGroup(g, ctx, secId) {
       ${(it.variants || []).map(v => `<div class="eq-variant"><div class="eq-item-head"><span>${esc(v.name)}</span>${price(v.credits, v.tp)}</div>${v.rules.map(r => `<p>${esc(r)}</p>`).join("")}</div>`).join("")}
     </div>`).join("")}</div></div>`;
 }
-/* Quick links under "Buying from the Trading Post": a table with each main group as a column title and its sub groups
-   listed below; any title goes to that part of the page. A main group with only one unnamed part has no sub groups. */
+/* Quick links under "Buying from the Trading Post": a table with one row per main group, its title on the left and its sub
+   groups flowing (and wrapping) to the right; any title goes to that part of the page. */
 const eqSubgroups = sec => sec.groups.filter(g => g.title && g.title !== "Core Trading Post" && g.title !== "Exclusive");
 function eqJumpTable() {
-  const secs = EQUIPMENT.tradingPost, rows = Math.max(...secs.map(sec => eqSubgroups(sec).length));
   const link = (id, t) => `<a href="#${esc(id)}" data-act="eqJump" data-id="${esc(id)}">${esc(t)}</a>`;
-  return `<div class="table-wrap eq-jump"><table class="eq-jtab"><thead><tr>${secs.map(sec => `<th scope="col">${link("eq-" + sec.id, sec.title)}</th>`).join("")}</tr></thead>
-    <tbody>${Array.from({ length: rows }, (_, i) => `<tr>${secs.map(sec => { const g = eqSubgroups(sec)[i]; return `<td>${g ? link(eqGroupId(sec.id, g), g.title) : ""}</td>`; }).join("")}</tr>`).join("")}</tbody></table></div>`;
+  return `<div class="table-wrap eq-jump"><table class="eq-jtab"><colgroup><col class="eqc-jmain"><col></colgroup><tbody>${EQUIPMENT.tradingPost.map(sec => {
+    const subs = eqSubgroups(sec);
+    return `<tr><th scope="row">${link("eq-" + sec.id, sec.title)}</th><td>${subs.length ? subs.map(g => link(eqGroupId(sec.id, g), g.title)).join("") : `<span class="muted">No sub groups</span>`}</td></tr>`;
+  }).join("")}</tbody></table></div>`;
 }
 function eqSection(sec, ctx, title = sec.title) {
   return `<section class="block eq-sec" data-eqsec id="eq-${esc(sec.id || eqNorm(title).replace(/[^a-z0-9]+/g, "-"))}">
