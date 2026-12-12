@@ -672,6 +672,9 @@ td.total { font-weight: 600; color: var(--ok); }
 .eq-weap th[scope="row"], .eq-all th[scope="row"] { font-family: var(--font-body); font-size: .86rem; text-transform: none; letter-spacing: 0; color: var(--ink); font-weight: 600; position: sticky; left: 0; background: var(--panel); overflow-wrap: anywhere; }
 .eq-weap .eq-sub th[scope="row"] { font-weight: 400; color: var(--muted); padding-left: 18px; }
 .eq-weap .eq-sub td, .eq-weap .eq-sub th { border-bottom-style: dashed; }
+/* Same scheme as the Skills tab's weapon profile: every cell boxed, the titles row a shade darker, the rows below as they are. */
+.eq-weap th, .eq-weap td, .eq-all th, .eq-all td, .eq-ltab th, .eq-ltab td { border: 1px solid var(--line); }
+.eq-weap thead th, .eq-all thead th, .eq-ltab thead th, .eq-lgroup th { background: var(--sunk); }   /* the lists' group titles too */
 .eq-cat { font-size: .76rem; }
 .eq-grule { margin: 0; font-size: .86rem; max-width: 110ch; }
 .eq-gear > .eq-item.wide { grid-column: 1 / -1; }

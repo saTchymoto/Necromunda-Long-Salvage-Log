@@ -122,6 +122,20 @@ def t_equipment():
       if (!buyOptions('kyn', 'tp').length) out.push('no Trading Post items');
       return out; }""")
     out += pg.errors; close(pg)
+    # Same scheme as the Skills weapon profile: all cells boxed, title rows a shade darker, other rows as they are
+    pg2 = page('claude'); pg2.click('#tab-equipment'); pg2.wait_for_timeout(300)
+    chk = """() => { const full = e => { const c = getComputedStyle(e); return ['Top','Right','Bottom','Left'].every(k => c['border' + k + 'Style'] !== 'none' && c['border' + k + 'Width'] !== '0px'); };
+      const sunk = getComputedStyle(document.documentElement).getPropertyValue('--sunk').trim(), bg = e => getComputedStyle(e).backgroundColor;
+      const hex = h => { const n = parseInt(h.slice(1), 16); return `rgb(${n >> 16}, ${(n >> 8) & 255}, ${n & 255})`; };
+      const tabs = [...document.querySelectorAll('#view .eq-weap, #view .eq-all, #view .eq-ltab')];
+      return { n: tabs.length, cells: tabs.every(t => [...t.querySelectorAll('th, td')].every(full)),
+        heads: tabs.every(t => [...t.querySelectorAll('thead th, .eq-lgroup th')].every(h => bg(h) === hex(sunk))),
+        body: tabs.every(t => [...t.querySelectorAll('tbody td')].every(d => bg(d) !== hex(sunk))) }; }"""
+    for view in ['tp', pg2.evaluate("() => EQUIPMENT.gangLists[0].id"), 'all']:
+        pg2.evaluate(f"() => {{ S.eqView = '{view}'; render(); }}"); pg2.wait_for_timeout(250)
+        r = pg2.evaluate(chk)
+        if not r['n'] or not r['cells'] or not r['heads'] or not r['body']: out.append(f'table scheme in {view}: {r}')
+    out += pg2.errors; close(pg2)
     return out
 
 
