@@ -182,6 +182,28 @@ def t_equipment():
     gear = pg2.evaluate("() => [...document.querySelectorAll('#view .eq-list .eq-has')].findIndex(e => { const i = eqItem(e.dataset.tip); return !i.profile && !i.modes && !i.parts && (i.rules || []).length; })")
     el = pg2.query_selector_all('#view .eq-list .eq-has')[gear]; el.focus(); pg2.wait_for_timeout(150)
     if not pg2.evaluate("() => { const t = document.getElementById('eq-tip'); return !t.hidden && !!t.querySelector('p') && !t.querySelector('table'); }"): out.append('wargear card (keyboard) missing its rules')
+    # Weapons with a * (two weapon slots): every hover over them ends with that, on its own line; others don't say it
+    NOTE = 'This weapon takes up two weapon slots instead of one.'
+    pg2.evaluate("() => { S.eqView = 'tp'; render(); }"); pg2.wait_for_timeout(250)
+    ths = pg2.evaluate("() => [...document.querySelectorAll('#view .eq-weap tr.eq-main th[scope=row]')].map(th => [th.textContent.trim(), th.title])")
+    starred = [t for t in ths if t[0].endswith('*')]
+    if not starred: out.append('no starred weapons in the Trading Post tables')
+    for name, title in starred:
+        if not title.endswith('\n' + NOTE) and title != NOTE: out.append(f'{name} hover: {title!r}')
+    if [n for n, t in ths if not n.endswith('*') and NOTE in t]: out.append('unstarred weapons say they take two slots')
+    gl = pg2.evaluate("() => EQUIPMENT.gangLists.find(g => g.list.ranged.some(gr => gr.entries.some(e => eqItem(e.item).star)))?.id")
+    pg2.evaluate(f"() => {{ S.eqView = '{gl}'; render(); }}"); pg2.wait_for_timeout(250)
+    hs = pg2.query_selector_all('#view .eq-list .eq-has[data-tip]')
+    el = next((h for h in hs if h.text_content().strip().endswith('*')), None)
+    if not el: out.append('no starred item card in a house list')
+    else:
+        el.scroll_into_view_if_needed(); el.hover(); pg2.wait_for_timeout(150)
+        last = pg2.evaluate("() => { const t = document.getElementById('eq-tip'); return t.lastElementChild?.textContent; }")
+        if last != NOTE: out.append(f'starred card ends with {last!r}')
+        pg2.mouse.move(2, 2)
+    el = next(h for h in hs if not h.text_content().strip().endswith('*')); el.scroll_into_view_if_needed(); el.hover(); pg2.wait_for_timeout(150)
+    if NOTE in pg2.evaluate("() => document.getElementById('eq-tip').innerText"): out.append('unstarred card says two slots')
+    pg2.mouse.move(2, 2)
     out += pg2.errors; close(pg2)
     return out
 
