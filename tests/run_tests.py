@@ -135,6 +135,27 @@ def t_equipment():
         pg2.evaluate(f"() => {{ S.eqView = '{view}'; render(); }}"); pg2.wait_for_timeout(250)
         r = pg2.evaluate(chk)
         if not r['n'] or not r['cells'] or not r['heads'] or not r['body']: out.append(f'table scheme in {view}: {r}')
+    # Quick links under "Buying from the Trading Post": a table, main groups on top, their sub groups below; each jumps there
+    pg2.evaluate("() => { S.eqView = 'tp'; render(); }"); pg2.wait_for_timeout(250)
+    jt = pg2.evaluate("""() => { const t = document.querySelector('#view .eq-jtab'); if (!t) return null;
+      const buy = [...document.querySelectorAll('#view .eq-buy')][0];
+      return { after: !!buy && (buy.compareDocumentPosition(t) & 4) > 0 && !t.closest('.eq-buy'),
+        heads: [...t.querySelectorAll('thead th')].map(th => th.textContent.trim()),
+        cols: [...t.querySelectorAll('thead th')].map((th, i) => [...t.querySelectorAll('tbody tr')].map(r => r.children[i].textContent.trim()).filter(Boolean)),
+        broken: [...t.querySelectorAll('a')].filter(a => !document.getElementById(a.dataset.id)).map(a => a.textContent) }; }""")
+    want_h = pg2.evaluate("() => EQUIPMENT.tradingPost.map(s => s.title)")
+    want_c = pg2.evaluate("() => EQUIPMENT.tradingPost.map(s => s.groups.map(g => g.title).filter(t => t && t !== 'Core Trading Post' && t !== 'Exclusive'))")
+    if not jt: out.append('no quick-link table')
+    else:
+        if not jt['after']: out.append('quick-link table not under Buying from the Trading Post')
+        if jt['heads'] != want_h: out.append(f'quick-link titles {jt["heads"]}')
+        if jt['cols'] != want_c: out.append(f'quick-link sub groups {jt["cols"]}')
+        if jt['broken']: out.append(f'quick links going nowhere: {jt["broken"]}')
+        for label, target in [('Grenades', 'eq-ranged-grenades'), ('Gang Equipment', 'eq-gang'), ('Shock Weapons', 'eq-close-shock-weapons')]:
+            pg2.evaluate("() => window.scrollTo(0, 0)"); pg2.wait_for_timeout(100)
+            pg2.click(f'.eq-jtab a:text-is("{label}")'); pg2.wait_for_timeout(1800)
+            top = pg2.evaluate(f"() => {{ const e = document.getElementById('{target}'); return e ? Math.round(e.getBoundingClientRect().top) : null; }}")
+            if top is None or not (-5 <= top < 200): out.append(f'{label} went to {top}')
     out += pg2.errors; close(pg2)
     return out
 
