@@ -393,6 +393,13 @@ section.block { background: var(--panel); border: 1px solid var(--line); border-
 #dice-dlg h3 { margin: 0 0 10px; font-size: 1rem; }
 #prio-dlg { border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--ink); padding: 16px; width: min(520px, calc(100vw - 32px)); max-height: calc(100vh - 32px); overflow: auto; box-sizing: border-box; }
 #prio-dlg h3 { margin: 0 0 4px; font-size: 1rem; }
+/* A die being thrown (Roll buttons): drawn above the page, over the real die, for about a second. */
+.die-fly { position: fixed; z-index: 2000; pointer-events: none; perspective: 900px; }
+.die-fly-toss, .die-fly-cam, .die-fly-cube { position: absolute; inset: 0; transform-style: preserve-3d; }
+.die-fly-face { position: absolute; inset: 0; backface-visibility: hidden; border-radius: 22%; background: #8f897f; }
+.die-fly-face svg { display: block; width: 100%; height: 100%; }
+.die-fly-core { position: absolute; inset: 4%; background: #9a948a; border-radius: 26%; }
+.die-fly-shadow { position: absolute; left: 50%; bottom: -4px; width: 100%; height: 5px; border-radius: 50%; background: #000; opacity: .16; filter: blur(1.5px); transform: translateX(-50%); }
 #prio-dlg .prio-src { margin: 0; font-size: .85rem; font-weight: 500; }
 #prio-dlg .prio-secs { display: grid; gap: 12px; margin-top: 12px; }
 #prio-dlg .prio-sec { display: grid; gap: 6px; }
@@ -3269,7 +3276,7 @@ function prioMulti(b, r, gs) {
   /* Rolls (entered or the app's): only the order and each gang's final roll here; "Dice Log 📜" opens the full breakdown. */
   const res = prioResolve(gs, p.rolls, prioLastLoser(b, r, gs));
   const finalDie = id => { const t = prioTrail(p, id); return t.length ? `${dieSvg(t[t.length - 1], 18)}<span class="sr-only"> (rolled ${t.join(", then ")})</span>` : ""; };
-  const placeFinal = (id, i) => `<span class="chip prio-place${i === 0 ? " first" : ""}"><b>${ORD[i]}</b>${gdot(S.gangs[id])}${name(id)}${finalDie(id)}</span>`;
+  const placeFinal = (id, i) => `<span class="chip prio-place${i === 0 ? " first" : ""}" data-die="prio-${r}-${esc(id)}"><b>${ORD[i]}</b>${gdot(S.gangs[id])}${name(id)}${finalDie(id)}</span>`;
   return wrap(`${res.order.map(placeFinal).join("")}${res.need ? `<span class="prio-note">${res.order.length ? "Rolls not finished" : "No rolls yet"}</span>` : ""}${btn("prioDice", "Dice Log 📜")}`);
 }
 /* The full breakdown of a round's priority rolls, in a pop-up: one row per stage (everyone, then each roll-off), every die
@@ -6599,7 +6606,7 @@ document.addEventListener("keydown", ev => {
 });
 document.addEventListener("click", ev => {
   if (S.mapMenu && !ev.target.closest(".mg-wrap")) { S.mapMenu = null; if (!ev.target.closest("[data-act],[data-tab]")) { render(); return; } }
-  const t = ev.target.closest("[data-act]"); if (t) { ev.preventDefault(); act(t.dataset.act, t); return; }
+  const t = ev.target.closest("[data-act]"); if (t) { ev.preventDefault(); if (isRollAct(t.dataset.act)) rollWithDice(t.dataset.act, t); else act(t.dataset.act, t); return; }
   const tab = ev.target.closest("[data-tab]"); if (tab) openTab(tab.dataset.tab);
 });
 function openTab(t) { S.tab = t; S.copyText = ""; if (S.tab === "rules") S.rulesView = ""; render(); }
@@ -6612,6 +6619,64 @@ document.addEventListener("keydown", ev => {
   ev.preventDefault(); openTab(all[j].dataset.tab); all[j].focus();
 });
 
+/* ── Rolling dice (Claude copy test) ────────────────────────────────────────────────────────────────────────────────
+   A Roll button decides the roll first (as always), saves it and redraws; then every die whose face changed is thrown: a
+   3D die, drawn on a layer above the page (so nothing clips it and nothing moves), is tossed up over whatever is above it,
+   tumbles and lands on the rolled face, where the real die then shows. Reduced motion: no throw. */
+const isRollAct = a => /roll/i.test(a) || a === "prioAuto";
+function diceKey(svg) {
+  const host = svg.closest("[data-die],[id],[data-bind],[data-act]");
+  if (!host || host.id === "view" || host.id === "prio-dlg-body") return null;   // a die with no field of its own isn't thrown
+  const d = host.dataset, i = [...host.querySelectorAll("svg.prio-die")].indexOf(svg);
+  return [host.closest("dialog") ? "dlg" : "page", d.die, host.id, d.bind, d.act, d.id, d.stage, d.k, d.field, d.idx, d.round, i].join("|");
+}
+const diceSnap = () => new Map([...document.querySelectorAll("svg.prio-die")].map(s => [diceKey(s), s.dataset.face]));
+function rollWithDice(a, el) {
+  const before = diceSnap();
+  /* The dice of the field being rolled (next to its Roll button) are always thrown, even when a die comes up the same
+     number again; any other die is thrown only if the roll changed it (e.g. Roll for me fills in every gang's die). */
+  let box = el.parentElement;
+  for (let k = 0; box && k < 2 && !box.querySelector("svg.prio-die"); k++) box = box.parentElement;
+  const field = new Set(box ? [...box.querySelectorAll("svg.prio-die")].map(diceKey).filter(Boolean) : []);
+  Promise.resolve(act(a, el)).then(() => requestAnimationFrame(() => {
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const thrown = [...document.querySelectorAll("svg.prio-die")].filter(sv => { const k = diceKey(sv);
+      return sv.dataset.face !== "blank" && !sv.closest(".prio-order") && k && (field.has(k) || before.get(k) !== sv.dataset.face); });
+    thrown.slice(0, 8).forEach((sv, i) => throwDie(sv, i * 110));
+  }));
+}
+const FLY_FACES = [[1, "translateZ(H)"], [6, "rotateY(180deg) translateZ(H)"], [3, "rotateY(90deg) translateZ(H)"], [4, "rotateY(-90deg) translateZ(H)"], [2, "rotateX(90deg) translateZ(H)"], [5, "rotateX(-90deg) translateZ(H)"]];
+const FLY_SHOW = { 1: [0, 0], 6: [0, 180], 3: [0, -90], 4: [0, 90], 2: [-90, 0], 5: [90, 0] };
+const FLY_CAM = "rotateX(-22deg) rotateY(-28deg)";
+function flyFace(n) {
+  const id = `fly${++dieSeq}`;
+  return `<svg viewBox="4 4 56 56" aria-hidden="true" focusable="false"><defs><linearGradient id="${id}-a" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset=".6" stop-color="#f3f1ec"/><stop offset="1" stop-color="#e2ded6"/></linearGradient><radialGradient id="${id}-b" cx=".38" cy=".35" r=".75"><stop offset="0" stop-color="#3a3835"/><stop offset="1" stop-color="#121110"/></radialGradient></defs>`
+    + `<rect x="4" y="4" width="56" height="56" rx="13" fill="#8f897f"/><rect x="5" y="5" width="54" height="54" rx="12" fill="url(#${id}-a)"/><rect x="6.5" y="6.5" width="51" height="51" rx="10.5" fill="none" stroke="#fff" stroke-opacity=".7"/>`
+    + DIE_PIPS[n].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="${n === 1 ? 7 : 5.2}" fill="url(#${id}-b)"/>`).join("") + `</svg>`;
+}
+function throwDie(svg, delay = 0) {
+  const v = +svg.dataset.face, r = svg.getBoundingClientRect();
+  if (!(v >= 1 && v <= 6) || !r.height || !document.body.animate) return;
+  const size = r.height * 56 / 64, left = r.left + r.width * 3 / 62, top = r.top + r.height * 3 / 64;
+  const fly = document.createElement("div");
+  fly.className = "die-fly"; fly.setAttribute("aria-hidden", "true");
+  fly.style.cssText = `left:${left}px;top:${top}px;width:${size}px;height:${size}px`;
+  fly.innerHTML = `<div class="die-fly-shadow"></div><div class="die-fly-toss"><div class="die-fly-cam"><div class="die-fly-cube">`
+    + FLY_FACES.map(([, t]) => `<div class="die-fly-core" style="transform:${t.replace("H", size * 0.44 + "px")}"></div>`).join("")
+    + FLY_FACES.map(([n, t]) => `<div class="die-fly-face" style="transform:${t.replace("H", size / 2 + "px")}">${flyFace(n)}</div>`).join("") + `</div></div></div>`;
+  (svg.closest("dialog[open]") || document.body).append(fly);
+  svg.style.visibility = "hidden";
+  const [bx, by] = FLY_SHOW[v], sx = Math.random() < .5 ? 1 : -1, sy = Math.random() < .5 ? 1 : -1;
+  const nx = bx - 360 * (2 + Math.floor(Math.random() * 2)) * sx, ny = by + 360 * (1 + Math.floor(Math.random() * 2)) * sy;
+  const h = Math.min(48, size * 1.1), opt = { duration: 950, delay, fill: "both" };
+  const cube = fly.querySelector(".die-fly-cube");
+  const spin = cube.animate([{ transform: `rotateX(${(Math.random() * 60 - 30) | 0}deg) rotateY(${(Math.random() * 60 - 30) | 0}deg)` }, { transform: `rotateX(${nx}deg) rotateY(${ny}deg)` }], { ...opt, easing: "cubic-bezier(.15,.6,.25,1)" });
+  fly.querySelector(".die-fly-toss").animate([{ transform: "translateY(0)" }, { transform: `translateY(-${h}px)`, offset: .35, easing: "ease-in" }, { transform: "translateY(0)", offset: .7, easing: "ease-out" }, { transform: `translateY(-${h * .18}px)`, offset: .82, easing: "ease-in" }, { transform: "translateY(0)" }], opt);
+  fly.querySelector(".die-fly-shadow").animate([{ transform: "translateX(-50%) scale(1)", opacity: .16 }, { transform: "translateX(-50%) scale(.55)", opacity: .06, offset: .35 }, { transform: "translateX(-50%) scale(1)", opacity: .16, offset: .7 }, { transform: "translateX(-50%) scale(.9)", opacity: .13, offset: .82 }, { transform: "translateX(-50%) scale(1)", opacity: .16 }], opt);
+  fly.querySelector(".die-fly-cam").animate([{ transform: FLY_CAM }, { transform: FLY_CAM, offset: .6 }, { transform: "none" }], { ...opt, easing: "ease-out" });
+  const done = () => { fly.remove(); svg.style.visibility = ""; };
+  spin.finished.then(done, done);
+}
 function act(a, el) {
   const b = cur(); const id = el.dataset.id;
   switch (a) {

@@ -2934,6 +2934,61 @@ def t_prio_multi():
     out += pg.errors; close(pg)
     return out
 
+def t_dice_throw():
+    """Roll buttons throw the dice: after the roll is saved, each die that changed is tossed as a 3D die on a layer above
+    the page (the real die hidden meanwhile), lands on the rolled face and is gone after about a second, leaving the real die.
+    Only the dice of the field rolled are thrown, all of them on every roll (also a die that comes up the same again);
+    typed-in rolls aren't; reduced motion throws nothing."""
+    out = []
+    pg = page('claude'); pg.set_viewport_size({'width': 1280, 'height': 900})
+    bid = new_battle(pg)
+    pg.evaluate("() => { window.__thrown = []; const o = throwDie; throwDie = (sv, d) => { window.__thrown.push([diceKey(sv), sv.dataset.face]); return o(sv, d); }; }")
+    want = {'rollConf': ['b-deployD6'], 'rollSideJob': ['sj-'], 'rollTreach': ['b-troll', 'b-troll'], 'prioAuto': ['prio-1-', 'prio-1-']}
+    for a, keys in want.items():
+        sel = f'#view [data-act="{a}"]'
+        if not pg.query_selector(sel): out.append(f'no {a} button'); continue
+        pg.evaluate("() => window.__thrown = []")
+        pg.locator(sel).first.scroll_into_view_if_needed(); pg.click(sel); pg.wait_for_timeout(250)
+        th = pg.evaluate("() => window.__thrown")
+        if len(th) != len(keys) or not all(k in t[0] for k, t in zip(keys, th)): out.append(f'{a} threw {th}')
+        fly = pg.evaluate("""() => { const f = document.querySelector('.die-fly'); if (!f) return null; const st = getComputedStyle(f);
+          return { pos: st.position, hidden: [...document.querySelectorAll('svg.prio-die')].filter(s => s.style.visibility === 'hidden').length, inBody: f.parentElement === document.body }; }""")
+        if not fly or fly['pos'] != 'fixed' or fly['hidden'] != len(keys) or not fly['inBody']: out.append(f'{a} flying die {fly}')
+        pg.wait_for_timeout(1300)
+        left = pg.evaluate("() => [document.querySelectorAll('.die-fly').length, [...document.querySelectorAll('svg.prio-die')].filter(s => s.style.visibility === 'hidden').length]")
+        if left != [0, 0]: out.append(f'{a} left behind {left}')
+    # rolling again throws every die of the field, even one that comes up the same
+    for k in range(6):
+        pg.evaluate("() => window.__thrown = []")
+        pg.locator('#view [data-act="rollTreach"]').scroll_into_view_if_needed(); pg.click('#view [data-act="rollTreach"]'); pg.wait_for_timeout(200)
+        if len(pg.evaluate("() => window.__thrown")) != 2: out.append(f're-roll {k} threw {pg.evaluate("() => window.__thrown")}'); break
+        pg.evaluate("() => window.__thrown = []")
+        pg.locator('#view [data-act="rollConf"]').first.scroll_into_view_if_needed(); pg.click('#view [data-act="rollConf"]'); pg.wait_for_timeout(200)
+        if len(pg.evaluate("() => window.__thrown")) != 1: out.append(f'deploy re-roll {k} threw {pg.evaluate("() => window.__thrown")}'); break
+    pg.wait_for_timeout(1300)
+    # in the Dice Log pop-up the die is thrown inside the dialog (above the page's top layer)
+    pg.evaluate(f"() => {{ const b = S.battles['{bid}']; delete b.prio; touch(b); render(); }}"); pg.wait_for_timeout(200)
+    pg.click('#view .prio-multi[data-round="1"] [data-act=prioMode][data-mode=rolls]'); pg.wait_for_timeout(250)
+    pg.evaluate("() => window.__thrown = []")
+    pg.click('#prio-dlg [data-act=prioRollOne][data-id="kyn"]'); pg.wait_for_timeout(250)
+    th = pg.evaluate("() => window.__thrown")
+    if len(th) != 1 or 'prioDie' not in th[0][0] or not pg.evaluate("() => document.querySelector('#prio-dlg .die-fly') !== null"): out.append(f'Dice Log throw {th}')
+    pg.wait_for_timeout(1300)
+    # typing a roll in throws nothing
+    pg.evaluate("() => window.__thrown = []")
+    pg.click('#prio-dlg .prio-roll[data-id="fangs"]'); pg.wait_for_timeout(120); pg.fill('#name-dlg-input', '4'); pg.keyboard.press('Enter'); pg.wait_for_timeout(300)
+    if pg.evaluate("() => window.__thrown.length"): out.append('a typed roll was thrown')
+    pg.keyboard.press('Escape'); pg.wait_for_timeout(200)
+    out += pg.errors; close(pg)
+    # reduced motion: no throw
+    pg = page('claude'); pg.emulate_media(reduced_motion='reduce')
+    bid = new_battle(pg)
+    pg.click('#view [data-act="rollConf"]'); pg.wait_for_timeout(250)
+    if pg.query_selector('.die-fly'): out.append('thrown with reduced motion')
+    out += pg.errors; close(pg)
+    return out
+
+
 TESTS = {'syntax': t_syntax, 'equipment': t_equipment, 'every-view': t_every_view, 'injection': t_injection,
          'typing-during-save': t_typing_during_save, 'two-editors': t_two_editors, 'critical-injury': t_critical_injury,
          'map-setup': t_map_setup, 'missing-gang': t_missing_gang, 'log-record-purchases': t_log_record_purchases, 'laptop-build': t_laptop_build,
@@ -2953,7 +3008,7 @@ TESTS = {'syntax': t_syntax, 'equipment': t_equipment, 'every-view': t_every_vie
          'avail-note-spacing': t_avail_note_spacing, 'unavailable-chips': t_unavailable_chips,
          'history-out': t_history_out, 'wounded': t_wounded, 'medicate-recovery': t_medicate_recovery,
          'medicate-targets': t_medicate_targets, 'priority-picker': t_priority_picker,
-         'beasts-go-with-owner': t_beasts_go_with_owner, 'gang-tactics': t_gang_tactics, 'gang-box-player': t_gang_box_player, 'location-icons': t_location_icons, 'xp-log-zero': t_xp_log_zero, 'add-row-fresh': t_add_row_fresh, 'themselves-aligned': t_themselves_aligned, 'xp-box-steady': t_xp_box_steady, 'injury-dice': t_injury_dice, 'ooa-off-table': t_ooa_off_table, 'dice-fields': t_dice_fields, 'dice-2d6': t_dice_2d6, 'prebattle-order': t_prebattle_order, 'select-keys': t_select_keys, 'rolltype-keys': t_rolltype_keys, 'dice-random': t_dice_random, 'treach-groups': t_treach_groups, 'preview-all': t_preview_all, 'treach-66': t_treach_66, 'rules-field': t_rules_field, 'hazards': t_hazards, 'action-results': t_action_results, 'select-all-part': t_select_all_part, 'nerve-test': t_nerve_test, 'prio-multi': t_prio_multi}
+         'beasts-go-with-owner': t_beasts_go_with_owner, 'gang-tactics': t_gang_tactics, 'gang-box-player': t_gang_box_player, 'location-icons': t_location_icons, 'xp-log-zero': t_xp_log_zero, 'add-row-fresh': t_add_row_fresh, 'themselves-aligned': t_themselves_aligned, 'xp-box-steady': t_xp_box_steady, 'injury-dice': t_injury_dice, 'ooa-off-table': t_ooa_off_table, 'dice-fields': t_dice_fields, 'dice-2d6': t_dice_2d6, 'prebattle-order': t_prebattle_order, 'select-keys': t_select_keys, 'rolltype-keys': t_rolltype_keys, 'dice-random': t_dice_random, 'treach-groups': t_treach_groups, 'preview-all': t_preview_all, 'treach-66': t_treach_66, 'rules-field': t_rules_field, 'hazards': t_hazards, 'action-results': t_action_results, 'select-all-part': t_select_all_part, 'nerve-test': t_nerve_test, 'prio-multi': t_prio_multi, 'dice-throw': t_dice_throw}
 
 failed = 0
 for name, fn in TESTS.items():
