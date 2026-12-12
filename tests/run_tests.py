@@ -3130,6 +3130,57 @@ def t_skills():
     return out
 
 
+def t_weapon_traits():
+    """Equipment Lists & Trading Post → "Weapon Traits" (right of All items): every trait from NecroRAW "Weapon Traits"
+    (N26) as a database (data/weapon_traits.json, in the page). Every trait on every weapon is found in it, and in the weapon
+    profiles each trait can be hovered (or focused) to show its rules, with the value of X."""
+    import json
+    out = []
+    r = subprocess.run([sys.executable, os.path.join(ROOT, 'tools', 'weapon_traits.py'), 'check'], capture_output=True, text=True)
+    if r.returncode: out.append(r.stdout.strip())
+    data = json.load(open(os.path.join(ROOT, 'data', 'weapon_traits.json'), encoding='utf-8'))
+    if len(data['traits']) != 46: out.append(f'{len(data["traits"])} traits')
+    pg = page('claude'); pg.set_viewport_size({'width': 1280, 'height': 900})
+    pg.click('#tab-equipment'); pg.wait_for_timeout(300)
+    chips = pg.eval_on_selector_all('#view .eq-views .chip', 'els => els.map(e => e.textContent.trim())')
+    if chips[-2:] != ['All items', 'Weapon Traits']: out.append(f'views {chips}')
+    missing = pg.evaluate("""() => { const miss = new Set();
+      for (const it of Object.values(EQUIPMENT.items)) for (const p of [it.profile, ...(it.modes || []).map(m => m.profile), ...(it.parts || []).map(x => x.profile)].filter(Boolean))
+        for (const t of p.traits || []) if (!traitOf(t)) miss.add(t);
+      return [...miss]; }""")
+    if missing: out.append(f'traits not in the database: {missing}')
+    # every trait in the Trading Post profiles is hoverable
+    plain = pg.evaluate("() => [...document.querySelectorAll('#view .eq-weap tbody tr td:nth-child(7)')].filter(td => td.textContent.trim() !== '–' && !td.querySelector('.eq-trait')).length")
+    if plain: out.append(f'{plain} trait cells without hover')
+    for txt, want in [('Rapid Fire (2)', ['A weapon with this trait follows the rules for Rapid Fire', 'Here X = 2']), ('Knockback (6+)', ['moved 1" directly away', 'Here X = 6']), ('Melee', ['used to make attacks whilst Engaged'])]:
+        el = pg.query_selector(f'#view .eq-trait[data-trait="{txt}"]') if '"' not in txt else None
+        if not el: out.append(f'no hoverable {txt}'); continue
+        el.scroll_into_view_if_needed(); el.hover(); pg.wait_for_timeout(150)
+        tip = pg.evaluate("() => { const t = document.getElementById('eq-tip'); return t && !t.hidden ? t.innerText : ''; }")
+        if not tip.startswith(txt) or not all(w in tip for w in want): out.append(f'{txt} card: {tip[:120]!r}')
+        pg.mouse.move(2, 2); pg.wait_for_timeout(100)
+    if not pg.evaluate("() => document.getElementById('eq-tip').hidden"): out.append('trait card stays open')
+    el = pg.query_selector('#view .eq-trait[data-trait="Unwieldy"]'); el.focus(); pg.wait_for_timeout(150)
+    if 'Initiative is set to 1' not in pg.evaluate("() => document.getElementById('eq-tip').innerText"): out.append('trait card on keyboard focus')
+    # the Weapon Traits view
+    pg.click('#view [data-act=eqView][data-id=traits]'); pg.wait_for_timeout(300)
+    cards = pg.eval_on_selector_all('#view .sk-item strong', 'els => els.map(e => e.textContent)')
+    want = [t['name'] + (f" ({t['param']})" if t.get('param') else '') for t in data['traits']]
+    if cards != want: out.append(f'trait cards {cards[:5]}')
+    rk = pg.inner_text('#tr-reckless')
+    if 'Before making a shooting attack' not in rk or pg.evaluate("() => document.querySelectorAll('#tr-reckless li').length") != 2: out.append('Reckless list')
+    if 'On ' not in pg.inner_text('#tr-melee') or 'On no weapon' not in pg.inner_text('#tr-lance'): out.append('weapon counts')
+    pg.fill('#eq-q', 'firepower re-rolled'); pg.wait_for_timeout(200)
+    vis = pg.eval_on_selector_all('#view .sk-item:not([hidden]) strong', 'els => els.map(e => e.textContent)')
+    if vis != ['Twin-linked']: out.append(f'search {vis}')
+    pg.fill('#eq-q', ''); pg.wait_for_timeout(100)
+    # the Headbutt skill's traits too
+    pg.click('#tab-skills'); pg.wait_for_timeout(300)
+    if pg.eval_on_selector_all('#sk-headbutt .eq-trait', 'els => els.map(e => e.dataset.trait)') != ['Additional Attack (1)', 'Melee']: out.append('Headbutt traits not hoverable')
+    out += pg.errors; close(pg)
+    return out
+
+
 TESTS = {'syntax': t_syntax, 'equipment': t_equipment, 'every-view': t_every_view, 'injection': t_injection,
          'typing-during-save': t_typing_during_save, 'two-editors': t_two_editors, 'critical-injury': t_critical_injury,
          'map-setup': t_map_setup, 'missing-gang': t_missing_gang, 'log-record-purchases': t_log_record_purchases, 'laptop-build': t_laptop_build,
@@ -3149,7 +3200,7 @@ TESTS = {'syntax': t_syntax, 'equipment': t_equipment, 'every-view': t_every_vie
          'avail-note-spacing': t_avail_note_spacing, 'unavailable-chips': t_unavailable_chips,
          'history-out': t_history_out, 'wounded': t_wounded, 'medicate-recovery': t_medicate_recovery,
          'medicate-targets': t_medicate_targets, 'priority-picker': t_priority_picker,
-         'beasts-go-with-owner': t_beasts_go_with_owner, 'gang-tactics': t_gang_tactics, 'gang-box-player': t_gang_box_player, 'location-icons': t_location_icons, 'xp-log-zero': t_xp_log_zero, 'add-row-fresh': t_add_row_fresh, 'themselves-aligned': t_themselves_aligned, 'xp-box-steady': t_xp_box_steady, 'injury-dice': t_injury_dice, 'ooa-off-table': t_ooa_off_table, 'dice-fields': t_dice_fields, 'dice-2d6': t_dice_2d6, 'prebattle-order': t_prebattle_order, 'select-keys': t_select_keys, 'rolltype-keys': t_rolltype_keys, 'dice-random': t_dice_random, 'treach-groups': t_treach_groups, 'preview-all': t_preview_all, 'treach-66': t_treach_66, 'rules-field': t_rules_field, 'hazards': t_hazards, 'action-results': t_action_results, 'select-all-part': t_select_all_part, 'nerve-test': t_nerve_test, 'prio-multi': t_prio_multi, 'dice-throw': t_dice_throw, 'skills': t_skills}
+         'beasts-go-with-owner': t_beasts_go_with_owner, 'gang-tactics': t_gang_tactics, 'gang-box-player': t_gang_box_player, 'location-icons': t_location_icons, 'xp-log-zero': t_xp_log_zero, 'add-row-fresh': t_add_row_fresh, 'themselves-aligned': t_themselves_aligned, 'xp-box-steady': t_xp_box_steady, 'injury-dice': t_injury_dice, 'ooa-off-table': t_ooa_off_table, 'dice-fields': t_dice_fields, 'dice-2d6': t_dice_2d6, 'prebattle-order': t_prebattle_order, 'select-keys': t_select_keys, 'rolltype-keys': t_rolltype_keys, 'dice-random': t_dice_random, 'treach-groups': t_treach_groups, 'preview-all': t_preview_all, 'treach-66': t_treach_66, 'rules-field': t_rules_field, 'hazards': t_hazards, 'action-results': t_action_results, 'select-all-part': t_select_all_part, 'nerve-test': t_nerve_test, 'prio-multi': t_prio_multi, 'dice-throw': t_dice_throw, 'skills': t_skills, 'weapon-traits': t_weapon_traits}
 
 failed = 0
 for name, fn in TESTS.items():

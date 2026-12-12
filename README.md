@@ -8,6 +8,7 @@ Necromunda campaign log for The Long Salvage. Sign in with an allowed Google acc
 - `src/long-salvage-log.html`: **the source**. All the log's markup, styles and script are in this one file.
 - `src/images/`: the map and gang logos the page uses.
 - `data/equipment.json`: the Equipment Lists & Trading Post database, in a readable form (a copy of it is built into the page).
+- `data/weapon_traits.json`: the Weapon Traits database (NecroRAW "Weapon Traits", N26): each trait's rules (a copy is built into the page; `traitOf("Rapid Fire (2)")` finds a weapon's trait and its value).
 - `data/skills.json`: the Skills database (NecroRAW "Skills", N26): the six Skill Sets and the Inherent skills, each with who may use it, its rules, and any action or weapon it gives (a copy of it is built into the page; in the page, `skill("Catfall")` looks one up by name or id).
 - `tools/`: build scripts (below).
 - `tests/`: browser tests (below).
@@ -23,7 +24,7 @@ python3 tools/build_laptop.py backup.json  # a laptop copy that runs from a file
 
 Equipment data: edit `data/equipment.json`, run `python3 tools/equipment.py apply` to put it into the page, then build.
 `python3 tools/equipment.py check` says whether the two match.
-Skills data works the same way: edit `data/skills.json`, then `python3 tools/skills.py apply` (or `check`).
+Skills data works the same way: edit `data/skills.json`, then `python3 tools/skills.py apply` (or `check`); weapon traits likewise with `data/weapon_traits.json` and `tools/weapon_traits.py`.
 
 ## Testing
 
