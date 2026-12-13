@@ -932,6 +932,7 @@ const ACTION_GROUPS = [
   ["Shooting", ["Shoot", "Overwatch"]],
   ["Tactical", ["Assist", "Control Objective", "Interact", "Medicate", "Rally"]],
   ["Desperation", ["Fall", "Crushed", "Nerve Test"]],
+  ["Test", ["Leadership Test", "Cool Test", "Willpower Test", "Intelligence Test", "Agility Test"]],
   ["Vehicle", ["Run Over", "Ram"]],
   ["Misc.", ["Webbed", "Hazard", "Other"]]
 ];
@@ -939,7 +940,11 @@ const ACTION_GROUPS = [
 const MEDICATE = "Medicate", RECOVERY = "Attempt Recovery";
 /* A nerve test is taken by the fighter themselves: no target; Stays cool or Suppressed, neither gives XP. */
 const NERVE = "Nerve Test", STAYS_COOL = "Stays cool";
-const isSelfAct = a => [RECOVERY, NERVE].includes(actName(a));
+/* Tests (Leadership, Cool, Willpower, Intelligence, Agility): taken by the fighter themselves, Passed or Failed, no XP. Any fighter
+   still on the battlefield can take one, Seriously Injured ones too (not those Out of Action). */
+const TEST_ACTS = ["Leadership Test", "Cool Test", "Willpower Test", "Intelligence Test", "Agility Test"], TEST_RESULTS = ["Passed", "Failed"];
+const isTestAct = a => TEST_ACTS.includes(actName(a));
+const isSelfAct = a => [RECOVERY, NERVE].includes(actName(a)) || isTestAct(a);
 /* Gang Tactics in the XP log: each player gang's action taker list offers "Gang Tactic 🃏" (even before anyone is chosen to
    take part). Such an event is { action: GANG_TACTIC, by: "", gang, tactic }: it records the card being played and gives no XP. */
 const GANG_TACTIC = "Gang Tactic", TACTIC_BY = "tactic:", TACTIC_ICON = "🃏";
@@ -1000,7 +1005,7 @@ function thingsInPlay(b, kind) {
 }
 const RESULT_XP = {"Seriously Injured":1,"Out of Action":2,"Webbed":1,"Wrecked":2,"Recovered":1,"Rallied":1};
 const HOSTILE = new Set(["Seriously Injured","Out of Action","Webbed","Wrecked","Flesh Wound","Pinned"]);
-const ACTION_DEFAULT_RESULT = {"Coup de Grâce":"Out of Action","Assist":"Recovered","Rally":"Rallied","Webbed":"Out of Action","Run Over":"Out of Action","Control Objective":"Objective Controlled","Interact":"Succeeded","Medicate":"Wound Recovered","Attempt Recovery":"Recovered"};
+const ACTION_DEFAULT_RESULT = {"Leadership Test":"Passed","Cool Test":"Passed","Willpower Test":"Passed","Intelligence Test":"Passed","Agility Test":"Passed","Coup de Grâce":"Out of Action","Assist":"Recovered","Rally":"Rallied","Webbed":"Out of Action","Run Over":"Out of Action","Control Objective":"Objective Controlled","Interact":"Succeeded","Medicate":"Wound Recovered","Attempt Recovery":"Recovered"};
 /* What happened when a fighter interacted with an object (an older "Interacted" still shows). None gives XP. */
 const INTERACT_RESULTS = ["Succeeded", "Failed", "Opened", "Closed", "Activated", "Deactivated"];
 /* Extra results for some actions, after the usual ones. Neither gives XP. Wounded asks how many wounds were lost (e.wounds),
@@ -1019,7 +1024,7 @@ function ensureEnvGang() {
   if (!S.gangs[ENV]) { S.gangs[ENV] = { id: ENV, name: "Hazards & Environment", short: "Hazards", npc: true, color: "#8a7f72", type: "Treacherous conditions and battle-specific dangers", fighters: [], order: 999 }; save("gangs", ENV); }
   return S.gangs[ENV];
 }
-const OWN_RESULTS = { [HAZARD]: ["Seriously Injured", "Out of Action", "Wrecked"], "Interact": INTERACT_RESULTS, "Medicate": ["Wound Recovered", "Failed to Heal"], "Attempt Recovery": ["Recovered", "Failed to Recover", "Out of Action"], [NERVE]: [STAYS_COOL, "Suppressed"] };
+const OWN_RESULTS = { ...Object.fromEntries(TEST_ACTS.map(t => [t, TEST_RESULTS])), [HAZARD]: ["Seriously Injured", "Out of Action", "Wrecked"], "Interact": INTERACT_RESULTS, "Medicate": ["Wound Recovered", "Failed to Heal"], "Attempt Recovery": ["Recovered", "Failed to Recover", "Out of Action"], [NERVE]: [STAYS_COOL, "Suppressed"] };
 const woundsText = e => resName(e?.result) === WOUNDED && wholeNum(e.wounds) > 0 ? `−${wholeNum(e.wounds)}` : "";
 const resultText = e => resName(e.result) + (woundsText(e) ? ` ${woundsText(e)}` : "");
 /* XP rules from 24 Oct 2026 (Gaining Experience): 1 for taking part, 1 Seriously Injured/Damaged, 2 Out of Action (+1 if a Leader,
@@ -1029,12 +1034,13 @@ const newXpRules = b => (b?.date || "") >= XP_RULES_FROM;
 const NEW_RESULT_XP = {"Seriously Injured":1,"Out of Action":2,"Wrecked":2,"Recovered":1,"Objective Controlled":1};
 /* Action and result lists for a battle: from 24 Oct the Webbed and Rally actions are gone, and only results that give XP are listed.
    An event's current value is always kept in its own list so nothing changes silently. */
-function actionsFor(b, cur, si, haz) { const l = haz ? [HAZARD] : si ? [RECOVERY] : (newXpRules(b) ? ACTIONS.filter(a => a !== "Webbed" && a !== "Rally") : ACTIONS).filter(a => a !== RECOVERY && a !== HAZARD); const c = actName(cur); return c && !l.includes(c) ? [...l, c] : l; }   // a hazard only acts as a Hazard; fighters don't (older events keep theirs)
+function actionsFor(b, cur, si, haz) { const l = haz ? [HAZARD] : si ? [RECOVERY, ...TEST_ACTS] : (newXpRules(b) ? ACTIONS.filter(a => a !== "Webbed" && a !== "Rally") : ACTIONS).filter(a => a !== RECOVERY && a !== HAZARD); const c = actName(cur); return c && !l.includes(c) ? [...l, c] : l; }   // a hazard only acts as a Hazard; fighters don't (older events keep theirs)
 /* From 24 Oct each action offers only the results that can come of it (the campaign's own mapping). Battles before keep
    the older lists below unchanged. A logged event's result is always kept in its own list, so nothing changes silently. */
 const SI_OOA = ["Seriously Injured", "Out of Action", "Wrecked"];
 const ACTION_RESULTS = {
   "Attempt Recovery": ["Recovered", "Failed to Recover", "Out of Action"], [NERVE]: [STAYS_COOL, SUPPRESSED],
+  ...Object.fromEntries(TEST_ACTS.map(t => [t, TEST_RESULTS])),
   "Fight": [...SI_OOA, WOUNDED], "Charge": [...SI_OOA, WOUNDED], "Coup de Grâce": ["Out of Action"],
   "Shoot": [...SI_OOA, SUPPRESSED, WOUNDED], "Overwatch": [...SI_OOA, SUPPRESSED, WOUNDED],
   "Assist": ["Recovered", "Failed"], "Control Objective": ["Objective Controlled"],
@@ -1320,6 +1326,7 @@ function eventXp(e, b) {
   if (actName(e.action) === "Medicate") return { xp: 0, why: "No XP for medicating" };
   if (actName(e.action) === "Attempt Recovery") return { xp: 0, why: "No XP for a recovery attempt" };
   if (actName(e.action) === NERVE) return { xp: 0, why: "No XP for a nerve test" };
+  if (isTestAct(e.action)) return { xp: 0, why: "No XP for a test" };
   if (HOSTILE.has(e.result) && e.target && gangOf(e.target)?.id === gangOf(e.by)?.id) return { xp: 0, why: "friendly fire" };
   const t = fighter(e.target);
   if (newXpRules(b)) {
@@ -3242,9 +3249,9 @@ function listValue(bind) {
 }
 /* Won priority, logged per round: b.prio = { [round]: { gang, roll } }. A battle from before kept one gang in b.priority,
    read as round 1. Without rounds there's one line, kept as round 1. */
-/* "Always goes last" (b.lastAlways): gangs or NPC sides that act after everyone else whatever the dice, so they don't roll for
+/* "Always goes last" (b.lastAlways): NPC sides that act after everyone else whatever the dice, so they don't roll for
    priority. They're shown at the end of the order with a blank die. With only one gang left rolling, it goes first unrolled. */
-const prioLastGangs = b => (b.lastAlways || []).filter(g => (b.gangs || []).includes(g) && S.gangs[g] && g !== ENV);
+const prioLastGangs = b => (b.lastAlways || []).filter(g => (b.gangs || []).includes(g) && S.gangs[g]?.npc && g !== ENV);
 const prioGangs = b => { const L = prioLastGangs(b); return (b.gangs || []).filter(id => S.gangs[id] && id !== ENV && !L.includes(id)); };
 const prioOf = (b, r) => {
   const p = (b.prio || {})[r] || (r === 1 && b.priority ? { gang: b.priority, roll: null } : null); if (p) return p;
@@ -3473,10 +3480,10 @@ function renderLog(b) {
   /* A hazard as action taker: the action is Hazard, and only its results. */
   const cHaz = isHazard(c.by);
   if (cHaz && actName(c.action) !== HAZARD) { c.action = HAZARD; if (!OWN_RESULTS[HAZARD].includes(resName(c.result))) c.result = ""; delete c.wounds; }
-  /* A Seriously Injured action taker can only attempt recovery; anyone else can't. */
+  /* A Seriously Injured action taker can only attempt recovery or take a test; anyone else can't attempt recovery. */
   const cSI = !cHaz && !!c.by && seriouslyInjured(b, null).has(c.by);
   if (cTac || cHaz) { /* the add row is a Gang Tactic: no action, target or result to keep in step */ }
-  else if (cSI && actName(c.action) !== RECOVERY) { c.action = RECOVERY; c.result = ACTION_DEFAULT_RESULT[RECOVERY]; c.target = ""; delete c.wounds; }
+  else if (cSI && actName(c.action) !== RECOVERY && !isTestAct(c.action)) { c.action = RECOVERY; c.result = ACTION_DEFAULT_RESULT[RECOVERY]; c.target = ""; delete c.wounds; }
   else if (c.action && !actionsFor(b, null, cSI, cHaz).includes(actName(c.action))) { c.action = ""; c.result = ""; delete c.wounds; }
   if (actName(c.action) === MEDICATE && c.target && medicateSkip(b, c.by, null)(c.target)) c.target = "";
   const cThing = thingKindOf(actName(c.action)), cFall = actName(c.action) === FALL;
@@ -3664,7 +3671,7 @@ function renderTakingPart(b, realGangs) {
     const sel = marking ? [] : partSelectable(b, gid), allIn = sel.length > 0 && sel.every(id => part.has(id));
     const allBtn = sel.length ? `<button class="part-all" data-act="partAll" data-gang="${esc(gid)}" data-on="${allIn ? "" : "1"}" style="font-size:.76rem;padding:2px 8px;min-height:0;height:auto;line-height:1.3;font-weight:500;margin-left:4px">${allIn ? "Deselect all" : "Select all gangers"}</button>` : "";
     const lastOn = (b.lastAlways || []).includes(gid);
-    const lastBtn = realGangs.length >= 2 && !marking ? `<button class="part-all part-last" data-act="lastAlways" data-id="${esc(gid)}" aria-pressed="${lastOn}" title="${lastOn ? `${esc(g.short || g.name)} always acts last and doesn't roll for priority. Click to have it roll again.` : "This gang or NPC side always acts last, whatever the dice: it won't roll for priority"}" style="font-size:.76rem;padding:2px 8px;min-height:0;height:auto;line-height:1.3;font-weight:500;margin-left:4px">Always goes last</button>` : "";
+    const lastBtn = g.npc && realGangs.length >= 2 && !marking ? `<button class="part-all part-last" data-act="lastAlways" data-id="${esc(gid)}" aria-pressed="${lastOn}" title="${lastOn ? `${esc(g.short || g.name)} always acts last and doesn't roll for priority. Click to have it roll again.` : "This NPC side always acts last, whatever the dice: it won't roll for priority"}" style="font-size:.76rem;padding:2px 8px;min-height:0;height:auto;line-height:1.3;font-weight:500;margin-left:4px">Always goes last</button>` : "";
     return `<div style="display:grid;gap:5px"><div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;font-weight:600;font-size:.88rem">${gdot(g)}${esc(g.name)} <span class="muted mono" style="font-weight:400;font-size:.75rem">${partCount(g, part)} taking part</span>${allBtn}${lastBtn}</div><div class="chips">${chips}</div></div>`;
   }).join("");
   /* Marking who was out (for battles logged before this was remembered): clicking a fighter marks them out for the reason chosen. */
@@ -7133,6 +7140,7 @@ function act(a, el) {
       if (tk && !c[tk]) { toast(`Add the ${THINGS[tk].word} first`); $(`#c-${tk}`)?.focus(); return; }
       if (actName(c.action) === RECOVERY && !c.by) { toast("Pick the Seriously Injured fighter first"); $("#c-by")?.focus(); return; }
       if (actName(c.action) === NERVE && !c.by) { toast("Pick who takes the nerve test first"); $("#c-by")?.focus(); return; }
+      if (isTestAct(c.action) && !c.by) { toast("Pick who takes the test first"); $("#c-by")?.focus(); return; }
       const e = { id: uid("e"), action: c.action, by: c.by, target: tk || isSelfAct(c.action) ? "" : c.target, result: c.result, xp: null, bonus: null, note: "" };
       if (resName(c.result) === WOUNDED && wholeNum(c.wounds) > 0) e.wounds = wholeNum(c.wounds);
       if (tk) e[tk] = c[tk];
