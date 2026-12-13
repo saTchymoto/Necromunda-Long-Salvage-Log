@@ -1407,7 +1407,7 @@ def t_action_groups():
     Desperation, Vehicle (with the new Rams), Misc. (Hazard is only for hazards). Rams can be logged and gives XP like other attacks."""
     out = []
     want = [['Melee', ['Fights', 'Charges', 'Coup de Grâce']], ['Shooting', ['Shoots', 'Overwatches']], ['Tactical', ['Assists', 'Controls Objective', 'Interacts with', 'Medicates']],
-            ['Desperation', ['Falls On', 'Crushes', 'Takes a nerve test']], ['Test', ['Leadership Test', 'Cool Test', 'Willpower Test', 'Intelligence Test', 'Agility Test']], ['Vehicle', ['Runs Over', 'Rams']], ['Misc.', ['Other']]]
+            ['Desperation', ['Falls On', 'Crushes']], ['Test', ['Takes a nerve test', 'Takes a Leadership test', 'Takes a Cool test', 'Takes a Willpower test', 'Takes an Intelligence test', 'Takes an Agility test']], ['Vehicle', ['Runs Over', 'Rams']], ['Misc.', ['Other']]]
     pg = page('claude')
     bid = pg.evaluate("Object.keys(S.battles).find(id => !isPC(S.battles[id]) && newXpRules(S.battles[id]) && (S.battles[id].events || []).length)")
     pg.evaluate('id => { S.tab = "battles"; S.sel = id; S.composer = null; render(); }', bid); pg.wait_for_timeout(200)
@@ -1648,12 +1648,12 @@ def t_medicate_recovery():
     # k1 gets Seriously Injured by the Fangs
     pg.select_option('#c-by', f1); pg.select_option('#c-action', 'Shoot'); pg.select_option('#c-target', k1); pg.select_option('#c-result', 'Seriously Injured'); pg.click('#view [data-act=addEvent]'); pg.wait_for_timeout(250)
     pg.select_option('#c-by', k1); pg.wait_for_timeout(150)
-    if acts() != ['Attempt Recovery', 'Leadership Test', 'Cool Test', 'Willpower Test', 'Intelligence Test', 'Agility Test'] or pg.evaluate("document.getElementById('c-action').selectedOptions[0].textContent") != 'Attempts Recovery': out.append(f'a Seriously Injured action taker is offered {acts()}')
+    if acts() != ['Attempt Recovery', 'Nerve Test', 'Leadership Test', 'Cool Test', 'Willpower Test', 'Intelligence Test', 'Agility Test'] or pg.evaluate("document.getElementById('c-action').selectedOptions[0].textContent") != 'Attempts Recovery': out.append(f'a Seriously Injured action taker is offered {acts()}')
     if res() != ['Recovered', 'Failed to Recover', 'Out of Action']: out.append(f'recovery results: {res()}')
     if pg.query_selector('#c-target') or 'Themselves' not in pg.inner_text('#view .composer'): out.append('recovery shows a target')
     pg.select_option('#c-result', 'Failed to Recover'); pg.click('#view [data-act=addEvent]'); pg.wait_for_timeout(250)
     pg.select_option('#c-by', k1); pg.wait_for_timeout(100)   # the add row starts again after each event
-    if acts() != ['Attempt Recovery', 'Leadership Test', 'Cool Test', 'Willpower Test', 'Intelligence Test', 'Agility Test']: out.append(f'after failing to recover, offered {acts()}')
+    if acts() != ['Attempt Recovery', 'Nerve Test', 'Leadership Test', 'Cool Test', 'Willpower Test', 'Intelligence Test', 'Agility Test']: out.append(f'after failing to recover, offered {acts()}')
     pg.select_option('#c-by', f1); pg.select_option('#c-action', 'Coup de Grâce'); pg.wait_for_timeout(100)
     if k1 not in pg.evaluate("[...document.querySelectorAll('#c-target option')].map(o => o.value)"): out.append('still Seriously Injured, but not offered for Coup de Grâce')
     pg.select_option('#c-by', k1); pg.wait_for_timeout(100); pg.select_option('#c-result', 'Recovered'); pg.click('#view [data-act=addEvent]'); pg.wait_for_timeout(250)
@@ -1669,7 +1669,7 @@ def t_medicate_recovery():
     last = pg.evaluate('id => S.battles[id].events.slice(-1)[0]', bid)
     if not pg.evaluate('([id, eid, v]) => (S.battles[id].injuries || []).some(i => i.cause === eid && i.victim === v)', [bid, last['id'], k2]): out.append('Out of Action on a recovery attempt added no injury roll for them')
     # the event row offers the same
-    if pg.evaluate(f"[...document.querySelectorAll('#ev-{last['id']}-action option')].map(o => o.value).filter(Boolean)") != ['Attempt Recovery', 'Leadership Test', 'Cool Test', 'Willpower Test', 'Intelligence Test', 'Agility Test']: out.append('the logged recovery row offers other actions than recovery and the tests')
+    if pg.evaluate(f"[...document.querySelectorAll('#ev-{last['id']}-action option')].map(o => o.value).filter(Boolean)") != ['Attempt Recovery', 'Nerve Test', 'Leadership Test', 'Cool Test', 'Willpower Test', 'Intelligence Test', 'Agility Test']: out.append('the logged recovery row offers other actions than recovery and the tests')
     pg.click('#view [data-act=openPrint]'); pg.wait_for_timeout(300)
     paper = pg.inner_text('#print-paper')
     for t in ('Medicates', 'Attempts Recovery', 'Failed to Recover'):
@@ -2876,42 +2876,45 @@ def t_select_all_part():
 
 
 def t_nerve_test():
-    """Desperation has "Takes a nerve test": the target is "Themselves", the result Stays cool or Suppressed, and neither gives XP
-    (in older battles too)."""
+    """The Test group starts with "Takes a nerve test": the target is "Themselves", the result Passed or Failed, and neither gives XP
+    (in older battles too). An older nerve test's Stays cool / Suppressed reads as Passed / Failed."""
     out = []
     pg = page('claude')
     bid = new_battle(pg)
     b = "S.battles['%s']" % bid
-    grp = pg.evaluate("() => [...document.querySelectorAll('#c-action optgroup')].map(g => [g.label, [...g.children].map(o => o.textContent)]).find(g => g[0] === 'Desperation')")
-    if not grp or grp[1][-1] != 'Takes a nerve test': out.append(f'Desperation: {grp}'); close(pg); return out
+    grp = pg.evaluate("() => [...document.querySelectorAll('#c-action optgroup')].map(g => [g.label, [...g.children].map(o => o.textContent)]).find(g => g[0] === 'Test')")
+    if not grp or grp[1][0] != 'Takes a nerve test': out.append(f'Test group: {grp}'); close(pg); return out
     by = pg.evaluate(f"() => participants({b}).find(id => FIDX[id].gang === 'kyn' && canEarnXp(id))")
     pg.select_option('#c-by', by); pg.wait_for_timeout(1400)
     pg.select_option('#c-action', 'Nerve Test'); pg.wait_for_timeout(1400)
     if pg.query_selector('#c-target'): out.append('a target list for a nerve test')
     if pg.evaluate("() => document.querySelector('.composer .c-tg')?.innerText.trim()") != 'Themselves': out.append('target not Themselves')
     res = pg.eval_on_selector_all('#c-result option', 'els => els.map(e => e.value).filter(Boolean)')
-    if res != ['Stays cool', 'Suppressed']: out.append(f'results {res}')
+    if res != ['Passed', 'Failed']: out.append(f'results {res}')
     for r in res:
         pg.select_option('#c-result', r); pg.wait_for_timeout(1400)
         pv = pg.evaluate("() => document.querySelector('.composer .c-xp .tag')?.textContent")
         if pv != '0 XP': out.append(f'{r} preview {pv}')
     pg.click('[data-act=addEvent]'); pg.wait_for_timeout(400)
     e = pg.evaluate(f"() => {b}.events.at(-1)")
-    if not e or e['action'] != 'Nerve Test' or e['target'] != '' or e['by'] != by or e['result'] != 'Suppressed': out.append(f'logged {e}')
+    if not e or e['action'] != 'Nerve Test' or e['target'] != '' or e['by'] != by or e['result'] != 'Failed': out.append(f'logged {e}')
     else:
         if pg.evaluate(f"() => document.querySelector('[data-ev=\"{e['id']}\"] .c-tg')?.innerText.trim()") != 'Themselves': out.append('logged row target not Themselves')
         x = pg.evaluate(f"() => eventXp({b}.events.at(-1), {b})")
         if x['xp'] != 0 or 'nerve' not in x.get('why', ''): out.append(f'xp {x}')
         rr = pg.eval_on_selector_all(f"#ev-{e['id']}-result option", 'els => els.map(e => e.value).filter(Boolean)')
-        if rr != ['Stays cool', 'Suppressed']: out.append(f'logged row results {rr}')
+        if rr != ['Passed', 'Failed']: out.append(f'logged row results {rr}')
     # switching a logged Shoots row to a nerve test clears its target
     t = pg.evaluate(f"() => participants({b}).find(id => FIDX[id].gang === 'fangs')")
     pg.evaluate(f"([f, t]) => {{ const bb = {b}; bb.events.push({{ id: 'e-s', action: 'Shoot', by: f, target: t, result: 'Seriously Injured', xp: null, bonus: null, note: '' }}); touch(bb); render(); }}", [by, t]); pg.wait_for_timeout(300)
     pg.select_option('#ev-e-s-action', 'Nerve Test'); pg.wait_for_timeout(1500)
     e2 = pg.evaluate(f"() => {b}.events.find(e => e.id === 'e-s')")
-    if e2['target'] or e2['result'] not in ('Stays cool', 'Suppressed'): out.append(f'switched row {e2}')
+    if e2['target'] or e2['result'] not in ('Passed', 'Failed'): out.append(f'switched row {e2}')
     old = pg.evaluate("() => [actionsFor({ date: '2026-10-01' }, null, false).includes('Nerve Test'), resultsFor({ date: '2026-10-01' }, null, 'Nerve Test')]")
-    if old != [True, ['Stays cool', 'Suppressed']]: out.append(f'older battle {old}')
+    if old != [True, ['Passed', 'Failed']]: out.append(f'older battle {old}')
+    # an older nerve test's result is brought over as it loads
+    conv = pg.evaluate("() => { const r = { events: [{ action: 'Nerve Test', result: 'Stays cool' }, { action: 'Nerve Test', result: 'Suppressed' }, { action: 'Shoot', result: 'Suppressed' }] }; const ch = tidyRec(r); return [ch, r.events.map(e => e.result)]; }")
+    if conv != [True, ['Passed', 'Failed', 'Suppressed']]: out.append(f'older nerve results {conv}')
     out += pg.errors; close(pg)
     return out
 
@@ -3307,16 +3310,18 @@ def t_prio_last():
 
 
 def t_test_actions():
-    """XP log: a "Test" group of actions (Leadership, Cool, Willpower, Intelligence and Agility Test, no "2D6" in the names), taken
-    by the fighter themselves ("Themselves" as target), results Passed or Failed, no XP. A Seriously Injured fighter can take
-    them as well as Attempt Recovery; a fighter Out of Action can't act at all."""
+    """XP log: a "Test" group of actions read as "Takes a nerve test", "Takes a Leadership test", … "Takes an Agility test" (no
+    "2D6"), taken by the fighter themselves ("Themselves" as target), results Passed or Failed, no XP. A Seriously Injured
+    fighter can take them as well as Attempt Recovery; a fighter Out of Action can't act at all. A round with two or more
+    tests gets the "Mind over Matter" tag (one test doesn't)."""
     out = []
     pg = page('claude')
     bid = new_battle(pg)
     b = "S.battles['%s']" % bid
-    TESTS_ = ['Leadership Test', 'Cool Test', 'Willpower Test', 'Intelligence Test', 'Agility Test']
+    TESTS_ = ['Nerve Test', 'Leadership Test', 'Cool Test', 'Willpower Test', 'Intelligence Test', 'Agility Test']
+    LABELS = ['Takes a nerve test', 'Takes a Leadership test', 'Takes a Cool test', 'Takes a Willpower test', 'Takes an Intelligence test', 'Takes an Agility test']
     grp = pg.evaluate("() => { const g = [...document.querySelectorAll('#c-action optgroup')].find(o => o.label === 'Test'); return g ? [...g.querySelectorAll('option')].map(o => [o.value, o.textContent]) : null; }")
-    if grp != [[t, t] for t in TESTS_]: out.append(f'Test group {grp}')
+    if grp != [list(x) for x in zip(TESTS_, LABELS)]: out.append(f'Test group {grp}')
     fid = pg.evaluate("S.gangs.kyn.fighters.find(f => !isGone(f) && canEarnXp(f.id) && takingPart(cur()).has(f.id)).id")
     pg.select_option('#c-by', fid); pg.wait_for_timeout(150)
     pg.select_option('#c-action', 'Agility Test'); pg.wait_for_timeout(200)
@@ -3330,6 +3335,12 @@ def t_test_actions():
     ev = pg.evaluate(f"() => {b}.events.at(-1)")
     if not ev or ev['action'] != 'Agility Test' or ev['result'] != 'Failed' or ev['target'] != '' or ev['by'] != fid: out.append(f'logged {ev}')
     elif pg.evaluate(f"() => eventXp({b}.events.at(-1), {b}).xp") != 0: out.append('a test gave XP')
+    tags = lambda: pg.evaluate("() => [...document.querySelectorAll('#view .round-head .rtag')].map(e => e.textContent)")
+    if 'Mind over Matter' in tags(): out.append('Mind over Matter after a single test')
+    if pg.evaluate(f"() => document.querySelector('[data-ev=\"' + {b}.events.at(-1).id + '\"] .c-act select').selectedOptions[0].textContent") != 'Takes an Agility test': out.append('logged row does not read "Takes an Agility test"')
+    pg.select_option('#c-by', fid); pg.select_option('#c-action', 'Nerve Test'); pg.wait_for_timeout(200)
+    pg.click('#view .row.composer [data-act=addEvent]'); pg.wait_for_timeout(300)
+    if 'Mind over Matter' not in tags(): out.append(f'no Mind over Matter after two tests: {tags()}')
     # Seriously Injured: Attempt Recovery and the tests
     tgt = pg.evaluate("S.gangs.fangs.fighters.find(f => !isGone(f) && canEarnXp(f.id) && takingPart(cur()).has(f.id)).id")
     pg.evaluate(f"([by, tg]) => {{ const bb = {b}; bb.events.push({{ id: uid('e'), action: 'Shoot', by, target: tg, result: 'Seriously Injured', xp: null, bonus: null, note: '' }}); touch(bb); render(); }}", [fid, tgt]); pg.wait_for_timeout(300)
