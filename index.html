@@ -7,7 +7,7 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script>window.FB_CONFIG = {"apiKey": "AIzaSyBzlJ3VWoea5h9DXxR9F1MjSQWxu5GafVA", "authDomain": "necromunda-long-salvage.firebaseapp.com", "projectId": "necromunda-long-salvage", "storageBucket": "necromunda-long-salvage.firebasestorage.app", "messagingSenderId": "130016889877", "appId": "1:130016889877:web:fa20c31d89bb5757cd121c"}; window.HOSTED_BUILD = "20261212131524";</script>
+<script>window.FB_CONFIG = {"apiKey": "AIzaSyBzlJ3VWoea5h9DXxR9F1MjSQWxu5GafVA", "authDomain": "necromunda-long-salvage.firebaseapp.com", "projectId": "necromunda-long-salvage", "storageBucket": "necromunda-long-salvage.firebasestorage.app", "messagingSenderId": "130016889877", "appId": "1:130016889877:web:fa20c31d89bb5757cd121c"}; window.HOSTED_BUILD = "20261213151301";</script>
 <title>Long Salvage Battle Log</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -744,6 +744,9 @@ td.total { font-weight: 600; color: var(--ok); }
 .eq-has.eq-lite { text-decoration: none; }   /* names in the weapon tables: hover for where to buy, without the underline */
 .eq-tip-sub { color: var(--muted); font-size: .76rem; margin-top: -4px; }
 #eq-tip ul { margin: 0; padding-left: 18px; display: grid; gap: 3px; }
+.part-last[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink, #fff); }
+.prio-last svg { opacity: .9; }
+.prio-last-note { margin: 4px 0 0; font-size: .85rem; }
 #eq-tip.is-trait { max-width: min(460px, calc(100vw - 16px)); }
 .eq-trait { text-decoration: underline dotted; text-underline-offset: 2px; cursor: help; }
 .tr-list { margin: 0; padding-left: 18px; display: grid; gap: 3px; }
@@ -1400,7 +1403,12 @@ function battleXp(b) {
     if (e.by && canEarnXp(e.by)) { const r = row(e.by); r.log += x.xp; if (e.result === "Out of Action") r.ooa++; if (e.result === "Seriously Injured") r.si++; }
   }
   if (b.participationXp || newXpRules(b)) for (const id of participants(b)) if (canEarnXp(id)) row(id).part = 1;
-  for (const r of b.rewards || []) if (r.kind === "xp" && r.fighter) row(r.fighter).reward += +r.amount || 0;
+  for (const r of b.rewards || []) {
+    if (r.kind !== "xp") continue;
+    if (r.fighter) row(r.fighter).reward += +r.amount || 0;
+    /* "Whole gang": every fighter of that gang who took part in this battle, not the whole roster. */
+    else if (r.gang) for (const id of participants(b)) if (fighter(id)?.gang === r.gang && canEarnXp(id)) row(id).reward += +r.amount || 0;
+  }
   for (const i of b.injuries || []) {
     const res = injuryResult(i, b); if (!res) continue;
     if (isLesson(res[2]) && i.victim) { const v = parseInt(i.d3, 10); if (v) { row(i.victim).injury += v; row(i.victim).notes.push("Lesson Learned +" + v); } }
@@ -1572,7 +1580,7 @@ function applyRosterPatches() {
    an unexpected shape can't stop the log showing: lists that should be lists become lists, and empty entries in lists are
    dropped. A record that's already the right shape is left exactly as it is. Returns true if anything was changed. */
 /* (Not attacker/defender, which older battles keep as a single gang id, nor done, which is also a yes/no on side jobs.) */
-const LIST_KEYS = new Set(["actions", "crew", "events", "fighters", "formerNames", "gangs", "injuries", "lines",
+const LIST_KEYS = new Set(["actions", "crew", "events", "fighters", "formerNames", "gangs", "injuries", "lastAlways", "lines",
   "participants", "remove", "rewards", "steps", "tactics", "territories", "tSkipped", "uneventful", "visRounds"]);
 function tidyRec(rec) {
   let changed = false;
@@ -3247,14 +3255,21 @@ function listValue(bind) {
 }
 /* Won priority, logged per round: b.prio = { [round]: { gang, roll } }. A battle from before kept one gang in b.priority,
    read as round 1. Without rounds there's one line, kept as round 1. */
-const prioOf = (b, r) => (b.prio || {})[r] || (r === 1 && b.priority ? { gang: b.priority, roll: null } : null);
+/* "Always goes last" (b.lastAlways): gangs or NPC sides that act after everyone else whatever the dice, so they don't roll for
+   priority. They're shown at the end of the order with a blank die. With only one gang left rolling, it goes first unrolled. */
+const prioLastGangs = b => (b.lastAlways || []).filter(g => (b.gangs || []).includes(g) && S.gangs[g] && g !== ENV);
+const prioGangs = b => { const L = prioLastGangs(b); return (b.gangs || []).filter(id => S.gangs[id] && id !== ENV && !L.includes(id)); };
+const prioOf = (b, r) => {
+  const p = (b.prio || {})[r] || (r === 1 && b.priority ? { gang: b.priority, roll: null } : null); if (p) return p;
+  const gs = prioGangs(b); return gs.length === 1 && prioLastGangs(b).length ? { how: "last", order: [gs[0]], gang: gs[0], roll: null, rolls: [] } : null;
+};
 const prioRounds = b => usesRounds(b) ? Array.from({ length: roundCount(b) }, (_, k) => k + 1) : [1];
 const prioRoll = p => (p && Number.isInteger(+p.roll) && +p.roll >= 1 && +p.roll <= 6) ? +p.roll : 0;
 /* A "Won Priority" tag (like the round tag, as wide) and one button per gang; the gang that won carries a die showing its
    roll. Clicking a gang asks for the roll; clicking the winner again changes the roll or removes it. */
 function prioPicker(b, r) {
   const gs = (b.gangs || []).filter(id => S.gangs[id] && id !== ENV);   // hazards don't roll for priority if (!gs.length) return "";
-  if (gs.length >= 2) return prioMulti(b, r, gs);
+  if (gs.length >= 2) return prioMulti(b, r, prioGangs(b));
   const p = prioOf(b, r);
   return `<div class="prio-pick" role="group" aria-label="Won priority${usesRounds(b) ? `, round ${r}` : ""}" data-round="${r}"><span class="tag round-tag prio-tag">Won Priority</span>${gs.map(id => {
     const on = p?.gang === id, roll = on ? prioRoll(p) : 0;
@@ -3283,6 +3298,7 @@ async function setPriority(b, r, gid) {
 const ORD = ["1st", "2nd", "3rd", "4th", "5th", "6th"];
 const okRoll = v => Number.isInteger(v) && v >= 1 && v <= 6;
 function prioResolve(gs, rolls, lastLoser = null) {
+  if (gs.length < 2) return { order: gs.slice(), done: [], need: null, tie: null, keep: [] };   // one gang rolling: it goes first
   const stages = rolls || [], order = [], done = []; let i = 0, need = null, tie = null;
   const go = (group, start) => {
     const label = i === 0 ? "Everyone rolls" : `Roll-off for ${ORD[start]}–${ORD[start + group.length - 1]}`;
@@ -3307,7 +3323,8 @@ function prioResolve(gs, rolls, lastLoser = null) {
 function prioLastLoser(b, r, gs) {
   if (gs.length !== 2 || r < 2) return null;
   const q = prioOf(b, r - 1); if (!q) return null;
-  if (q.order?.length === 2 && q.order.every(g => gs.includes(g))) return q.order[1];
+  const qo = (q.order || []).filter(g => gs.includes(g));
+  if (qo.length === 2) return qo[1];
   return gs.includes(q.gang) ? gs.find(g => g !== q.gang) : null;
 }
 /* Each gang's dice, in the order rolled: its first roll, then any roll-offs. */
@@ -3327,14 +3344,16 @@ function prioMulti(b, r, gs) {
   const btn = (act, label, extra = "") => `<button class="chip prio-act" data-act="${act}" data-round="${r}"${extra}>${label}</button>`;
   const trailHtml = id => prioTrail(p, id).map((v, j) => `${j ? `<span class="prio-then" aria-hidden="true">›</span>` : ""}${dieSvg(v, 18)}`).join("");
   const place = (id, i) => `<span class="chip prio-place${i === 0 ? " first" : ""}"><b>${ORD[i]}</b>${gdot(S.gangs[id])}${name(id)}${trailHtml(id)}<span class="sr-only">${prioTrail(p, id).length ? ` (rolled ${prioTrail(p, id).join(", then ")})` : ""}</span></span>`;
-  const wrap = inner => `<div class="prio-pick prio-multi" role="group" aria-label="Priority${usesRounds(b) ? `, round ${r}` : ""}" data-round="${r}">${tag}${inner}</div>`;
+  const L = prioLastGangs(b);
+  const lastChips = from => L.map((id, i) => `<span class="chip prio-place prio-last" title="Always goes last: doesn't roll for priority"><b>${from == null ? "Last" : ORD[from + i]}</b>${gdot(S.gangs[id])}${name(id)}${dieSvg(0, 18)}<span class="sr-only"> (always goes last)</span></span>`).join("");
+  const wrap = (inner, from = null) => `<div class="prio-pick prio-multi" role="group" aria-label="Priority${usesRounds(b) ? `, round ${r}` : ""}" data-round="${r}">${tag}${inner}${lastChips(from)}</div>`;
   /* Nothing yet (or only a winner kept from before): three ways in. */
   if (!p || !p.how) return wrap(`${p?.gang && S.gangs[p.gang] ? `<span class="chip prio-place first"><b>1st</b>${gdot(S.gangs[p.gang])}${name(p.gang)}${prioRoll(p) ? dieSvg(prioRoll(p), 18) : ""}</span>` : ""}
     ${btn("prioAuto", "Roll for me")}${btn("prioMode", "Enter rolls", ` data-mode="rolls"`)}${btn("prioMode", "Set order", ` data-mode="order"`)}`);
   /* Set by hand: click the gangs in the order they go. */
   if (p.how === "order") {
     const ord = (p.order?.length ? p.order : p.handOrder || []).filter(g => gs.includes(g)), left = gs.filter(g => !ord.includes(g));
-    if (!left.length && !open) return wrap(`${ord.map(place).join("")}<button class="ghost prio-act" data-act="prioOpen" data-round="${r}" title="Change or clear the order" aria-label="Change or clear the order">✎</button>`);
+    if (!left.length && !open) return wrap(`${ord.map(place).join("")}<button class="ghost prio-act" data-act="prioOpen" data-round="${r}" title="Change or clear the order" aria-label="Change or clear the order">✎</button>`, ord.length);
     return wrap(`<span class="prio-note">${left.length ? `Click the gangs in the order they go: ${ORD[ord.length]}?` : "Order set."}</span>
       ${ord.map((id, i) => `<button class="chip prio-chip" aria-pressed="true" data-act="prioPick" data-id="${esc(id)}" data-round="${r}" title="Click to take ${name(id)} and those after back out"><b>${ORD[i]}</b> ${gdot(S.gangs[id])}${name(id)}</button>`).join("")}
       ${left.map(id => `<button class="chip prio-chip" data-act="prioPick" data-id="${esc(id)}" data-round="${r}">${gdot(S.gangs[id])}${name(id)}</button>`).join("")}
@@ -3344,7 +3363,8 @@ function prioMulti(b, r, gs) {
   const res = prioResolve(gs, p.rolls, prioLastLoser(b, r, gs));
   const finalDie = id => { const t = prioTrail(p, id); return t.length ? `${dieSvg(t[t.length - 1], 18)}<span class="sr-only"> (rolled ${t.join(", then ")})</span>` : ""; };
   const placeFinal = (id, i) => `<span class="chip prio-place${i === 0 ? " first" : ""}" data-die="prio-${r}-${esc(id)}"><b>${ORD[i]}</b>${gdot(S.gangs[id])}${name(id)}${finalDie(id)}</span>`;
-  return wrap(`${res.order.map(placeFinal).join("")}${res.need ? `<span class="prio-note">${res.order.length ? "Rolls not finished" : "No rolls yet"}</span>` : ""}${btn("prioDice", "Dice Log 📜")}`);
+  return wrap(`${res.order.map(placeFinal).join("")}${res.need ? `<span class="prio-note">${res.order.length ? "Rolls not finished" : "No rolls yet"}</span>` : ""}`, res.need ? null : res.order.length)
+    .replace(/<\/div>$/, `${btn("prioDice", "Dice Log 📜")}</div>`);
 }
 /* The full breakdown of a round's priority rolls, in a pop-up: one row per stage (everyone, then each roll-off), every die
    clickable to enter or change it, a Roll button on the stage still to roll, and the order so far. */
@@ -3359,8 +3379,9 @@ function prioSource(p) {
 /* The Dice Log: a round's priority rolls in a pop-up. Each stage (everyone, then each roll-off) lists its gangs one under
    another, each with a die to fill in (blank until entered) and a Roll button, as in the battle sequence. */
 function prioDlgHtml(b, r) {
-  const gs = (b.gangs || []).filter(id => S.gangs[id] && id !== ENV), p = prioOf(b, r) || {}, res = prioResolve(gs, p.rolls, prioLastLoser(b, r, gs));
+  const gs = prioGangs(b), L = prioLastGangs(b), p = prioOf(b, r) || {}, res = prioResolve(gs, p.rolls, prioLastLoser(b, r, gs));
   const name = id => esc(S.gangs[id]?.short || S.gangs[id]?.name || "");
+  const names = ids => ids.map(name).join(ids.length > 2 ? ", " : " and ").replace(/, ([^,]*)$/, " and $1");
   const line = (idx, id, v) => `<div class="pca-line prio-line"><span class="cs-label">${gdot(S.gangs[id])}${name(id)}</span><span class="dice">
       <button type="button" class="dice-box prio-roll" data-act="prioDie" data-round="${r}" data-stage="${idx}" data-id="${esc(id)}" title="${v ? `Rolled ${v}: click to change` : "Click to enter the roll"}" aria-label="${name(id)}: ${v ? `rolled ${v}. Click to change it` : "not rolled yet. Click to enter it"}">${dieSvg(v || 0, 39)}</button>
       <button class="ghost" data-act="prioRollOne" data-round="${r}" data-stage="${idx}" data-id="${esc(id)}" title="Roll a D6 for ${name(id)}">Roll</button></span></div>`;
@@ -3368,12 +3389,15 @@ function prioDlgHtml(b, r) {
   const trail = id => prioTrail(p, id).map((v, j) => `${j ? `<span class="prio-then" aria-hidden="true">›</span>` : ""}${dieSvg(v, 18)}`).join("");
   const secs = res.done.map(st => section(st, p.rolls[st.idx])).join("") + (res.need ? section(res.need, res.need.partial) : "");
   const tieNote = res.tie ? `<p class="prio-tie-note">Tied on ${res.tie.roll}: ${name(res.tie.gang)} goes first, having lost priority last round.</p>` : "";
-  const order = res.order.length ? `<div class="prio-sec prio-order"><div class="prio-sec-h">${res.need ? "So far" : "Order"}</div><div class="prio-chips">${res.order.map((id, i) => `<span class="chip prio-place${i === 0 ? " first" : ""}"><b>${ORD[i]}</b>${gdot(S.gangs[id])}${name(id)}${trail(id)}</span>`).join("")}</div>${tieNote}</div>` : "";
+  const lastSec = L.length ? `<div class="prio-sec prio-last-sec"><div class="prio-sec-h">Always goes last</div>${L.map(id => `<div class="pca-line prio-line"><span class="cs-label">${gdot(S.gangs[id])}${name(id)}</span><span class="dice"><span class="dice-box prio-blank" aria-hidden="true">${dieSvg(0, 39)}</span></span></div>`).join("")}
+      <p class="prio-last-note">${names(L)} always ${L.length > 1 ? "go" : "goes"} last, whatever the dice, so ${L.length > 1 ? "they don't" : "it doesn't"} roll for priority.${gs.length === 1 ? ` ${name(gs[0])} is the only gang left to roll, so it goes first without a roll.` : ""}</p></div>` : "";
+  const lastOrder = res.need ? "" : L.map((id, i) => `<span class="chip prio-place prio-last"><b>${ORD[res.order.length + i]}</b>${gdot(S.gangs[id])}${name(id)}${dieSvg(0, 18)}</span>`).join("");
+  const order = res.order.length ? `<div class="prio-sec prio-order"><div class="prio-sec-h">${res.need ? "So far" : "Order"}</div><div class="prio-chips">${res.order.map((id, i) => `<span class="chip prio-place${i === 0 ? " first" : ""}"><b>${ORD[i]}</b>${gdot(S.gangs[id])}${name(id)}${trail(id)}</span>`).join("")}${lastOrder}</div>${tieNote}</div>` : "";
   const src = prioSource(p);
   return `<h3 id="prio-dlg-title">Priority Dice Log${usesRounds(b) ? ` · Round ${r}` : ""}</h3>
     ${src ? `<p class="prio-src">${src}</p>` : ""}
-    <div class="prio-secs">${secs}${order}</div>
-    <p class="muted prio-help">${gs.length === 2 ? "Both gangs roll; highest goes first. On a tie, the gang that lost priority last round goes first (in round 1 they roll off)." : "Everyone rolls; gangs on the same number roll off for the places they share."} Click a die to enter or change it.</p>
+    <div class="prio-secs">${secs}${lastSec}${order}</div>
+    <p class="muted prio-help">${gs.length < 2 ? "" : gs.length === 2 ? "Both gangs roll; highest goes first. On a tie, the gang that lost priority last round goes first (in round 1 they roll off)." : "Everyone rolls; gangs on the same number roll off for the places they share."}${gs.length < 2 ? "" : " Click a die to enter or change it."}</p>
     <div class="toolbar"><button class="ghost danger" data-act="prioClear" data-round="${r}">Clear this round</button><button class="primary" data-act="prioDlgClose">${res.need ? "Close" : "Done"}</button></div>`;
 }
 function openPrioDlg(b, r) {
@@ -3389,7 +3413,7 @@ function refreshPrioDlg(b) {
   ($("#prio-dlg .prio-roll svg[data-face=\"blank\"]")?.closest("button") || $("#prio-dlg [data-act=prioDlgClose]"))?.focus();
 }
 async function prioDie(b, r, idx, gid) {
-  const gs = (b.gangs || []).filter(id => S.gangs[id] && id !== ENV), p = prioOf(b, r) || {}, rolls = (p.rolls || []).map(st => ({ ...st }));
+  const gs = prioGangs(b), p = prioOf(b, r) || {}, rolls = (p.rolls || []).map(st => ({ ...st }));
   const cur = rolls[idx]?.[gid], g = S.gangs[gid], res0 = prioResolve(gs, rolls, prioLastLoser(b, r, gs)), st = [...res0.done, res0.need].find(x => x && x.idx === idx);
   const back = () => $(`#prio-dlg .prio-roll[data-round="${r}"][data-stage="${idx}"][data-id="${gid}"]`)?.focus();
   const ans = await askName({ title: `${st?.label || "Priority"}${usesRounds(b) ? ` (round ${r})` : ""}: what did ${g?.short || g?.name || "the gang"} roll?`, value: okRoll(cur) ? String(cur) : "",
@@ -3403,12 +3427,13 @@ async function prioDie(b, r, idx, gid) {
 }
 /* Who won priority, for the reports: "Kyn (5)", or per round "Round 1: Kyn (5) · Round 2: Fangs (3)". With three or four
    gangs and a full order: "1st Kyn (2, then 5), 2nd Star Father (2, then 3), …" per round. */
-const prioIsOrder = b => prioRounds(b).some(r => prioOf(b, r)?.order?.length >= 2);
+const prioFull = (b, p) => { const L = prioLastGangs(b); return p?.order?.length ? [...p.order.filter(g => !L.includes(g)), ...L] : []; };
+const prioIsOrder = b => prioRounds(b).some(r => prioFull(b, prioOf(b, r)).length >= 2);
 function prioSummary(b, fmtGang) {
-  const rs = prioRounds(b).map(r => [r, prioOf(b, r)]).filter(([, p]) => p && S.gangs[p.gang]);
-  const multi = rs.some(([, p]) => p.order?.length >= 2);
-  return rs.map(([r, p]) => `${usesRounds(b) ? `Round ${r}: ` : ""}${p.order?.length >= 2
-    ? p.order.map((g, i) => { const t = prioTrail(p, g); return `${ORD[i]} ${fmtGang(g)}${t.length ? ` (${t.join(", then ")})` : ""}${p.tie === g ? " – won the tie, having lost priority last round" : ""}`; }).join(", ")
+  const rs = prioRounds(b).map(r => [r, prioOf(b, r)]).filter(([, p]) => p && S.gangs[p.gang]), L = prioLastGangs(b);
+  const multi = rs.some(([, p]) => prioFull(b, p).length >= 2);
+  return rs.map(([r, p]) => `${usesRounds(b) ? `Round ${r}: ` : ""}${prioFull(b, p).length >= 2
+    ? prioFull(b, p).map((g, i) => { const t = prioTrail(p, g); return `${ORD[i]} ${fmtGang(g)}${t.length ? ` (${t.join(", then ")})` : ""}${p.tie === g ? " – won the tie, having lost priority last round" : ""}${L.includes(g) ? " – always goes last" : ""}`; }).join(", ")
     : `${fmtGang(p.gang)}${prioRoll(p) ? ` (${prioRoll(p)})` : ""}`}`).join(multi ? "; " : " · ");
 }
 function renderLog(b) {
@@ -3651,7 +3676,9 @@ function renderTakingPart(b, realGangs) {
     }).join("");
     const sel = marking ? [] : partSelectable(b, gid), allIn = sel.length > 0 && sel.every(id => part.has(id));
     const allBtn = sel.length ? `<button class="part-all" data-act="partAll" data-gang="${esc(gid)}" data-on="${allIn ? "" : "1"}" style="font-size:.76rem;padding:2px 8px;min-height:0;height:auto;line-height:1.3;font-weight:500;margin-left:4px">${allIn ? "Deselect all" : "Select all gangers"}</button>` : "";
-    return `<div style="display:grid;gap:5px"><div style="display:flex;gap:6px;align-items:center;font-weight:600;font-size:.88rem">${gdot(g)}${esc(g.name)} <span class="muted mono" style="font-weight:400;font-size:.75rem">${partCount(g, part)} taking part</span>${allBtn}</div><div class="chips">${chips}</div></div>`;
+    const lastOn = (b.lastAlways || []).includes(gid);
+    const lastBtn = realGangs.length >= 2 && !marking ? `<button class="part-all part-last" data-act="lastAlways" data-id="${esc(gid)}" aria-pressed="${lastOn}" title="${lastOn ? `${esc(g.short || g.name)} always acts last and doesn't roll for priority. Click to have it roll again.` : "This gang or NPC side always acts last, whatever the dice: it won't roll for priority"}" style="font-size:.76rem;padding:2px 8px;min-height:0;height:auto;line-height:1.3;font-weight:500;margin-left:4px">Always goes last</button>` : "";
+    return `<div style="display:grid;gap:5px"><div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;font-weight:600;font-size:.88rem">${gdot(g)}${esc(g.name)} <span class="muted mono" style="font-weight:400;font-size:.75rem">${partCount(g, part)} taking part</span>${allBtn}${lastBtn}</div><div class="chips">${chips}</div></div>`;
   }).join("");
   /* Marking who was out (for battles logged before this was remembered): clicking a fighter marks them out for the reason chosen. */
   const markBar = !realGangs.length ? "" : marking
@@ -3663,9 +3690,13 @@ function renderTakingPart(b, realGangs) {
       <div style="display:grid;gap:10px;margin-top:6px">${partChips || `<span>Pick gangs first.</span>`}</div>${markBar}</div>`;
 }
 function renderPost(b, realGangs) {
+  /* A reward goes to a fighter who took part in this battle (or one already chosen before this rule), or to the whole gang:
+     everyone of that gang who took part. */
+  const part = new Set(participants(b));
+  const rwFighters = r => (S.gangs[r.gang]?.fighters || []).filter(f => part.has(f.id) || f.id === r.fighter);
   const rws = (b.rewards || []).map(r => `<div class="rw">
       <select id="rw-${r.id}-gang" data-bind="rw.${r.id}.gang" aria-label="Gang">${gangOpts(realGangs, r.gang, "Gang")}</select>
-      <select id="rw-${r.id}-fighter" data-bind="rw.${r.id}.fighter" aria-label="Fighter">${r.gang ? `<option value="">Whole gang</option>` + (S.gangs[r.gang]?.fighters || []).map(f => `<option value="${esc(f.id)}"${f.id === r.fighter ? " selected" : ""}>${esc(nameAt(f))}</option>`).join("") : `<option value="">Whole gang</option>`}</select>
+      <select id="rw-${r.id}-fighter" data-bind="rw.${r.id}.fighter" aria-label="Fighter">${r.gang ? `<option value="">Whole gang</option>` + rwFighters(r).map(f => `<option value="${esc(f.id)}"${f.id === r.fighter ? " selected" : ""}>${esc(nameAt(f))}</option>`).join("") : `<option value="">Whole gang</option>`}</select>
       <select id="rw-${r.id}-kind" data-bind="rw.${r.id}.kind" aria-label="Type">${opts([["xp","XP"],["rep","Reputation"],["credits","Credits"]], r.kind)}</select>
       <input type="number" class="amt" id="rw-${r.id}-amount" data-bind="rw.${r.id}.amount" value="${esc(r.amount)}" aria-label="Amount">
       <textarea class="c-reason grow" rows="1" id="rw-${r.id}-reason" aria-label="Reason" data-bind="rw.${r.id}.reason" placeholder="Reason, e.g. D6×10 (rolled 4)">${esc(r.reason)}</textarea>
@@ -7066,7 +7097,7 @@ function act(a, el) {
     case "prioDice": openPrioDlg(b, +el.dataset.round || 1); return;
     case "prioDlgClose": $("#prio-dlg")?.close(); return;
     case "prioMode": case "prioAuto": case "prioRollOne": case "prioPick": case "prioClear": case "prioOpen": case "prioClose": {
-      const r = +el.dataset.round || 1, gs = (b.gangs || []).filter(x => S.gangs[x] && x !== ENV), p = prioOf(b, r) || {}, key = `${b.id}:${r}`;
+      const r = +el.dataset.round || 1, gs = prioGangs(b), p = prioOf(b, r) || {}, key = `${b.id}:${r}`;
       const setP = v => { const prio = { ...(b.prio || {}) }; if (b.priority) { if (!prio[1]) prio[1] = { gang: b.priority, roll: null }; b.priority = ""; } if (v) prio[r] = v; else delete prio[r]; b.prio = prio; touch(b); };
       if (a === "prioOpen") S.prioOpen = key;
       else if (a === "prioClose") S.prioOpen = null;
@@ -7155,6 +7186,24 @@ function act(a, el) {
       if (o[id]) delete o[id]; else o[id] = S.markOutWhy || "recovery";
       if (Object.keys(o).length) b.outByHand = o; else delete b.outByHand;
       AVAIL = null; touch(b); render(); return;
+    }
+    case "lastAlways": {
+      /* Toggle "Always goes last" and re-fit each round's priority to the gangs still rolling. */
+      const L = new Set(b.lastAlways || []); if (L.has(id)) L.delete(id); else L.add(id);
+      b.lastAlways = (b.gangs || []).filter(g => L.has(g));
+      if (b.priority && L.has(b.priority)) b.priority = "";
+      const gs = prioGangs(b), prio = { ...(b.prio || {}) };
+      for (const r of Object.keys(prio)) {
+        const p = prio[r]; if (!p) { delete prio[r]; continue; }
+        if (gs.length < 2) delete prio[r];
+        else if (p.how === "order") { const ho = (p.handOrder || p.order || []).filter(g => gs.includes(g)); prio[r] = { ...p, handOrder: ho, order: ho.length === gs.length ? ho : [], gang: ho[0] || "" }; }
+        else if (!p.how && L.has(p.gang)) delete prio[r];
+      }
+      b.prio = prio;
+      for (const r of Object.keys(prio)) { const p = prio[r]; if (p.how === "rolls" || p.how === "app") {
+        const rolls = (p.rolls || []).map(st => Object.fromEntries(Object.entries(st).filter(([g]) => gs.includes(g))));
+        savePrioRolls(b, +r, gs, rolls, p.how, p.byApp || (p.how === "app" ? prioAllKeys(p) : [])); } }
+      touch(b); render(); $(`#view .part-last[data-id="${id}"]`)?.focus(); return;
     }
     case "partAll": {
       const gid = el.dataset.gang, ids = partSelectable(b, gid), p = new Set(b.participants || []);
@@ -7512,7 +7561,7 @@ function reportTextInner(b) {
 }
 
 /* Build date: stamped automatically each time the laptop file is built (build_standalone.py). */
-const APP_BUILD = "2026-12-12";
+const APP_BUILD = "2026-12-13";
 $("#build-tag").textContent = "Version " + fmtDate(APP_BUILD);
 preloadLogos();
 boot();

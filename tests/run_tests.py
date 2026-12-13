@@ -3210,7 +3210,97 @@ def t_weapon_traits():
     return out
 
 
-TESTS = {'syntax': t_syntax, 'equipment': t_equipment, 'every-view': t_every_view, 'injection': t_injection,
+
+def t_rewards_part():
+    """Post-battle rewards: the fighter list offers only the fighters of that gang who took part in this battle (a fighter
+    already chosen in an older battle stays listed), and a "Whole gang" XP reward gives its XP to each of that gang's fighters
+    who took part, not to the whole roster nor to the other gang."""
+    out = []
+    pg = page('claude')
+    bid = new_battle(pg, tag=False)
+    b = "S.battles['%s']" % bid
+    ids = pg.evaluate("() => ({ kyn: S.gangs.kyn.fighters.filter(f => !isGone(f) && canEarnXp(f.id)).map(f => f.id), fangs: S.gangs.fangs.fighters.filter(f => !isGone(f) && canEarnXp(f.id)).map(f => f.id) })")
+    part = ids['kyn'][:2] + ids['fangs'][:1]
+    pg.evaluate(f"p => {{ const bb = {b}; bb.participants = p; bb.winner = 'kyn'; touch(bb); render(); }}", part); pg.wait_for_timeout(200)
+    pg.click('#view [data-act=addReward][data-kind=xp]'); pg.wait_for_timeout(200)
+    rid = pg.evaluate(f"() => {b}.rewards[0].id")
+    opts = pg.eval_on_selector_all(f'#rw-{rid}-fighter option', 'els => els.map(o => o.value)')
+    if opts != [''] + ids['kyn'][:2]: out.append(f'fighter options {opts} (want whole gang + {ids["kyn"][:2]})')
+    if pg.eval_on_selector(f'#rw-{rid}-fighter option', 'o => o.textContent') != 'Whole gang': out.append('first option is not Whole gang')
+    pg.fill(f'#rw-{rid}-amount', '2'); pg.press(f'#rw-{rid}-amount', 'Tab'); pg.wait_for_timeout(300)
+    xp = pg.evaluate(f"() => Object.fromEntries(Object.values(battleXp({b})).map(r => [r.id, r.reward]))")
+    for fid in ids['kyn'][:2]:
+        if xp.get(fid) != 2: out.append(f'whole-gang XP: {fid} got {xp.get(fid)} (want 2)')
+    for fid in ids['kyn'][2:] + ids['fangs']:
+        if xp.get(fid): out.append(f'whole-gang XP reached {fid}, who did not take part or is in the other gang')
+    # an older reward on someone who wasn't marked as taking part keeps its fighter
+    other = ids['kyn'][3]
+    pg.evaluate(f"f => {{ const bb = {b}; bb.rewards[0].fighter = f; touch(bb); render(); }}", other); pg.wait_for_timeout(200)
+    if other not in pg.eval_on_selector_all(f'#rw-{rid}-fighter option', 'els => els.map(o => o.value)'): out.append('an already chosen fighter dropped out of the list')
+    out += pg.errors; close(pg)
+    return out
+
+
+def t_prio_last():
+    """"Always goes last" beside Select all gangers: that gang or NPC side doesn't roll for priority; the overview lists it at the
+    end with a blank die (as "Last" until the order is known), the Dice Log has an "Always goes last" section saying why, and
+    the reports add "– always goes last". Rolls already made are kept for the gangs still rolling. With one gang left rolling,
+    it goes first without a roll. Turning it off lets the gang roll again."""
+    out = []
+    pg = page('claude')
+    bid = new_battle(pg)
+    b = "S.battles['%s']" % bid
+    pg.evaluate(f"() => {{ const bb = {b}; bb.gangs = ['kyn', 'fangs', 'gsc']; bb.participants = ['kyn','fangs','gsc'].flatMap(g => S.gangs[g].fighters.filter(f => !isGone(f) && !unavailIn(bb, f.id)).map(f => f.id)); bb.prio = {{}}; touch(bb); render(); }}"); pg.wait_for_timeout(300)
+    heads = pg.evaluate("() => [...document.querySelectorAll('#view .taking-part .part-last')].map(e => { const a = e.parentElement.querySelector('.part-all'); return [e.dataset.id, e.textContent, !!a && !!(a.compareDocumentPosition(e) & Node.DOCUMENT_POSITION_FOLLOWING)]; })")
+    if [h[0] for h in heads] != ['kyn', 'fangs', 'gsc'] or any(h[1] != 'Always goes last' or not h[2] for h in heads): out.append(f'toggles {heads}')
+    # rolls first, then the toggle: the two still rolling keep their rolls
+    pg.evaluate(f"() => {{ const bb = {b}; savePrioRolls(bb, 1, ['kyn','fangs','gsc'], [{{ kyn: 5, fangs: 3, gsc: 6 }}], 'rolls'); render(); }}"); pg.wait_for_timeout(200)
+    pg.click('#view .part-last[data-id="gsc"]'); pg.wait_for_timeout(300)
+    if pg.evaluate(f"() => {b}.lastAlways") != ['gsc']: out.append(f'lastAlways {pg.evaluate(f"() => {b}.lastAlways")}')
+    if pg.get_attribute('#view .part-last[data-id="gsc"]', 'aria-pressed') != 'true': out.append('toggle not shown as on')
+    box = '#view .prio-multi[data-round="1"]'
+    chips = lambda: pg.eval_on_selector_all(box + ' .prio-place', 'els => els.map(e => [e.querySelector("b").textContent, e.innerText.replace(/\\s+/g, " ").trim(), [...e.querySelectorAll("svg")].map(s => s.dataset.face).join(",")])')
+    c = chips()
+    if [x[0] for x in c] != ['1st', '2nd', '3rd'] or 'Star Father' not in c[2][1] or c[2][2] != 'blank' or c[0][2] != '5': out.append(f'overview after toggle {c}')
+    if pg.evaluate(f"() => {b}.prio[1].order") != ['kyn', 'fangs']: out.append(f'rolls not kept: {pg.evaluate(f"() => {b}.prio[1]")}')
+    last_btn = pg.evaluate(f"() => {{ const els = [...document.querySelectorAll('{box} > *')]; return els.at(-1).dataset.act; }}")
+    if last_btn != 'prioDice': out.append(f'Dice Log button not last ({last_btn})')
+    pg.click(box + ' [data-act=prioDice]'); pg.wait_for_timeout(300)
+    secs = pg.eval_on_selector_all('#prio-dlg .prio-sec-h', 'els => els.map(e => e.textContent)')
+    if secs != ['Everyone rolls', 'Always goes last', 'Order']: out.append(f'dice log sections {secs}')
+    rollers = pg.eval_on_selector_all('#prio-dlg .prio-sec:first-child .prio-line .cs-label', 'els => els.map(e => e.innerText.trim())')
+    if rollers != ['Kyn', 'Fangs']: out.append(f'rolling gangs in the dice log {rollers}')
+    note = pg.evaluate("() => document.querySelector('#prio-dlg .prio-last-note')?.textContent || ''")
+    if 'Star Father always goes last' not in note or "doesn't roll for priority" not in note: out.append(f'dice log note {note!r}')
+    if pg.query_selector('#prio-dlg .prio-last-sec [data-act]'): out.append('the always-last die can be clicked')
+    order = pg.eval_on_selector_all('#prio-dlg .prio-order .prio-place', 'els => els.map(e => e.innerText.replace(/\\s+/g, " ").trim())')
+    if len(order) != 3 or 'Star Father' not in order[2]: out.append(f'dice log order {order}')
+    pg.click('#prio-dlg [data-act=prioDlgClose]'); pg.wait_for_timeout(200)
+    summ = pg.evaluate(f"() => prioSummary({b}, g => S.gangs[g].short || S.gangs[g].name)")
+    if '3rd Star Father – always goes last' not in summ or '1st Kyn (5), 2nd Fangs (3)' not in summ: out.append(f'report {summ!r}')
+    # before any rolls: "Last" with a blank die after the three ways in
+    pg.evaluate(f"() => {{ const bb = {b}; bb.prio = {{}}; touch(bb); render(); }}"); pg.wait_for_timeout(200)
+    c = chips()
+    if c != [['Last', c[0][1], 'blank']] or 'Star Father' not in c[0][1]: out.append(f'before rolls {c}')
+    # Roll for me with one side last: only two dice
+    pg.click(box + ' [data-act=prioAuto]'); pg.wait_for_timeout(400)
+    st = pg.evaluate(f"() => {b}.prio[1].rolls[0]")
+    if 'gsc' in st or set(st) != {'kyn', 'fangs'}: out.append(f'Roll for me rolled {st}')
+    # one gang left rolling: it goes first, unrolled
+    pg.click('#view .part-last[data-id="fangs"]'); pg.wait_for_timeout(300)
+    c = chips()
+    if [x[0] for x in c] != ['1st', '2nd', '3rd'] or 'Kyn' not in c[0][1] or c[0][2] != '' or [x[2] for x in c[1:]] != ['blank', 'blank']: out.append(f'one gang rolling {c}')
+    pg.click(box + ' [data-act=prioDice]'); pg.wait_for_timeout(300)
+    note = pg.evaluate("() => document.querySelector('#prio-dlg .prio-last-note')?.textContent || ''")
+    if 'Fangs and Star Father always go last' not in note or 'Kyn is the only gang left to roll' not in note: out.append(f'one-gang note {note!r}')
+    pg.click('#prio-dlg [data-act=prioDlgClose]'); pg.wait_for_timeout(200)
+    # off again: rolls again
+    pg.click('#view .part-last[data-id="fangs"]'); pg.click('#view .part-last[data-id="gsc"]'); pg.wait_for_timeout(300)
+    if pg.evaluate(f"() => {b}.lastAlways") != [] or pg.query_selector(box + ' .prio-last'): out.append('turning it off did not bring the gangs back into the roll')
+    out += pg.errors; close(pg)
+    return out
+
+TESTS = {'syntax': t_syntax, 'rewards-part': t_rewards_part, 'prio-last': t_prio_last, 'equipment': t_equipment, 'every-view': t_every_view, 'injection': t_injection,
          'typing-during-save': t_typing_during_save, 'two-editors': t_two_editors, 'critical-injury': t_critical_injury,
          'map-setup': t_map_setup, 'missing-gang': t_missing_gang, 'log-record-purchases': t_log_record_purchases, 'laptop-build': t_laptop_build,
          'change-back': t_change_back, 'restore-point': t_restore_point, 'munda-same-day': t_munda_same_day,
