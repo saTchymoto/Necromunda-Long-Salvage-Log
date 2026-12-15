@@ -3470,6 +3470,20 @@ def t_eq_filters():
     if lab('rapid-fire') != 'Rapid Fire (X)' or vals('rapid-fire') != [['', 'X'], ['1', '1'], ['2', '2'], ['3', '3']]: out.append(f"Rapid Fire: {lab('rapid-fire')} {vals('rapid-fire')}")
     if lab('shred') != 'Shred (X+)' or [v[1] for v in vals('shred')] != ['X+', '5+', '6+']: out.append(f"Shred: {lab('shred')} {vals('shred')}")
     if pg.query_selector('.eq-trv[data-id="parry"]') or lab('parry') != 'Parry': out.append('a trait without a number has a picker or an X')
+    # one value only on the Trading Post: shown, no picker
+    for k, t in (('arc', 'Arc (Front)'), ('scarce', 'Scarce (4+)'), ('blaze', 'Blaze (5+)')):
+        if pg.query_selector(f'.eq-trv[data-id="{k}"]') or lab(k) != t: out.append(f'{k}: {lab(k)!r} or a picker for a single value')
+    hs = pg.evaluate("() => [...document.querySelectorAll('.eq-trx')].map(x => [x.querySelector('.chip').getBoundingClientRect(), x.querySelector('select').getBoundingClientRect()]).filter(([c, s]) => Math.abs(c.height - s.height) > 1 || Math.abs(c.top - s.top) > 1).length")
+    if hs: out.append(f'{hs} pickers not as tall as their chip')
+    # the chips show the trait hover cards
+    for k, want_name in (('parry', 'Parry'), ('_melee', 'Melee'), ('rapid-fire', 'Rapid Fire'), ('arc', 'Arc (Front)')):
+        pg.hover(f'.eq-trf-chips .chip[data-id="{k}"]'); pg.wait_for_timeout(250)
+        tip = pg.evaluate("() => { const t = document.querySelector('#eq-tip'); return t && !t.hidden ? [t.querySelector('.eq-tip-name')?.textContent, t.querySelector('.eq-tip-sub')?.textContent] : null; }")
+        if not tip or tip[0] != want_name or 'Weapon trait' not in (tip[1] or ''): out.append(f'{k} chip hover card {tip}')
+        pg.mouse.move(5, 5); pg.wait_for_timeout(120)
+    pg.hover('.eq-trf-chips .chip[data-id="_ranged"]'); pg.wait_for_timeout(250)
+    if pg.evaluate("() => !document.querySelector('#eq-tip')?.hidden"): out.append('Ranged (not a trait) shows a hover card')
+    pg.mouse.move(5, 5)
     pg.click('.eq-trf-chips .chip[data-id="_melee"]'); pg.wait_for_timeout(200)   # off again
     pg.click('.eq-trf-chips .chip[data-id="rapid-fire"]'); pg.wait_for_timeout(200)
     rx = rows()
@@ -3477,6 +3491,9 @@ def t_eq_filters():
     pg.select_option('.eq-trv[data-id="rapid-fire"]', '3'); pg.wait_for_timeout(300)
     r3_ = rows()
     if lab('rapid-fire') != 'Rapid Fire (3)' or pg.get_attribute('.eq-trf-chips .chip[data-id="rapid-fire"]', 'aria-pressed') != 'true': out.append(f"after picking 3: {lab('rapid-fire')}")
+    pg.hover('.eq-trf-chips .chip[data-id="rapid-fire"]'); pg.wait_for_timeout(250)
+    if 'Here X = 3' not in pg.evaluate("() => document.querySelector('#eq-tip')?.textContent || ''"): out.append('Rapid Fire (3) chip hover card lacks "Here X = 3"')
+    pg.mouse.move(5, 5)
     if not r3_ or len(r3_) >= len(rx) or any(' rapid-fire=3 ' not in t for t in r3_): out.append(f'Rapid Fire (3): {len(r3_)} of {len(rx)}')
     pg.select_option('.eq-trv[data-id="rapid-fire"]', ''); pg.wait_for_timeout(300)
     if lab('rapid-fire') != 'Rapid Fire (X)' or len(rows()) != len(rx): out.append('back to X did not show every Rapid Fire weapon')

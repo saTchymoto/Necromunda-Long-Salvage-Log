@@ -7,7 +7,7 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script>window.FB_CONFIG = {"apiKey": "AIzaSyBzlJ3VWoea5h9DXxR9F1MjSQWxu5GafVA", "authDomain": "necromunda-long-salvage.firebaseapp.com", "projectId": "necromunda-long-salvage", "storageBucket": "necromunda-long-salvage.firebasestorage.app", "messagingSenderId": "130016889877", "appId": "1:130016889877:web:fa20c31d89bb5757cd121c"}; window.HOSTED_BUILD = "20261215205752";</script>
+<script>window.FB_CONFIG = {"apiKey": "AIzaSyBzlJ3VWoea5h9DXxR9F1MjSQWxu5GafVA", "authDomain": "necromunda-long-salvage.firebaseapp.com", "projectId": "necromunda-long-salvage", "storageBucket": "necromunda-long-salvage.firebasestorage.app", "messagingSenderId": "130016889877", "appId": "1:130016889877:web:fa20c31d89bb5757cd121c"}; window.HOSTED_BUILD = "20261215214846";</script>
 <title>Long Salvage Battle Log</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -700,9 +700,9 @@ td.total { font-weight: 600; color: var(--ok); }
 .eq-trf summary { cursor: pointer; font-size: .9rem; }
 .eq-trf-chips { margin-top: 8px; gap: 5px; }
 .eq-trf-chips .chip { font-size: .8rem; }
-.eq-trx { display: inline-flex; align-items: center; }
+.eq-trx { display: inline-flex; align-items: stretch; }
 .eq-trx .chip { border-top-right-radius: 0; border-bottom-right-radius: 0; }
-.eq-trv { height: auto; min-height: 0; padding: 3px 4px; font-size: .78rem; border-top-left-radius: 0; border-bottom-left-radius: 0; margin-left: -1px; width: auto; }
+.eq-trv { height: auto; min-height: 0; align-self: stretch; box-sizing: border-box; padding: 0 4px; font-size: .78rem; border-top-left-radius: 0; border-bottom-left-radius: 0; margin-left: -1px; width: auto; }
 .eq-jtab td .muted { font-size: .8rem; }   /* the lists' group titles too */
 .eq-cat { font-size: .76rem; }
 .eq-grule { margin: 0; font-size: .86rem; max-width: 110ch; }
@@ -6075,7 +6075,7 @@ function eqTipShow(el) {
   tip.style.left = left + "px"; tip.style.top = (below ? r.bottom + 6 : Math.max(8, r.top - h - 6)) + "px";
 }
 function eqTipHide(el) { const tip = $("#eq-tip"); if (tip) tip.hidden = true; el?.removeAttribute?.("aria-describedby"); }
-const TIP_SEL = ".eq-has[data-tip], .eq-trait[data-trait]";
+const TIP_SEL = ".eq-has[data-tip], .eq-trait[data-trait], .eq-trf-chips .chip[data-trait]";
 document.addEventListener("mouseover", ev => { const el = ev.target.closest?.(TIP_SEL); if (el) eqTipShow(el); });
 document.addEventListener("mouseout", ev => { const el = ev.target.closest?.(TIP_SEL); if (el && !el.contains(ev.relatedTarget)) eqTipHide(el); });
 document.addEventListener("focusin", ev => { if (ev.target.matches?.(TIP_SEL)) eqTipShow(ev.target); });
@@ -6146,12 +6146,15 @@ function eqTraitMenu() {
         if (!seen.has(k)) seen.set(k, { name: tr?.trait.name || t.replace(/\s*\(.*$/, ""), x: /\+/.test(tr?.trait.param || "") ? "X+" : "X", vals: new Map() });
         if (eqTrVal(t)) seen.get(k).vals.set(eqTrVal(t), t.match(/\(([^)]*)\)\s*$/)[1]); } }
   const num = v => parseFloat(v) || 0;
-  const chip = (k, t, pressed) => `<button class="chip" data-act="eqTr" data-id="${esc(k)}" aria-pressed="${pressed}">${esc(t)}</button>`;
-  const items = [chip("_ranged", "Ranged", on.has("_ranged")), chip("_melee", "Melee", on.has("_melee")),
+  /* Chips show the same hover card as the traits on the weapons (data-trait). */
+  const chip = (k, t, pressed, tr) => `<button class="chip" data-act="eqTr" data-id="${esc(k)}" aria-pressed="${pressed}"${tr ? ` data-trait="${esc(tr)}"` : ""}>${esc(t)}</button>`;
+  const items = [chip("_ranged", "Ranged", on.has("_ranged")), chip("_melee", "Melee", on.has("_melee"), "Melee"),
     ...[...seen].sort((a, b) => a[1].name.localeCompare(b[1].name)).map(([k, o]) => {
-      if (!o.vals.size) return chip(k, o.name, on.has(k));
-      const v = S.eqTrV?.[k] || "", vs = [...o.vals].sort((a, b) => num(a[0]) - num(b[0]));
-      return `<span class="eq-trx">${chip(k, `${o.name} (${v ? o.vals.get(v) || v : o.x})`, on.has(k))}<select class="eq-trv" data-id="${esc(k)}" aria-label="${esc(o.name)}: which value">
+      if (!o.vals.size) return chip(k, o.name, on.has(k), o.name);
+      /* Only one value on the Trading Post (Arc (Front), Scarce (4+)): show it, no picker. */
+      if (o.vals.size === 1) { const t = `${o.name} (${[...o.vals.values()][0]})`; return chip(k, t, on.has(k), t); }
+      const v = S.eqTrV?.[k] || "", vs = [...o.vals].sort((a, b) => num(a[0]) - num(b[0])), t = `${o.name} (${v ? o.vals.get(v) || v : o.x})`;
+      return `<span class="eq-trx">${chip(k, t, on.has(k), v ? t : o.name)}<select class="eq-trv" data-id="${esc(k)}" aria-label="${esc(o.name)}: which value">
         <option value="">${esc(o.x)}</option>${vs.map(([val, lab]) => `<option value="${esc(val)}"${val === v ? " selected" : ""}>${esc(lab)}</option>`).join("")}</select></span>`; })];
   return `<details class="eq-trf block"${S.eqTrOpen || on.size ? " open" : ""}><summary><strong>Filter weapons by trait</strong> <span class="muted eq-trf-n">${on.size ? `${on.size} chosen` : ""}</span></summary>
     <div class="chips eq-trf-chips" role="group" aria-label="Weapon traits">${items.join("")}</div>
