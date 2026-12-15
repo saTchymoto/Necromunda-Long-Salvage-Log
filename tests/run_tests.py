@@ -1314,7 +1314,7 @@ def t_objectives_objects():
     if [t['name'] for t in rec.get('objectives', [])] != ['Renamed objective', 'Second objective'] or [t['name'] for t in rec.get('objects', [])] != ['Renamed object', 'Second object']: out.append(f"saved: {rec.get('objectives')} {rec.get('objects')}")
     pg.click('#view [data-act=openPrint]'); pg.wait_for_timeout(300)
     paper = pg.inner_text('#print-paper')
-    for t in ('Renamed objective', 'Second object', 'Interacts with'):
+    for t in ('Renamed objective', 'Second object', 'Interacts With'):
         if t not in paper: out.append(f'print report lacks {t!r}')
     pg.keyboard.press('Escape')
     # another battle has its own (none yet)
@@ -1406,8 +1406,8 @@ def t_action_groups():
     """The action dropdowns (XP log rows and the add row) group actions under headings: Melee, Shooting, Tactical,
     Desperation, Vehicle (with the new Rams), Misc. (Hazard is only for hazards). Rams can be logged and gives XP like other attacks."""
     out = []
-    want = [['Melee', ['Fights', 'Charges', 'Coup de Grâce']], ['Shooting', ['Shoots', 'Overwatches']], ['Tactical', ['Assists', 'Controls Objective', 'Interacts with', 'Medicates']],
-            ['Desperation', ['Falls On', 'Crushes']], ['Test', ['Takes a nerve test', 'Takes a Leadership test', 'Takes a Cool test', 'Takes a Willpower test', 'Takes an Intelligence test', 'Takes an Agility test']], ['Vehicle', ['Runs Over', 'Rams']], ['Misc.', ['Other']]]
+    want = [['Melee', ['Fights', 'Charges', 'Coup de Grâce']], ['Shooting', ['Shoots', 'Overwatches']], ['Tactical', ['Assists', 'Controls Objective', 'Interacts With', 'Medicates']],
+            ['Desperation', ['Falls On', 'Crushes']], ['Test', ['Takes a Nerve Test', 'Takes a Leadership Test', 'Takes a Cool Test', 'Takes a Willpower Test', 'Takes an Intelligence Test', 'Takes an Agility Test']], ['Vehicle', ['Runs Over', 'Rams']], ['Misc.', ['Other']]]
     pg = page('claude')
     bid = pg.evaluate("Object.keys(S.battles).find(id => !isPC(S.battles[id]) && newXpRules(S.battles[id]) && (S.battles[id].events || []).length)")
     pg.evaluate('id => { S.tab = "battles"; S.sel = id; S.composer = null; render(); }', bid); pg.wait_for_timeout(200)
@@ -1498,7 +1498,7 @@ def t_unavailable_chips():
     # Interacts with → Shoots: the result goes back to an attack result
     pg.select_option('#c-action', 'Interact'); pg.wait_for_timeout(100); pg.select_option('#c-result', 'Opened'); pg.select_option('#c-action', 'Shoot'); pg.wait_for_timeout(100)
     if pg.evaluate('S.composer.result') in ('Succeeded', 'Failed', 'Opened', 'Closed', 'Activated', 'Deactivated'): out.append(f'leaving Interacts with kept the result {pg.evaluate("S.composer.result")!r}')
-    if pg.evaluate("[...document.querySelectorAll('#c-action option')].find(o => o.value === 'Interact').textContent") != 'Interacts with': out.append('not called "Interacts with"')
+    if pg.evaluate("[...document.querySelectorAll('#c-action option')].find(o => o.value === 'Interact').textContent") != 'Interacts With': out.append('not called "Interacts with"')
     out += pg.errors; close(pg)
     return out
 
@@ -1770,7 +1770,9 @@ def t_priority_picker():
     want = 'Priority: Round 1: 1st Fangs (3, then 5), 2nd Kyn (3, then 2); Round 2: 1st Kyn (4) – won the tie, having lost priority last round, 2nd Fangs (4)'
     if want not in txt: out.append(f'text report: {[l for l in txt.splitlines() if "riority" in l]}')
     pg.click('#view [data-act=openPrint]'); pg.wait_for_timeout(300)
-    if 'Round 2:' not in pg.inner_text('#print-paper') or 'won the tie' not in pg.inner_text('#print-paper'): out.append('print report lacks the per-round priority')
+    # the print report puts each round's priority above that round (only if the round is in the XP table; else in the summary)
+    pp = pg.evaluate("() => [[...document.querySelectorAll('#print-paper tr.prio-row')].map(t => t.textContent), document.querySelector('#print-paper').innerText]")
+    if not ((len(pp[0]) == 2 and 'won the tie' in pp[0][1]) or ('Round 2:' in pp[1] and 'won the tie' in pp[1])): out.append(f'print report lacks the per-round priority: {pp[0]}')
     pg.keyboard.press('Escape'); pg.wait_for_timeout(100)
     pg.click('#view [data-act=dropRound]'); pg.wait_for_timeout(150)
     if '2' in prio(): out.append('removing round 2 kept its priority')
@@ -2793,7 +2795,7 @@ def t_action_results():
     want = {'Attempts Recovery': ['Recovered', 'Failed to Recover', 'Out of Action'], 'Fights': G3 + ['Wounded'], 'Charges': G3 + ['Wounded'],
             'Coup de Grâce': ['Out of Action'], 'Shoots': G3 + ['Suppressed', 'Wounded'], 'Overwatches': G3 + ['Suppressed', 'Wounded'],
             'Assists': ['Recovered', 'Failed'], 'Controls Objective': ['Objective Controlled'],
-            'Interacts with': ['Succeeded', 'Failed', 'Opened', 'Closed', 'Activated', 'Deactivated'], 'Medicates': ['Wound Recovered', 'Failed to Heal'],
+            'Interacts With': ['Succeeded', 'Failed', 'Opened', 'Closed', 'Activated', 'Deactivated'], 'Medicates': ['Wound Recovered', 'Failed to Heal'],
             'Falls On': G3, 'Crushes': G3, 'Runs Over': G3, 'Rams': G3,
             'Other': G3 + ['Recovered', 'Objective Controlled', 'Succeeded', 'Failed', 'Opened', 'Closed', 'Activated', 'Deactivated']}
     pg = page('claude')
@@ -2828,7 +2830,7 @@ def t_action_results():
     OLD = ['Seriously Injured', 'Out of Action', 'Webbed', 'Wrecked', 'Recovered', 'Rallied', 'Objective Controlled', 'Flesh Wound', 'Pinned', 'No effect']
     old = {'Fight': OLD + ['Wounded'], 'Shoot': OLD + ['Suppressed', 'Wounded'], 'Charge': OLD, 'Coup de Grâce': OLD, 'Assist': OLD, 'Control Objective': OLD,
            'Rally': OLD, 'Webbed': OLD, 'Other': OLD, 'Run Over': OLD, 'Ram': OLD, 'Overwatch': OLD, 'Fall': G3, 'Crushed': G3, 'Hazard': G3,
-           'Interact': want['Interacts with'], 'Medicate': want['Medicates'], 'Attempt Recovery': ['Recovered', 'Failed to Recover', 'Out of Action']}
+           'Interact': want['Interacts With'], 'Medicate': want['Medicates'], 'Attempt Recovery': ['Recovered', 'Failed to Recover', 'Out of Action']}
     for a, res in old.items():
         got = pg.evaluate("a => resultsFor({ date: '2026-10-01' }, null, a)", a)
         if got != res: out.append(f'older battle {a}: {got}')
@@ -2876,45 +2878,45 @@ def t_select_all_part():
 
 
 def t_nerve_test():
-    """The Test group starts with "Takes a nerve test": the target is "Themselves", the result Passed or Failed, and neither gives XP
-    (in older battles too). An older nerve test's Stays cool / Suppressed reads as Passed / Failed."""
+    """The Test group starts with "Takes a Nerve Test": the target is "Themselves", the result Passed, Failed or Suppressed, and none gives XP
+    (in older battles too). An older nerve test's Stays cool reads as Passed; Suppressed stays Suppressed."""
     out = []
     pg = page('claude')
     bid = new_battle(pg)
     b = "S.battles['%s']" % bid
     grp = pg.evaluate("() => [...document.querySelectorAll('#c-action optgroup')].map(g => [g.label, [...g.children].map(o => o.textContent)]).find(g => g[0] === 'Test')")
-    if not grp or grp[1][0] != 'Takes a nerve test': out.append(f'Test group: {grp}'); close(pg); return out
+    if not grp or grp[1][0] != 'Takes a Nerve Test': out.append(f'Test group: {grp}'); close(pg); return out
     by = pg.evaluate(f"() => participants({b}).find(id => FIDX[id].gang === 'kyn' && canEarnXp(id))")
     pg.select_option('#c-by', by); pg.wait_for_timeout(1400)
     pg.select_option('#c-action', 'Nerve Test'); pg.wait_for_timeout(1400)
     if pg.query_selector('#c-target'): out.append('a target list for a nerve test')
     if pg.evaluate("() => document.querySelector('.composer .c-tg')?.innerText.trim()") != 'Themselves': out.append('target not Themselves')
     res = pg.eval_on_selector_all('#c-result option', 'els => els.map(e => e.value).filter(Boolean)')
-    if res != ['Passed', 'Failed']: out.append(f'results {res}')
+    if res != ['Passed', 'Failed', 'Suppressed']: out.append(f'results {res}')
     for r in res:
         pg.select_option('#c-result', r); pg.wait_for_timeout(1400)
         pv = pg.evaluate("() => document.querySelector('.composer .c-xp .tag')?.textContent")
         if pv != '0 XP': out.append(f'{r} preview {pv}')
     pg.click('[data-act=addEvent]'); pg.wait_for_timeout(400)
     e = pg.evaluate(f"() => {b}.events.at(-1)")
-    if not e or e['action'] != 'Nerve Test' or e['target'] != '' or e['by'] != by or e['result'] != 'Failed': out.append(f'logged {e}')
+    if not e or e['action'] != 'Nerve Test' or e['target'] != '' or e['by'] != by or e['result'] != 'Suppressed': out.append(f'logged {e}')
     else:
         if pg.evaluate(f"() => document.querySelector('[data-ev=\"{e['id']}\"] .c-tg')?.innerText.trim()") != 'Themselves': out.append('logged row target not Themselves')
         x = pg.evaluate(f"() => eventXp({b}.events.at(-1), {b})")
         if x['xp'] != 0 or 'nerve' not in x.get('why', ''): out.append(f'xp {x}')
         rr = pg.eval_on_selector_all(f"#ev-{e['id']}-result option", 'els => els.map(e => e.value).filter(Boolean)')
-        if rr != ['Passed', 'Failed']: out.append(f'logged row results {rr}')
+        if rr != ['Passed', 'Failed', 'Suppressed']: out.append(f'logged row results {rr}')
     # switching a logged Shoots row to a nerve test clears its target
     t = pg.evaluate(f"() => participants({b}).find(id => FIDX[id].gang === 'fangs')")
     pg.evaluate(f"([f, t]) => {{ const bb = {b}; bb.events.push({{ id: 'e-s', action: 'Shoot', by: f, target: t, result: 'Seriously Injured', xp: null, bonus: null, note: '' }}); touch(bb); render(); }}", [by, t]); pg.wait_for_timeout(300)
     pg.select_option('#ev-e-s-action', 'Nerve Test'); pg.wait_for_timeout(1500)
     e2 = pg.evaluate(f"() => {b}.events.find(e => e.id === 'e-s')")
-    if e2['target'] or e2['result'] not in ('Passed', 'Failed'): out.append(f'switched row {e2}')
+    if e2['target'] or e2['result'] not in ('Passed', 'Failed', 'Suppressed'): out.append(f'switched row {e2}')
     old = pg.evaluate("() => [actionsFor({ date: '2026-10-01' }, null, false).includes('Nerve Test'), resultsFor({ date: '2026-10-01' }, null, 'Nerve Test')]")
-    if old != [True, ['Passed', 'Failed']]: out.append(f'older battle {old}')
+    if old != [True, ['Passed', 'Failed', 'Suppressed']]: out.append(f'older battle {old}')
     # an older nerve test's result is brought over as it loads
     conv = pg.evaluate("() => { const r = { events: [{ action: 'Nerve Test', result: 'Stays cool' }, { action: 'Nerve Test', result: 'Suppressed' }, { action: 'Shoot', result: 'Suppressed' }] }; const ch = tidyRec(r); return [ch, r.events.map(e => e.result)]; }")
-    if conv != [True, ['Passed', 'Failed', 'Suppressed']]: out.append(f'older nerve results {conv}')
+    if conv != [True, ['Passed', 'Suppressed', 'Suppressed']]: out.append(f'older nerve results {conv}')
     out += pg.errors; close(pg)
     return out
 
@@ -3310,7 +3312,7 @@ def t_prio_last():
 
 
 def t_test_actions():
-    """XP log: a "Test" group of actions read as "Takes a nerve test", "Takes a Leadership test", … "Takes an Agility test" (no
+    """XP log: a "Test" group of actions read as "Takes a Nerve Test", "Takes a Leadership Test", … "Takes an Agility Test" (no
     "2D6"), taken by the fighter themselves ("Themselves" as target), results Passed or Failed, no XP. A Seriously Injured
     fighter can take them as well as Attempt Recovery; a fighter Out of Action can't act at all. A round with two or more
     tests gets the "Mind over Matter" tag (one test doesn't)."""
@@ -3319,7 +3321,7 @@ def t_test_actions():
     bid = new_battle(pg)
     b = "S.battles['%s']" % bid
     TESTS_ = ['Nerve Test', 'Leadership Test', 'Cool Test', 'Willpower Test', 'Intelligence Test', 'Agility Test']
-    LABELS = ['Takes a nerve test', 'Takes a Leadership test', 'Takes a Cool test', 'Takes a Willpower test', 'Takes an Intelligence test', 'Takes an Agility test']
+    LABELS = ['Takes a Nerve Test', 'Takes a Leadership Test', 'Takes a Cool Test', 'Takes a Willpower Test', 'Takes an Intelligence Test', 'Takes an Agility Test']
     grp = pg.evaluate("() => { const g = [...document.querySelectorAll('#c-action optgroup')].find(o => o.label === 'Test'); return g ? [...g.querySelectorAll('option')].map(o => [o.value, o.textContent]) : null; }")
     if grp != [list(x) for x in zip(TESTS_, LABELS)]: out.append(f'Test group {grp}')
     fid = pg.evaluate("S.gangs.kyn.fighters.find(f => !isGone(f) && canEarnXp(f.id) && takingPart(cur()).has(f.id)).id")
@@ -3327,6 +3329,9 @@ def t_test_actions():
     pg.select_option('#c-action', 'Agility Test'); pg.wait_for_timeout(200)
     res = pg.eval_on_selector_all('#c-result option', 'els => els.map(o => o.value).filter(Boolean)')
     if res != ['Passed', 'Failed']: out.append(f'results {res}')
+    for t_, want_ in (('Cool Test', ['Passed', 'Failed', 'Suppressed']), ('Leadership Test', ['Passed', 'Failed']), ('Willpower Test', ['Passed', 'Failed']), ('Intelligence Test', ['Passed', 'Failed'])):
+        got_ = pg.evaluate(f"() => resultsFor(cur(), null, '{t_}')")
+        if got_ != want_: out.append(f'{t_} results {got_}')
     if pg.evaluate("document.getElementById('c-result').value") != 'Passed': out.append('result does not start on Passed')
     tg = pg.evaluate("() => document.querySelector('#view .row.composer .c-tg')?.textContent.trim()")
     if tg != 'Themselves': out.append(f'target {tg!r}')
@@ -3337,7 +3342,7 @@ def t_test_actions():
     elif pg.evaluate(f"() => eventXp({b}.events.at(-1), {b}).xp") != 0: out.append('a test gave XP')
     tags = lambda: pg.evaluate("() => [...document.querySelectorAll('#view .round-head .rtag')].map(e => e.textContent)")
     if 'Mind over Matter' in tags(): out.append('Mind over Matter after a single test')
-    if pg.evaluate(f"() => document.querySelector('[data-ev=\"' + {b}.events.at(-1).id + '\"] .c-act select').selectedOptions[0].textContent") != 'Takes an Agility test': out.append('logged row does not read "Takes an Agility test"')
+    if pg.evaluate(f"() => document.querySelector('[data-ev=\"' + {b}.events.at(-1).id + '\"] .c-act select').selectedOptions[0].textContent") != 'Takes an Agility Test': out.append('logged row does not read "Takes an Agility Test"')
     pg.select_option('#c-by', fid); pg.select_option('#c-action', 'Nerve Test'); pg.wait_for_timeout(200)
     pg.click('#view .row.composer [data-act=addEvent]'); pg.wait_for_timeout(300)
     if 'Mind over Matter' not in tags(): out.append(f'no Mind over Matter after two tests: {tags()}')
@@ -3356,7 +3361,163 @@ def t_test_actions():
     out += pg.errors; close(pg)
     return out
 
-TESTS = {'syntax': t_syntax, 'test-actions': t_test_actions, 'rewards-part': t_rewards_part, 'prio-last': t_prio_last, 'equipment': t_equipment, 'every-view': t_every_view, 'injection': t_injection,
+
+def t_report_prio_rounds():
+    """Printed battle report: each round's priority sits just above that round in the XP table (as in the Battle XP Log), not in
+    the summary at the top. A battle without rounds keeps priority in the summary."""
+    out = []
+    pg = page('claude')
+    bid = new_battle(pg)
+    b = "S.battles['%s']" % bid
+    pg.evaluate(f"""() => {{ const bb = {b}; const k = participants(bb).find(id => FIDX[id].gang === 'kyn'), f = participants(bb).find(id => FIDX[id].gang === 'fangs');
+      bb.gangs = ['kyn', 'fangs']; bb.roundCount = 2; bb.prio = {{}};
+      bb.events = [{{ id: 'e1', round: 1, action: 'Shoot', by: k, target: f, result: 'Suppressed', xp: null, bonus: null, note: '' }}, {{ id: 'e2', round: 2, action: 'Fight', by: f, target: k, result: 'Wounded', xp: null, bonus: null, note: '' }}];
+      savePrioRolls(bb, 1, ['kyn', 'fangs'], [{{ kyn: 5, fangs: 3 }}], 'rolls'); savePrioRolls(bb, 2, ['kyn', 'fangs'], [{{ kyn: 2, fangs: 6 }}], 'rolls'); touch(bb); }}""")
+    rows = pg.evaluate(f"""() => {{ const d = new DOMParser().parseFromString(reportBody({b}), 'text/html');
+      return {{ rows: [...d.querySelectorAll('tr.prio-row, tr.round-row')].map(t => [t.className, t.textContent.replace(/\\s+/g, ' ').trim()]),
+        top: [...d.querySelectorAll('body *')].filter(e => !e.closest('tr.prio-row') && !e.children.length && /^(Priority|Won priority)$/.test(e.textContent.trim())).length }}; }}""")
+    want = [['prio-row', 'Priority: 1st Weight of the Kyn (5), 2nd The Fangs (3)'], ['round-row', 'Round 1 – Shootout'], ['prio-row', 'Priority: 1st The Fangs (6), 2nd Weight of the Kyn (2)'], ['round-row', 'Round 2 – Brawl']]
+    if rows['rows'] != want: out.append(f'rows {rows["rows"]}')
+    if rows['top']: out.append('priority still listed in the summary at the top')
+    # no rounds: priority stays in the summary
+    pg.evaluate(f"() => {{ const bb = {b}; bb.noRounds = true; bb.events.forEach(e => delete e.round); touch(bb); }}")
+    nr = pg.evaluate(f"""() => {{ const d = new DOMParser().parseFromString(reportBody({b}), 'text/html');
+      return [d.querySelectorAll('tr.prio-row').length, [...d.querySelectorAll('body *')].some(e => !e.children.length && /^(Priority|Won priority)$/.test(e.textContent.trim()))]; }}""")
+    if nr != [0, True]: out.append(f'battle without rounds {nr}')
+    out += pg.errors; close(pg)
+    return out
+
+
+def t_sidejob_notdone():
+    """Side jobs: under "Completed" there's a "Not completed" tick; ticking one clears the other, and re-rolling clears both.
+    The printed report says COMPLETED or NOT COMPLETED (nothing when neither is ticked), and the text report says so too."""
+    out = []
+    pg = page('claude')
+    bid = pg.evaluate("Object.keys(S.battles).find(id => usesConflictSeq(S.battles[id]) && conflictGangs(S.battles[id]).length)")
+    if not bid: out.append('no campaign battle with the battle sequence in the data'); close(pg); return out
+    pg.evaluate("id => { S.sel = id; render(); }", bid); pg.wait_for_timeout(300)
+    b = "S.battles['%s']" % bid
+    g = pg.evaluate(f"() => conflictGangs({b})[0]")
+    pg.evaluate(f"g => {{ const bb = {b}; bb.sideJobs = {{ [g]: {{ d6: '3', pick: '', done: false }} }}; touch(bb); render(); }}", g); pg.wait_for_timeout(300)
+    labs = pg.evaluate(f"() => [...document.querySelectorAll('#view .sj-status label')].filter(l => l.querySelector('input').id.startsWith('sj-{g}-')).map(l => [l.textContent.trim(), Math.round(l.getBoundingClientRect().top)])")
+    if [x[0] for x in labs] != ['Completed', 'Not completed'] or not labs[1][1] > labs[0][1]: out.append(f'ticks {labs}')
+    rep_ = lambda: pg.evaluate(f"() => {{ const d = new DOMParser().parseFromString(reportBody({b}), 'text/html'); return [...d.querySelectorAll('.t')].map(e => e.textContent).filter(t => /COMPLETED/.test(t)); }}")
+    txt = lambda: pg.evaluate(f"() => reportText({b})") if pg.evaluate("typeof reportText === 'function'") else ''
+    if rep_(): out.append(f'report shows {rep_()} with nothing ticked')
+    pg.check(f'#sj-{g}-notdone'); pg.wait_for_timeout(300)
+    j = pg.evaluate(f"g => sideJobOf({b}, g)", g)
+    if not j.get('notDone') or j.get('done'): out.append(f'not completed: {j}')
+    if rep_() != ['NOT COMPLETED']: out.append(f'report {rep_()}')
+    pg.check(f'#sj-{g}-done'); pg.wait_for_timeout(300)
+    j = pg.evaluate(f"g => sideJobOf({b}, g)", g)
+    if not j.get('done') or j.get('notDone'): out.append(f'completed did not clear not completed: {j}')
+    if pg.is_checked(f'#sj-{g}-notdone'): out.append('Not completed still ticked')
+    if rep_() != ['COMPLETED']: out.append(f'report {rep_()}')
+    pg.check(f'#sj-{g}-notdone'); pg.wait_for_timeout(300)
+    if pg.is_checked(f'#sj-{g}-done'): out.append('Completed still ticked')
+    pg.click(f'#view [data-act=rollSideJob][data-id="{g}"]'); pg.wait_for_timeout(300)
+    j = pg.evaluate(f"g => sideJobOf({b}, g)", g)
+    if j.get('done') or j.get('notDone'): out.append(f're-roll kept a tick: {j}')
+    out += pg.errors; close(pg)
+    return out
+
+
+def t_eq_filters():
+    """Trading Post: every main group and sub group in the quick links has a tick; ticked ones are the only parts shown (a ticked
+    main group shows all of it). "Filter weapons by trait" opens a menu of Ranged, Melee and each trait; only weapons with every
+    chosen one stay (no gear). Clear buttons undo each, and ticks and traits combine with each other."""
+    out = []
+    pg = page('claude')
+    pg.click('[data-tab="equipment"]'); pg.wait_for_timeout(300)
+    pg.click('[data-act=eqView][data-id=tp]'); pg.wait_for_timeout(300)
+    info = pg.evaluate("() => ({ secs: EQUIPMENT.tradingPost.map(s => 'eq-' + s.id), subs: EQUIPMENT.tradingPost.flatMap(s => eqSubgroups(s).map(g => eqGroupId(s.id, g))), ticks: [...document.querySelectorAll('.eq-jtab .eq-pick')].map(e => e.dataset.id) })")
+    if sorted(info['ticks']) != sorted(info['secs'] + info['subs']): out.append(f"ticks {len(info['ticks'])} for {len(info['secs'])} groups + {len(info['subs'])} sub groups")
+    vis = lambda: pg.evaluate("() => ({ secs: [...document.querySelectorAll('.eq [data-eqsec]')].filter(e => !e.hidden && e.id).map(e => e.id), groups: [...document.querySelectorAll('.eq [data-eqgroup][id]')].filter(e => !e.hidden && !e.closest('[data-eqsec]').hidden).map(e => e.id) })")
+    sub = info['subs'][0]; sub_sec = pg.evaluate(f"() => document.getElementById('{sub}').closest('[data-eqsec]').id")
+    pg.check(f'.eq-pick[data-id="{sub}"]'); pg.wait_for_timeout(200)
+    v = vis()
+    if v['secs'] != [sub_sec] or v['groups'] != [sub]: out.append(f'one sub group ticked: {v}')
+    other = [x for x in info['secs'] if x != sub_sec][-1]
+    pg.check(f'.eq-pick[data-id="{other}"]'); pg.wait_for_timeout(200)
+    v = vis()
+    want_groups = [sub] + pg.evaluate(f"() => [...document.getElementById('{other}').querySelectorAll('[data-eqgroup][id]')].map(e => e.id)")
+    if sorted(v['secs']) != sorted([sub_sec, other]) or sorted(v['groups']) != sorted(want_groups): out.append(f'plus a main group: {v}')
+    if pg.is_hidden('.eq-pick-clear'): out.append('no Clear ticks button')
+    pg.click('.eq-pick-clear'); pg.wait_for_timeout(300)
+    if len(vis()['secs']) != len(info['secs']): out.append('Clear ticks did not show everything again')
+    # trait menu
+    if pg.evaluate("() => document.querySelector('details.eq-trf').open"): out.append('trait menu starts open')
+    pg.click('details.eq-trf summary'); pg.wait_for_timeout(200)
+    chips = pg.eval_on_selector_all('.eq-trf-chips .chip', 'els => els.map(e => [e.dataset.id, e.textContent])')
+    if chips[:2] != [['_ranged', 'Ranged'], ['_melee', 'Melee']] or len(chips) < 20 or any(c[1] == 'Melee' for c in chips[2:]): out.append(f'trait chips {chips[:5]}… ({len(chips)})')
+    rows = lambda: pg.evaluate("() => [...document.querySelectorAll('.eq tr.eq-main[data-q]')].filter(r => !r.hidden && !r.closest('[data-eqsec]').hidden && !r.closest('[data-eqgroup]').hidden).map(r => r.dataset.tr)")
+    gear = lambda: pg.evaluate("() => [...document.querySelectorAll('.eq .eq-item[data-q]')].filter(r => !r.hidden && !r.closest('[data-eqsec]')?.hidden && !r.closest('[data-eqgroup]')?.hidden).length")
+    all_rows = len(rows())
+    pg.click('.eq-trf-chips .chip[data-id="_melee"]'); pg.wait_for_timeout(200)
+    r1 = rows()
+    if not r1 or any(' _melee ' not in t for t in r1) or len(r1) >= all_rows: out.append(f'Melee: {len(r1)} of {all_rows}')
+    if gear(): out.append('gear still shown with a trait chosen')
+    pg.click('.eq-trf-chips .chip[data-id="parry"]'); pg.wait_for_timeout(200)
+    r2 = rows()
+    if not r2 or any(' parry ' not in t or ' _melee ' not in t for t in r2) or len(r2) >= len(r1): out.append(f'Melee + Parry: {len(r2)}')
+    if pg.evaluate("() => document.querySelector('.eq-trf-n').textContent") != '2 chosen': out.append('count of chosen traits')
+    pg.click('.eq-trf-chips .chip[data-id="_ranged"]'); pg.wait_for_timeout(200)
+    if rows() or pg.is_hidden('.eq-empty'): out.append('Ranged + Melee + Parry should leave nothing, with the empty note')
+    pg.click('.eq-trf-chips .chip[data-id="_ranged"]'); pg.click('.eq-trf-chips .chip[data-id="parry"]'); pg.wait_for_timeout(200)
+    # ticks and traits together: Melee in one ticked main group only
+    melee_sec = pg.evaluate("() => document.querySelector('.eq tr.eq-main[data-tr*=\" _melee \"]').closest('[data-eqsec]').id")
+    pg.check(f'.eq-pick[data-id="{melee_sec}"]'); pg.wait_for_timeout(200)
+    r3 = pg.evaluate("() => [...document.querySelectorAll('.eq tr.eq-main[data-q]')].filter(r => !r.hidden && !r.closest('[data-eqsec]').hidden && !r.closest('[data-eqgroup]').hidden).map(r => r.closest('[data-eqsec]').id)")
+    if not r3 or set(r3) != {melee_sec}: out.append(f'ticks + traits: {set(r3)}')
+    # survives a redraw, and clears
+    pg.click('[data-act=eqView][data-id=all]'); pg.click('[data-act=eqView][data-id=tp]'); pg.wait_for_timeout(300)
+    if not pg.is_checked(f'.eq-pick[data-id="{melee_sec}"]') or pg.get_attribute('.eq-trf-chips .chip[data-id="_melee"]', 'aria-pressed') != 'true': out.append('ticks or traits lost on a redraw')
+    pg.click('.eq-trf-clear'); pg.wait_for_timeout(300); pg.click('.eq-pick-clear'); pg.wait_for_timeout(300)
+    if len(rows()) != all_rows: out.append('clearing did not bring every weapon back')
+    # other views are unaffected by Trading Post filters
+    pg.click('.eq-trf-chips .chip[data-id="_melee"]') if pg.is_visible('.eq-trf-chips') else pg.click('details.eq-trf summary')
+    pg.click('[data-act=eqView][data-id=all]'); pg.wait_for_timeout(300)
+    if pg.evaluate("() => [...document.querySelectorAll('.eq [data-q]')].some(r => r.hidden)"): out.append('a Trading Post trait filter hides rows on All items')
+    pg.set_viewport_size({'width': 390, 'height': 800}); pg.click('[data-act=eqView][data-id=tp]'); pg.wait_for_timeout(300)
+    if pg.evaluate('document.documentElement.scrollWidth') > 390: out.append('overflows a phone')
+    out += pg.errors; close(pg)
+    return out
+
+
+def t_pc_once():
+    """Post-cycle actions that take several fighters (Work Territory, Train, Visit Trading Post, Develop Tactics) can be added
+    only once: the Add button greys out, the card has no "+ another" button, another card can't be switched to it, and trying
+    again goes to the existing card. One-fighter actions (Medical Escort, Other…) can still be added again."""
+    out = []
+    pg = page('claude')
+    pc = pg.evaluate("Object.keys(S.battles).find(id => isPC(S.battles[id]))")
+    pg.evaluate("id => { S.sel = id; render(); const b = cur(); b.actions = []; touch(b); render(); }", pc); pg.wait_for_timeout(300)
+    btn = lambda k: f'#view [data-act=pcAdd][data-id="{k}"]:not(.pca-more)'
+    kinds = lambda: pg.evaluate("() => cur().actions.map(a => a.kind)")
+    for k in ('work', 'train', 'trade', 'tactics'):
+        if pg.is_disabled(btn(k)): out.append(f'{k}: Add disabled before adding')
+        pg.click(btn(k)); pg.wait_for_timeout(250)
+        if not pg.is_disabled(btn(k)): out.append(f'{k}: Add button still active after adding')
+        aid = pg.evaluate(f"() => cur().actions.find(a => a.kind === '{k}').id")
+        if pg.query_selector(f'#view .pca[data-id="{aid}"] .pca-more'): out.append(f'{k}: card still offers + another')
+        pg.evaluate(f"() => {{ const e = document.createElement('button'); e.dataset.id = '{k}'; act('pcAdd', e); }}"); pg.wait_for_timeout(250)
+        if kinds().count(k) != 1: out.append(f'{k}: added twice ({kinds()})')
+    # one-fighter actions can repeat
+    pg.click(btn('medical')); pg.wait_for_timeout(250); pg.click(btn('medical')); pg.wait_for_timeout(250)
+    if kinds().count('medical') != 2 or pg.is_disabled(btn('medical')): out.append(f'Medical Escort could not be added twice: {kinds()}')
+    mid = pg.evaluate("() => cur().actions.find(a => a.kind === 'medical').id")
+    if not pg.query_selector(f'#view .pca[data-id="{mid}"] .pca-more'): out.append('Medical Escort card lost its + another')
+    opts_ = pg.eval_on_selector_all(f'#pca-{mid}-kind option', 'els => els.map(o => o.value)')
+    if any(k in opts_ for k in ('work', 'train', 'trade', 'tactics')) or 'medical' not in opts_ or 'other' not in opts_: out.append(f'kind switch on another card offers {opts_}')
+    wid = pg.evaluate("() => cur().actions.find(a => a.kind === 'work').id")
+    if 'work' not in pg.eval_on_selector_all(f'#pca-{wid}-kind option', 'els => els.map(o => o.value)'): out.append('a card lost its own kind from its list')
+    # removing the card frees the action again
+    pg.click(f'#view [data-act=pcDel][data-id="{wid}"]'); pg.wait_for_timeout(250)
+    if pg.is_disabled(btn('work')): out.append('Work Territory still greyed out after removing its card')
+    out += pg.errors; close(pg)
+    return out
+
+TESTS = {'syntax': t_syntax, 'pc-once': t_pc_once, 'eq-filters': t_eq_filters, 'sidejob-notdone': t_sidejob_notdone, 'report-prio-rounds': t_report_prio_rounds, 'test-actions': t_test_actions, 'rewards-part': t_rewards_part, 'prio-last': t_prio_last, 'equipment': t_equipment, 'every-view': t_every_view, 'injection': t_injection,
          'typing-during-save': t_typing_during_save, 'two-editors': t_two_editors, 'critical-injury': t_critical_injury,
          'map-setup': t_map_setup, 'missing-gang': t_missing_gang, 'log-record-purchases': t_log_record_purchases, 'laptop-build': t_laptop_build,
          'change-back': t_change_back, 'restore-point': t_restore_point, 'munda-same-day': t_munda_same_day,
