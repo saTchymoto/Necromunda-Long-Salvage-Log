@@ -7,7 +7,7 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script>window.FB_CONFIG = {"apiKey": "AIzaSyBzlJ3VWoea5h9DXxR9F1MjSQWxu5GafVA", "authDomain": "necromunda-long-salvage.firebaseapp.com", "projectId": "necromunda-long-salvage", "storageBucket": "necromunda-long-salvage.firebasestorage.app", "messagingSenderId": "130016889877", "appId": "1:130016889877:web:fa20c31d89bb5757cd121c"}; window.HOSTED_BUILD = "20261215123433";</script>
+<script>window.FB_CONFIG = {"apiKey": "AIzaSyBzlJ3VWoea5h9DXxR9F1MjSQWxu5GafVA", "authDomain": "necromunda-long-salvage.firebaseapp.com", "projectId": "necromunda-long-salvage", "storageBucket": "necromunda-long-salvage.firebasestorage.app", "messagingSenderId": "130016889877", "appId": "1:130016889877:web:fa20c31d89bb5757cd121c"}; window.HOSTED_BUILD = "20261215205752";</script>
 <title>Long Salvage Battle Log</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -700,6 +700,9 @@ td.total { font-weight: 600; color: var(--ok); }
 .eq-trf summary { cursor: pointer; font-size: .9rem; }
 .eq-trf-chips { margin-top: 8px; gap: 5px; }
 .eq-trf-chips .chip { font-size: .8rem; }
+.eq-trx { display: inline-flex; align-items: center; }
+.eq-trx .chip { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.eq-trv { height: auto; min-height: 0; padding: 3px 4px; font-size: .78rem; border-top-left-radius: 0; border-bottom-left-radius: 0; margin-left: -1px; width: auto; }
 .eq-jtab td .muted { font-size: .8rem; }   /* the lists' group titles too */
 .eq-cat { font-size: .76rem; }
 .eq-grule { margin: 0; font-size: .86rem; max-width: 110ch; }
@@ -6086,10 +6089,12 @@ const EQ_COLS = `<colgroup><col class="eqc-name"><col class="eqc-st"><col class=
 const EQ_HEAD = `<thead><tr><th>Weapon</th><th class="st">SR</th><th class="st">LR</th><th class="st">Str</th><th class="st">AP</th><th class="st">L</th><th>Traits</th><th class="num">Creds</th><th class="st">TP</th></tr></thead>`;
 /* A weapon's traits, each one hoverable (or focusable) for its rules from the Weapon Traits database. */
 const eqTraitsHtml = ts => ts.map(t => traitOf(t) ? `<span class="eq-trait" tabindex="0" data-trait="${esc(t)}">${esc(t)}</span>` : esc(t)).join(", ");
-/* A weapon's traits (by trait id) plus "_melee" (has the Melee trait) or "_ranged" (doesn't), for the Trading Post trait filter. */
+/* A weapon's traits (by trait id, and "id=value" for traits with a number such as Rapid Fire (3)) plus "_melee" (has the
+   Melee trait) or "_ranged" (doesn't), for the Trading Post trait filter. */
+const eqTrVal = t => { const m = /\(([^)]*)\)\s*$/.exec(t); return m ? m[1].replace(/\s+/g, "").toLowerCase() : ""; };
 function eqTraitKeys(it) {
   const ps = [it.profile, ...(it.modes || []).map(m => m.profile), ...(it.parts || []).map(x => x.profile)].filter(Boolean), ks = new Set();
-  for (const p of ps) { for (const t of p.traits || []) ks.add(traitOf(t)?.trait.id || eqNorm(t)); ks.add((p.traits || []).some(t => traitOf(t)?.trait.id === "melee" || /^melee$/i.test(t)) ? "_melee" : "_ranged"); }
+  for (const p of ps) { for (const t of p.traits || []) { const k = traitOf(t)?.trait.id || eqNorm(t); ks.add(k); if (eqTrVal(t)) ks.add(`${k}=${eqTrVal(t)}`); } ks.add((p.traits || []).some(t => traitOf(t)?.trait.id === "melee" || /^melee$/i.test(t)) ? "_melee" : "_ranged"); }
   return ` ${[...ks].join(" ")} `;
 }
 function eqWeaponRows(it, ctx) {
@@ -6130,16 +6135,27 @@ function eqJumpTable() {
   <p class="muted eq-pick-note">Tick main groups or sub groups to show only those.<button class="ghost eq-pick-clear" data-act="eqPickClear"${picks.size ? "" : " hidden"}>Clear ticks</button></p>`;
 }
 /* Trait filter: an expandable menu of Ranged, Melee and every trait on a Trading Post weapon; only weapons with every chosen
-   one stay (S.eqTr). */
+   one stay (S.eqTr). A trait that takes a number reads "Rapid Fire (X)" (any number); its picker narrows it to one value,
+   e.g. Rapid Fire (3) (S.eqTrV: trait id to value). */
+const eqTrToken = k => S.eqTrV?.[k] ? `${k}=${S.eqTrV[k]}` : k;
 function eqTraitMenu() {
   const on = new Set(S.eqTr || []), seen = new Map();
   for (const sec of EQUIPMENT.tradingPost) for (const g of sec.groups) for (const id of g.items) { const it = eqItem(id);
     for (const p of [it.profile, ...(it.modes || []).map(m => m.profile), ...(it.parts || []).map(x => x.profile)].filter(Boolean))
-      for (const t of p.traits || []) { const tr = traitOf(t), k = tr?.trait.id || eqNorm(t); if (k !== "melee" && !seen.has(k)) seen.set(k, tr?.trait.name || t.replace(/\s*\(.*$/, "")); } }
-  const opts = [["_ranged", "Ranged"], ["_melee", "Melee"], ...[...seen].sort((a, b) => a[1].localeCompare(b[1]))];
+      for (const t of p.traits || []) { const tr = traitOf(t), k = tr?.trait.id || eqNorm(t); if (k === "melee") continue;
+        if (!seen.has(k)) seen.set(k, { name: tr?.trait.name || t.replace(/\s*\(.*$/, ""), x: /\+/.test(tr?.trait.param || "") ? "X+" : "X", vals: new Map() });
+        if (eqTrVal(t)) seen.get(k).vals.set(eqTrVal(t), t.match(/\(([^)]*)\)\s*$/)[1]); } }
+  const num = v => parseFloat(v) || 0;
+  const chip = (k, t, pressed) => `<button class="chip" data-act="eqTr" data-id="${esc(k)}" aria-pressed="${pressed}">${esc(t)}</button>`;
+  const items = [chip("_ranged", "Ranged", on.has("_ranged")), chip("_melee", "Melee", on.has("_melee")),
+    ...[...seen].sort((a, b) => a[1].name.localeCompare(b[1].name)).map(([k, o]) => {
+      if (!o.vals.size) return chip(k, o.name, on.has(k));
+      const v = S.eqTrV?.[k] || "", vs = [...o.vals].sort((a, b) => num(a[0]) - num(b[0]));
+      return `<span class="eq-trx">${chip(k, `${o.name} (${v ? o.vals.get(v) || v : o.x})`, on.has(k))}<select class="eq-trv" data-id="${esc(k)}" aria-label="${esc(o.name)}: which value">
+        <option value="">${esc(o.x)}</option>${vs.map(([val, lab]) => `<option value="${esc(val)}"${val === v ? " selected" : ""}>${esc(lab)}</option>`).join("")}</select></span>`; })];
   return `<details class="eq-trf block"${S.eqTrOpen || on.size ? " open" : ""}><summary><strong>Filter weapons by trait</strong> <span class="muted eq-trf-n">${on.size ? `${on.size} chosen` : ""}</span></summary>
-    <div class="chips eq-trf-chips" role="group" aria-label="Weapon traits">${opts.map(([k, t]) => `<button class="chip" data-act="eqTr" data-id="${esc(k)}" aria-pressed="${on.has(k)}">${esc(t)}</button>`).join("")}</div>
-    <p class="muted eq-pick-note">Only weapons with every trait you pick stay in the list.<button class="ghost eq-trf-clear" data-act="eqTrClear"${on.size ? "" : " hidden"}>Clear traits</button></p></details>`;
+    <div class="chips eq-trf-chips" role="group" aria-label="Weapon traits">${items.join("")}</div>
+    <p class="muted eq-pick-note">Only weapons with every trait you pick stay in the list. X means any value; pick a number to narrow it.<button class="ghost eq-trf-clear" data-act="eqTrClear"${on.size ? "" : " hidden"}>Clear traits</button></p></details>`;
 }
 function eqSection(sec, ctx, title = sec.title) {
   return `<section class="block eq-sec" data-eqsec id="eq-${esc(sec.id || eqNorm(title).replace(/[^a-z0-9]+/g, "-"))}">
@@ -6272,7 +6288,7 @@ function eqFilter() {
   const q = eqNorm(S.eqQ || ""), root = document.querySelector(".eq"); if (!root) return;
   const words = q.split(" ").filter(Boolean), tp = !!root.querySelector(".eq-jump");
   /* On the Trading Post: ticked groups (S.eqPick) and chosen traits (S.eqTr) narrow the list as well as the search. */
-  const picks = new Set(tp ? S.eqPick || [] : []), trs = tp ? S.eqTr || [] : [], narrowed = words.length || trs.length;
+  const picks = new Set(tp ? S.eqPick || [] : []), trs = tp ? (S.eqTr || []).map(eqTrToken) : [], narrowed = words.length || trs.length;
   for (const r of root.querySelectorAll("[data-q]")) r.hidden = (!!words.length && !words.every(w => r.dataset.q.includes(w))) || (trs.length > 0 && !trs.every(t => (r.dataset.tr || "").includes(` ${t} `)));
   for (const lg of root.querySelectorAll(".eq-lgroup")) { let n = lg.nextElementSibling, any = false; while (n && !n.classList.contains("eq-lgroup")) { if (!n.hidden) any = true; n = n.nextElementSibling; } lg.hidden = !any; }
   for (const g of root.querySelectorAll("[data-eqgroup]")) { const sec = g.closest("[data-eqsec]");
@@ -6289,6 +6305,11 @@ document.addEventListener("input", ev => { if (ev.target.id === "eq-q") { S.eqQ 
 document.addEventListener("change", ev => { const el = ev.target; if (!el.classList?.contains("eq-pick")) return;
   const s = new Set(S.eqPick || []); if (el.checked) s.add(el.dataset.id); else s.delete(el.dataset.id); S.eqPick = [...s];
   const c = document.querySelector(".eq-pick-clear"); if (c) c.hidden = !s.size; eqFilter(); });
+document.addEventListener("change", ev => { const el = ev.target; if (!el.classList?.contains("eq-trv")) return;
+  /* Picking a value (or X) for a trait turns that trait on and redraws the menu with the new label. */
+  const k = el.dataset.id; S.eqTrV = { ...(S.eqTrV || {}), [k]: el.value };
+  if (!(S.eqTr || []).includes(k)) S.eqTr = [...(S.eqTr || []), k];
+  S.eqTrOpen = true; render(); document.querySelector(`.eq-trv[data-id="${k}"]`)?.focus(); });
 document.addEventListener("toggle", ev => { if (ev.target.classList?.contains("eq-trf")) S.eqTrOpen = ev.target.open; }, true);
 /* Rules reference: a dropdown of every card on the tab, by its title, to show just that one. Opening the tab shows them all. */
 function rulesFilter() {
@@ -7248,7 +7269,7 @@ function act(a, el) {
     case "eqTr": { const s = new Set(S.eqTr || []); if (s.has(id)) s.delete(id); else s.add(id); S.eqTr = [...s];
       el.setAttribute("aria-pressed", String(s.has(id))); const n = document.querySelector(".eq-trf-n"); if (n) n.textContent = s.size ? `${s.size} chosen` : "";
       const c = document.querySelector(".eq-trf-clear"); if (c) c.hidden = !s.size; eqFilter(); return; }
-    case "eqTrClear": S.eqTr = []; render(); return;
+    case "eqTrClear": S.eqTr = []; S.eqTrV = {}; render(); return;
     case "eqPickClear": S.eqPick = []; render(); return;
     case "eqJump": { document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" }); return; }
     case "rollMed": { const i = b.injuries.find(x => x.id === id), k = el.dataset.k === "medD6b" ? "medD6b" : "medD6"; i[k] = "" + d6(); if (k === "medD6" && medResult(injMed(i))?.row?.[2] !== "Stabilised") i.medD6b = ""; touch(b); render(); return; }
