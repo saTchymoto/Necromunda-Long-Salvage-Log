@@ -3529,16 +3529,17 @@ def t_eq_filters():
 
 
 def t_pc_once():
-    """Post-cycle actions that take several fighters (Work Territory, Train, Visit Trading Post, Develop Tactics) can be added
-    only once: the Add button greys out, the card has no "+ another" button, another card can't be switched to it, and trying
-    again goes to the existing card. One-fighter actions (Medical Escort, Other…) can still be added again."""
+    """Post-cycle actions are added once each: Work Territory, Train, Visit Trading Post and Develop Tactics take more fighters
+    on their card; Medical Escort, Fit Bionics and Visit Chop Shop take more trips on theirs ("+ Add Leader or Champion" /
+    "+ Add vehicle"). The Add button greys out, there's no "+ another", another card can't be switched to it, and trying again
+    goes to the existing card. Claim Jump and Other action can still be added again."""
     out = []
     pg = page('claude')
     pc = pg.evaluate("Object.keys(S.battles).find(id => isPC(S.battles[id]))")
     pg.evaluate("id => { S.sel = id; render(); const b = cur(); b.actions = []; touch(b); render(); }", pc); pg.wait_for_timeout(300)
-    btn = lambda k: f'#view [data-act=pcAdd][data-id="{k}"]:not(.pca-more)'
+    btn = lambda k: f'#view .toolbar [data-act=pcAdd][data-id="{k}"]'
     kinds = lambda: pg.evaluate("() => cur().actions.map(a => a.kind)")
-    for k in ('work', 'train', 'trade', 'tactics'):
+    for k in ('work', 'train', 'trade', 'tactics', 'medical', 'bionics', 'chop'):
         if pg.is_disabled(btn(k)): out.append(f'{k}: Add disabled before adding')
         pg.click(btn(k)); pg.wait_for_timeout(250)
         if not pg.is_disabled(btn(k)): out.append(f'{k}: Add button still active after adding')
@@ -3546,22 +3547,77 @@ def t_pc_once():
         if pg.query_selector(f'#view .pca[data-id="{aid}"] .pca-more'): out.append(f'{k}: card still offers + another')
         pg.evaluate(f"() => {{ const e = document.createElement('button'); e.dataset.id = '{k}'; act('pcAdd', e); }}"); pg.wait_for_timeout(250)
         if kinds().count(k) != 1: out.append(f'{k}: added twice ({kinds()})')
-    # one-fighter actions can repeat
-    pg.click(btn('medical')); pg.wait_for_timeout(250); pg.click(btn('medical')); pg.wait_for_timeout(250)
-    if kinds().count('medical') != 2 or pg.is_disabled(btn('medical')): out.append(f'Medical Escort could not be added twice: {kinds()}')
-    mid = pg.evaluate("() => cur().actions.find(a => a.kind === 'medical').id")
-    if not pg.query_selector(f'#view .pca[data-id="{mid}"] .pca-more'): out.append('Medical Escort card lost its + another')
-    opts_ = pg.eval_on_selector_all(f'#pca-{mid}-kind option', 'els => els.map(o => o.value)')
-    if any(k in opts_ for k in ('work', 'train', 'trade', 'tactics')) or 'medical' not in opts_ or 'other' not in opts_: out.append(f'kind switch on another card offers {opts_}')
+    pg.click(btn('other')); pg.wait_for_timeout(250); pg.click(btn('other')); pg.wait_for_timeout(250)
+    if kinds().count('other') != 2 or pg.is_disabled(btn('other')): out.append(f'Other action could not be added twice: {kinds()}')
+    oid = pg.evaluate("() => cur().actions.find(a => a.kind === 'other').id")
+    if not pg.query_selector(f'#view .pca[data-id="{oid}"] .pca-more'): out.append('Other action card lost its + another')
+    opts_ = pg.eval_on_selector_all(f'#pca-{oid}-kind option', 'els => els.map(o => o.value)')
+    if any(k in opts_ for k in ('work', 'train', 'trade', 'tactics', 'medical', 'bionics', 'chop')) or 'other' not in opts_: out.append(f'kind switch on another card offers {opts_}')
     wid = pg.evaluate("() => cur().actions.find(a => a.kind === 'work').id")
     if 'work' not in pg.eval_on_selector_all(f'#pca-{wid}-kind option', 'els => els.map(o => o.value)'): out.append('a card lost its own kind from its list')
-    # removing the card frees the action again
     pg.click(f'#view [data-act=pcDel][data-id="{wid}"]'); pg.wait_for_timeout(250)
     if pg.is_disabled(btn('work')): out.append('Work Territory still greyed out after removing its card')
     out += pg.errors; close(pg)
     return out
 
-TESTS = {'syntax': t_syntax, 'pc-once': t_pc_once, 'eq-filters': t_eq_filters, 'sidejob-notdone': t_sidejob_notdone, 'report-prio-rounds': t_report_prio_rounds, 'test-actions': t_test_actions, 'rewards-part': t_rewards_part, 'prio-last': t_prio_last, 'equipment': t_equipment, 'every-view': t_every_view, 'injection': t_injection,
+
+def t_pc_trips():
+    """Medical Escort, Fit Bionics and Visit Chop Shop: one card with several trips. Under the Leader or Champion (vehicle for the
+    Chop Shop) is "+ Add Leader or Champion"; each trip then reads "X escorts this fighter" with its own target, "X pays the Doc
+    30 credits" with its Good Stuff, and its own roll row with X's name on the left. Credits add up over the trips; an extra
+    trip can be removed; the card's ✕ removes every trip."""
+    out = []
+    pg = page('claude')
+    pc = pg.evaluate("Object.keys(S.battles).find(id => isPC(S.battles[id]))")
+    pg.evaluate("id => { S.sel = id; render(); const b = cur(); b.actions = []; touch(b); render(); }", pc); pg.wait_for_timeout(300)
+    pg.click('#view .toolbar [data-act=pcAdd][data-id="medical"]'); pg.wait_for_timeout(300)
+    card = '#view .pca-trips'
+    if pg.inner_text(card + ' .pca-addtrip').strip() != '+ Add Leader or Champion': out.append(f"add button {pg.inner_text(card + ' .pca-addtrip')!r}")
+    ids = lambda: pg.evaluate("() => cur().actions.filter(a => a.kind === 'medical').map(a => a.id)")
+    a1 = ids()[0]
+    lc = [o for o in pg.eval_on_selector_all(f'#pca-{a1}-fighter option', 'els => els.map(o => [o.value, o.textContent])') if o[0]]
+    pg.select_option(f'#pca-{a1}-fighter', lc[0][0]); pg.wait_for_timeout(200)
+    t1 = [o for o in pg.eval_on_selector_all(f'#pca-{a1}-target option', 'els => els.map(o => o.value)') if o and o not in [x[0] for x in lc]][0]
+    pg.select_option(f'#pca-{a1}-target', t1); pg.wait_for_timeout(200)
+    pg.click(card + ' .pca-addtrip'); pg.wait_for_timeout(300)
+    if len(ids()) != 2 or len(pg.query_selector_all('#view .pca-trips')) != 1: out.append(f'second trip: {len(ids())} trips, {len(pg.query_selector_all("#view .pca-trips"))} cards')
+    a2 = ids()[1]
+    if pg.evaluate("() => document.activeElement.id") != f'pca-{a2}-fighter': out.append('focus not on the new Leader or Champion')
+    pg.select_option(f'#pca-{a2}-fighter', lc[1][0]); pg.wait_for_timeout(200)
+    t2 = [o for o in pg.eval_on_selector_all(f'#pca-{a2}-target option', 'els => els.map(o => o.value)') if o and o not in [x[0] for x in lc] and o != t1][0]
+    pg.select_option(f'#pca-{a2}-target', t2); pg.wait_for_timeout(200)
+    if t1 in pg.eval_on_selector_all(f'#pca-{a2}-target option', 'els => els.map(o => o.value)'): out.append("the second trip can pick the first trip's fighter")
+    labs = pg.eval_on_selector_all(card + ' .pca-who-lab', 'els => els.map(e => e.textContent)')
+    n1, n2 = lc[0][1], lc[1][1]
+    for want in (f'{n1} escorts this fighter', f'{n2} escorts this fighter', n1, n2):
+        if want not in labs: out.append(f'missing line {want!r} in {labs}')
+    pays = pg.eval_on_selector_all(card + ' label.check', 'els => els.map(e => e.textContent.trim())')
+    if pays != [f'{n1} pays the Doc 30 credits', f'{n2} pays the Doc 30 credits']: out.append(f'pay lines {pays}')
+    pg.fill(f'#pca-{a1}-extra', '1'); pg.press(f'#pca-{a1}-extra', 'Tab'); pg.wait_for_timeout(800)
+    tot = pg.evaluate("() => cur().actions.filter(a => a.kind === 'medical').reduce((t, a) => t + pcCredits(a), 0)")
+    if tot != -110 or '-110' not in pg.inner_text(card + ' .pca-tags'): out.append(f'credits {tot} / {pg.inner_text(card + " .pca-tags")!r}')
+    pg.click(f'{card} [data-act=pcRoll][data-id="{a2}"][data-field="d6"]'); pg.wait_for_timeout(300)
+    if not pg.evaluate(f"() => cur().actions.find(a => a.id === '{a2}').d6") or pg.evaluate(f"() => cur().actions.find(a => a.id === '{a1}').d6"): out.append('rolling one trip rolled the other')
+    pg.uncheck(f'#pca-{a2}-pay'); pg.wait_for_timeout(300)
+    if pg.query_selector(f'#pca-{a2}-d6'): out.append('an unpaid trip still has a roll')
+    pg.click(f'{card} [data-act=pcDel][data-id="{a2}"]'); pg.wait_for_timeout(300)
+    if ids() != [a1]: out.append(f'removing a trip left {ids()}')
+    if pg.query_selector(f'{card} [data-act=pcDel][data-id="{a1}"]'): out.append('the first trip has its own ✕')
+    pg.click(card + ' [data-act=pcDelKind]'); pg.wait_for_timeout(300)
+    if ids() or pg.query_selector(card): out.append('the card ✕ did not remove every trip')
+    for k, add in (('bionics', '+ Add Leader or Champion'), ('chop', '+ Add vehicle')):
+        pg.click(f'#view .toolbar [data-act=pcAdd][data-id="{k}"]'); pg.wait_for_timeout(300)
+        pg.click('#view .pca-trips .pca-addtrip'); pg.wait_for_timeout(300)
+        n = pg.evaluate(f"() => cur().actions.filter(a => a.kind === '{k}').length")
+        if n != 2 or pg.inner_text('#view .pca-trips .pca-addtrip').strip() != add: out.append(f'{k}: {n} trips, button {pg.inner_text("#view .pca-trips .pca-addtrip")!r}')
+        if k == 'bionics' and pg.eval_on_selector_all('#view .pca-trips .pca-who-lab', 'els => els.filter(e => / escorts this fighter$/.test(e.textContent)).length') != 2: out.append('Fit Bionics: no "escorts this fighter" line per trip')
+        pg.click('#view .pca-trips [data-act=pcDelKind]'); pg.wait_for_timeout(300)
+    pg.set_viewport_size({'width': 390, 'height': 800}); pg.click('#view .toolbar [data-act=pcAdd][data-id="medical"]'); pg.wait_for_timeout(300)
+    if pg.evaluate('document.documentElement.scrollWidth') > 390: out.append('overflows a phone')
+    out += pg.errors; close(pg)
+    return out
+
+TESTS = {'syntax': t_syntax, 'pc-trips': t_pc_trips, 'pc-once': t_pc_once, 'eq-filters': t_eq_filters, 'sidejob-notdone': t_sidejob_notdone, 'report-prio-rounds': t_report_prio_rounds, 'test-actions': t_test_actions, 'rewards-part': t_rewards_part, 'prio-last': t_prio_last, 'equipment': t_equipment, 'every-view': t_every_view, 'injection': t_injection,
          'typing-during-save': t_typing_during_save, 'two-editors': t_two_editors, 'critical-injury': t_critical_injury,
          'map-setup': t_map_setup, 'missing-gang': t_missing_gang, 'log-record-purchases': t_log_record_purchases, 'laptop-build': t_laptop_build,
          'change-back': t_change_back, 'restore-point': t_restore_point, 'munda-same-day': t_munda_same_day,

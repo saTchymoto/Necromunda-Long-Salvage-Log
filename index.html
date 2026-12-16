@@ -7,7 +7,7 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script>window.FB_CONFIG = {"apiKey": "AIzaSyBzlJ3VWoea5h9DXxR9F1MjSQWxu5GafVA", "authDomain": "necromunda-long-salvage.firebaseapp.com", "projectId": "necromunda-long-salvage", "storageBucket": "necromunda-long-salvage.firebasestorage.app", "messagingSenderId": "130016889877", "appId": "1:130016889877:web:fa20c31d89bb5757cd121c"}; window.HOSTED_BUILD = "20261215214846";</script>
+<script>window.FB_CONFIG = {"apiKey": "AIzaSyBzlJ3VWoea5h9DXxR9F1MjSQWxu5GafVA", "authDomain": "necromunda-long-salvage.firebaseapp.com", "projectId": "necromunda-long-salvage", "storageBucket": "necromunda-long-salvage.firebasestorage.app", "messagingSenderId": "130016889877", "appId": "1:130016889877:web:fa20c31d89bb5757cd121c"}; window.HOSTED_BUILD = "20261216172539";</script>
 <title>Long Salvage Battle Log</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -480,6 +480,11 @@ section.block { background: var(--panel); border: 1px solid var(--line); border-
 .cs-row { display: grid; gap: 4px; }
 .cs-head { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; }
 .sj-status { display: inline-grid; gap: 2px; }
+.pca-actors { display: grid; gap: 4px; justify-items: start; }
+.pca-actors .pca-trip { margin: 0; }
+.pca-addtrip { font-size: .82rem; min-height: 0; height: auto; padding: 3px 10px; }
+.pca-who-lab { font-weight: 600; }
+.pca-kind-txt { font-weight: 600; padding: 0 4px; }
 /* Every row's label (Deployment, a side job's gang, Crew…) takes the same width, so the D6 boxes and dropdowns line up. */
 .cs-label, .cs-gang { font-weight: 600; flex: 0 0 9.5rem; min-width: 0; box-sizing: border-box; }
 .cs-gang { display: inline-flex; gap: 6px; align-items: center; padding-left: 10px; overflow-wrap: anywhere; }
@@ -4921,10 +4926,12 @@ const isClaimJumper = f => /claim[\s-]*jumper/i.test(`${f?.type || ""} ${f?.name
 const hasClaimJumper = g => (g?.fighters || []).some(f => isClaimJumper(f) && canAct(f));
 /* Actions this gang can pick: Claim Jump only with a Claim Jumper on the roster (or when a card already uses it). */
 const pcKinds = (b, cur) => PC_ACTIONS.filter(d => d[0] !== "claim" || cur === "claim" || hasClaimJumper(pcGang(b)));
-/* Actions that hold several fighters on one card (Work Territory, Train, Visit Trading Post, Develop Tactics) are added once
-   per post-cycle: more fighters join that card. The one-fighter actions (Medical Escort, Fit Bionics, Chop Shop, Claim Jump,
-   Other) can still be added again, one card per fighter. */
-const PC_ONCE = new Set(["work", "train", "trade", "tactics"]);
+/* Each action is added once per post-cycle. Work Territory, Train, Visit Trading Post and Develop Tactics hold several
+   fighters on one card. Medical Escort, Fit Bionics and Visit Chop Shop hold several trips on one card (PC_TRIPS): each trip
+   is still its own action (one Leader or Champion, or one vehicle, and one target), drawn together. Claim Jump and Other
+   action can still be added again, one card each. */
+const PC_TRIPS = new Set(["medical", "bionics", "chop"]);
+const PC_ONCE = new Set(["work", "train", "trade", "tactics", ...PC_TRIPS]);
 const pcHasKind = (b, kind, except) => (b.actions || []).some(x => x.kind === kind && x.id !== except);
 const pcKindOpts = (b, a) => opts(pcKinds(b, a.kind).filter(d => !PC_ONCE.has(d[0]) || d[0] === a.kind || !pcHasKind(b, d[0], a.id)).map(d => [d[0], d[1]]), a.kind);
 /* Rival gangs this gang fought this cycle: battles after the previous post-cycle, up to this one's date. */
@@ -5343,38 +5350,71 @@ function renderGroupHead(b, a, busy, def) {
 }
 /* Names read out for the number boxes on post-cycle cards. */
 const PCA_NUM_LABEL = { extra: "Good Stuff (50 credits each)", extraCount: "Others not listed (50 credits each)", credits: "Credits", spent: "Credits spent", sold: "Sold for (credits)", xp: "XP" };
+/* The parts of one trip on a Medical Escort, Fit Bionics or Chop Shop card; who = the Leader's, Champion's or vehicle's name. */
+function pcTripParts(b, a, k, who) {
+  const id = a.id, B = f => `pca.${id}.${f}`;
+  const dice = fld => `<span class="dice">${diceBox("d6", `pca-${id}-${fld}`, B(fld), a[fld], fld === "d6b" ? `${who}: second dice (D6)` : `${who}: roll (D6)`)}<button class="ghost" data-act="pcRoll" data-id="${id}" data-field="${fld}">Roll</button></span>`;
+  const numIn = (fld, ph, w = 76) => `<input type="number" id="pca-${id}-${fld}" aria-label="${esc(who)}: ${PCA_NUM_LABEL[fld] || ph}" data-bind="${B(fld)}" value="${esc(a[fld])}" placeholder="${ph}" style="width:${w}px" class="mono">`;
+  const lab = t => `<span class="pca-who-lab">${esc(t)}</span>`;
+  const target = (ph, aria) => `<span class="pa-who">${gdot(gangOf(a.target))}<select id="pca-${id}-target" data-bind="${B("target")}" aria-label="${esc(aria)}">${pcTargetOptions(b, a, ph)}</select></span>`;
+  if (a.kind === "medical") {
+    const r = medResult(a), ex = wholeNum(a.extra), tf = fighter(a.target);
+    const statusBtn = (st, label) => tf && tf.status !== st ? `<button class="ghost" data-act="pcStatus" data-id="${esc(tf.id)}" data-status="${st}">${label}</button>` : "";
+    let roll = "";
+    if (a.pay !== false) {
+      roll = `<div class="pca-line">${lab(who)}${dice("d6")}${r ? `${resultTag(r.row[2], r.row[3])}${r.unpaid ? "" : `<span class="mono muted">D6 ${r.n}${ex ? ` +${ex} = ${r.tot}` : ""}</span>`}
+          ${r.row[3] === "dead" ? statusBtn("dead", `Mark ${esc(nameAt(tf) || "them")} as dead`) : statusBtn("convalescing", `Mark ${esc(nameAt(tf) || "them")} as In Recovery`)}` : ""}</div>
+        ${r ? `<div class="effect">${esc(r.row[4])}</div>` : ""}`;
+      if (r && r.row[2] === "Stabilised") roll += `<div class="pca-line">${lab(`${who}: second dice (D66 5_)`)}${dice("d6b")}${r.inj ? `${resultTag("5" + a.d6b + " " + r.inj[2], r.inj[3])}` : ""}</div>${r.inj ? `<div class="effect">${esc(r.inj[4])}</div>` : ""}`;
+    } else if (r) roll = `<div class="pca-line">${lab(who)}${resultTag(r.row[2], r.row[3])}${r.row[3] === "dead" ? statusBtn("dead", `Mark ${esc(nameAt(tf) || "them")} as dead`) : ""}</div><div class="effect">${esc(r.row[4])}</div>`;
+    return {
+      escort: `<div class="pca-line">${lab(`${who} escorts this fighter`)}${target("Critically Injured fighter", `Fighter ${who} takes to the Doc`)}</div>`,
+      pay: `<div class="pca-line"><label class="check"><input type="checkbox" id="pca-${id}-pay" data-bind="${B("pay")}"${a.pay === false ? "" : " checked"}> ${esc(who)} pays the Doc 30 credits</label>
+          ${a.pay === false ? "" : `<span>"I'll Use the Good Stuff"</span>${numIn("extra", "0", 60)}<span class="muted">× 50 credits${ex ? ` (+${ex} to the roll)` : ""}</span>`}</div>`,
+      roll };
+  }
+  if (a.kind === "bionics") {
+    const tf = fighter(a.target), list = tf ? lastingList(FIDX[tf.id], k[tf.id], false) : [];
+    return {
+      escort: `<div class="pca-line">${lab(`${who} escorts this fighter`)}${target("Fighter with a Lasting Injury", `Fighter ${who} takes for bionics`)}</div>`,
+      fix: `${tf ? `<div class="pca-line">${lab(`${who}: remove from ${nameAt(tf)}`)}<span class="chips">${damageChips(a, list, "pcRemove") || `<span class="muted">No Lasting Injuries on record.</span>`}</span></div>` : ""}
+        <div class="pca-line">${lab(`${who}: others not listed`)}${numIn("extraCount", "0", 60)}<span class="muted">50 credits each</span></div>` };
+  }
+  const vf = fighter(a.fighter), list = vf ? lastingList(FIDX[vf.id], k[vf.id], true) : [];
+  return { fix: `${vf ? `<div class="pca-line">${lab(`${who}: repair`)}<span class="chips">${damageChips(a, list, "pcRemove") || `<span class="muted">No Lasting Damage on record.</span>`}</span></div>` : ""}
+      <div class="pca-line">${lab(`${who}: others not listed`)}${numIn("extraCount", "0", 60)}<span class="muted">50 credits each</span></div>` };
+}
+/* One card for every trip of a Medical Escort, Fit Bionics or Chop Shop: the Leaders and Champions (or vehicles) one under the
+   other with "+ Add …" below; then who escorts whom, who pays, and each trip's rolls, every line named after its fighter. */
+function renderTripCard(b, trips, busy, targets, k, def) {
+  const a = trips[0], kind = a.kind, many = trips.length > 1;
+  const c = trips.reduce((t, x) => t + pcCredits(x), 0);
+  const who = (t, i) => { const f = fighter(t.fighter); return f ? nameAt(f) : many ? `${def[2]} ${i + 1}` : def[2]; };
+  const parts = trips.map((t, i) => pcTripParts(b, t, k, who(t, i)));
+  const sec = key => parts.map(p => p[key] || "").join("");
+  const warns = [...new Set(trips.flatMap(t => pcWarnings(b, t, busy, targets, 0)))];
+  const actors = trips.map((t, i) => `<div class="pca-line pca-trip"><div class="pa-who pca-who">${gdot(gangOf(t.fighter))}<select id="pca-${t.id}-fighter" data-bind="pca.${t.id}.fighter" aria-label="${esc(def[2])}${many ? ` ${i + 1}` : ""}">${pcActorOptions(b, t, busy)}</select></div>
+      ${i ? `<button class="ghost danger" data-act="pcDel" data-id="${t.id}" aria-label="Remove ${esc(who(t, i))}'s trip" title="Remove this trip">✕</button>` : ""}</div>`).join("");
+  const addLab = kind === "chop" ? "vehicle" : "Leader or Champion";
+  return `<div class="pca pca-trips" data-id="${a.id}">
+    <div class="pca-head">
+      <button class="pca-handle" data-id="${a.id}" aria-label="Move ${esc(def[1])}. Drag, or use the arrow keys" title="Drag to move (or focus and press ↑/↓)">⠿</button>
+      ${many ? `<span class="pca-kind pca-kind-txt">${esc(def[1])}</span>` : `<select class="pca-kind" id="pca-${a.id}-kind" data-bind="pca.${a.id}.kind" aria-label="Post-cycle action">${pcKindOpts(b, a)}</select>`}
+      <span class="pca-tags">${c ? `<span class="tag ${c > 0 ? "ok" : "ooa"}">${credTxt(c)}</span>` : ""}${many ? `<span class="tag">${trips.length} trips</span>` : ""}</span>
+      <button class="ghost danger pca-del" data-act="pcDelKind" data-id="${esc(kind)}" aria-label="Remove ${esc(def[1])}">✕</button>
+    </div>
+    <div class="pca-rule muted"><b>${esc(def[2])}.</b> ${esc(def[4])}</div>
+    <div class="pca-actors">${actors}<button class="ghost pca-addtrip" data-act="pcAdd" data-id="${esc(kind)}" data-after="${trips.at(-1).id}" data-trip="1">+ Add ${addLab}</button></div>
+    ${kind === "chop" ? sec("fix") : kind === "bionics" ? sec("escort") + sec("fix") : sec("escort") + sec("pay") + sec("roll")}
+    ${warns.map(t => `<div class="pca-warn">⚠ ${esc(t)}</div>`).join("")}
+    <div class="pca-foot">${trips.map((t, i) => i && !String(t.note || "").trim() ? "" : `<textarea class="grow" rows="1" id="pca-${t.id}-note" data-bind="pca.${t.id}.note" placeholder="Note" aria-label="Note${i ? ` (${esc(who(t, i))})` : ""}">${esc(t.note)}</textarea>`).join("")}</div>
+  </div>`;
+}
 function pcActionBody(b, a, k) {
   const id = a.id, B = f => `pca.${id}.${f}`;
   const dice = (fld, ph) => `<span class="dice">${diceBox("d6", `pca-${id}-${fld}`, B(fld), a[fld], fld === "d6b" ? "Second dice (D6)" : "Roll (D6)")}<button class="ghost" data-act="pcRoll" data-id="${id}" data-field="${fld}">Roll</button></span>`;
   const numIn = (fld, ph, w = 76) => `<input type="number" id="pca-${id}-${fld}" aria-label="${PCA_NUM_LABEL[fld] || ph}" data-bind="${B(fld)}" value="${esc(a[fld])}" placeholder="${ph}" style="width:${w}px" class="mono">`;
   switch (a.kind) {
-    case "medical": {
-      const r = medResult(a), ex = wholeNum(a.extra), tf = fighter(a.target);
-      const statusBtn = (st, label) => tf && tf.status !== st ? `<button class="ghost" data-act="pcStatus" data-id="${esc(tf.id)}" data-status="${st}">${label}</button>` : "";
-      let res = "";
-      if (r) {
-        res = `<div class="pca-line">${resultTag(r.row[2], r.row[3])}${r.unpaid ? "" : `<span class="mono muted">D6 ${r.n}${ex ? ` +${ex} = ${r.tot}` : ""}</span>`}
-          ${r.row[3] === "dead" ? statusBtn("dead", `Mark ${esc(nameAt(tf) || "them")} as dead`) : statusBtn("convalescing", `Mark ${esc(nameAt(tf) || "them")} as In Recovery`)}</div>
-          <div class="effect">${esc(r.row[4])}</div>`;
-        if (r.row[2] === "Stabilised") res += `<div class="pca-line"><span>Second dice (D66 5_)</span>${dice("d6b", "D6")}${r.inj ? `${resultTag("5" + a.d6b + " " + r.inj[2], r.inj[3])}` : ""}</div>${r.inj ? `<div class="effect">${esc(r.inj[4])}</div>` : ""}`;
-      }
-      return `<div class="pca-line"><span>Fighter at the Doc</span><span class="pa-who">${gdot(gangOf(a.target))}<select id="pca-${id}-target" data-bind="${B("target")}" aria-label="Fighter taken to the Doc">${pcTargetOptions(b, a, "Critically Injured fighter")}</select></span></div>
-        <div class="pca-line"><label class="check"><input type="checkbox" id="pca-${id}-pay" data-bind="${B("pay")}"${a.pay === false ? "" : " checked"}> Pay the Doc 30 credits</label>
-          ${a.pay === false ? "" : `<span>"I'll Use the Good Stuff"</span>${numIn("extra", "0", 60)}<span class="muted">× 50 credits${ex ? ` (+${ex} to the roll)` : ""}</span>`}</div>
-        ${a.pay === false ? "" : `<div class="pca-line"><span>D6</span>${dice("d6", "D6")}</div>`}
-        ${res}`;
-    }
-    case "bionics": {
-      const tf = fighter(a.target), list = tf ? lastingList(FIDX[tf.id], k[tf.id], false) : [];
-      return `<div class="pca-line"><span>Fighter at the Doc</span><span class="pa-who">${gdot(gangOf(a.target))}<select id="pca-${id}-target" data-bind="${B("target")}" aria-label="Fighter getting bionics">${pcTargetOptions(b, a, "Fighter with a Lasting Injury")}</select></span></div>
-        ${tf ? `<div class="pca-line"><span>Remove</span><span class="chips">${damageChips(a, list, "pcRemove") || `<span class="muted">No Lasting Injuries on record.</span>`}</span></div>` : ""}
-        <div class="pca-line"><span>Others not listed</span>${numIn("extraCount", "0", 60)}<span class="muted">50 credits each</span></div>`;
-    }
-    case "chop": {
-      const vf = fighter(a.fighter), list = vf ? lastingList(FIDX[vf.id], k[vf.id], true) : [];
-      return `${vf ? `<div class="pca-line"><span>Repair</span><span class="chips">${damageChips(a, list, "pcRemove") || `<span class="muted">No Lasting Damage on record.</span>`}</span></div>` : ""}
-        <div class="pca-line"><span>Others not listed</span>${numIn("extraCount", "0", 60)}<span class="muted">50 credits each</span></div>`;
-    }
     case "trade": {
       const tp = pcTP(b), mine = pcWho(a).reduce((s, fid) => s + tpOf(fid), 0);
       const lines = [...(a.lines || [])].sort((x, y) => TP_ORDER[x.type] - TP_ORDER[y.type]);
@@ -5465,6 +5505,7 @@ function renderPCActions(b) {
   let work = 0; const shown = new Set();
   const cards = (b.actions || []).map(a => {
     const firstOfKind = !shown.has(a.kind); shown.add(a.kind);
+    if (PC_TRIPS.has(a.kind)) return firstOfKind ? renderTripCard(b, b.actions.filter(x => x.kind === a.kind), busy, targets, k, PCA[a.kind]) : "";
     if (a.kind === "work") work += pcWho(a).length;
     const def = PCA[a.kind] || PCA.other, c = pcCredits(a), n = pcWho(a).length, x = n ? pcXpOf(a, pcWho(a)[0]) : 0;
     const warns = pcWarnings(b, a, busy, targets, a.kind === "work" ? work : 0);
@@ -5497,7 +5538,7 @@ function renderPCActions(b) {
   return `<div style="display:grid;gap:8px">
     ${availNote}
     <div class="toolbar" style="gap:6px"><span class="muted" style="font-size:.82rem">Add an action:</span>${pcKinds(b).map(([key, name]) => { const once = PC_ONCE.has(key) && pcHasKind(b, key);
-      return `<button data-act="pcAdd" data-id="${key}"${once ? ` disabled title="Already added: add more fighters to that card"` : ""}>+ ${name}</button>`; }).join("")}</div>
+      return `<button data-act="pcAdd" data-id="${key}"${once ? ` disabled title="${PC_TRIPS.has(key) ? `Already added: use + Add ${key === "chop" ? "vehicle" : "Leader or Champion"} on that card` : "Already added: add more fighters to that card"}"` : ""}>+ ${name}</button>`; }).join("")}</div>
     ${cards || `<p class="muted" style="margin:0">No actions yet. Each fighter may perform one Post-cycle Action. Fighters In Recovery, captured or Critically Injured can't.</p>`}
     <div class="toolbar muted" style="font-size:.82rem"><span>${acted} of ${able.length} fighters who can act have an action.</span>
       ${canTrain ? `<button class="ghost" data-act="pcTrainAll">Everyone else trains (+2 XP)</button>` : ""}</div>
@@ -7032,8 +7073,9 @@ function act(a, el) {
     }
     case "pcAdd": {
       b.actions ||= [];
-      if (PC_ONCE.has(id) && pcHasKind(b, id)) { const ex = b.actions.find(x => x.kind === id); toast(`${PCA[id][1]} is already added: add more fighters to it`);
-        const card = $(`.pca[data-id="${ex.id}"]`); card?.scrollIntoView({ block: "center" }); (card?.querySelector('[data-act="pcCrewAdd"]') || card?.querySelector("select"))?.focus(); return; }
+      if (PC_ONCE.has(id) && pcHasKind(b, id) && !el.dataset.trip) { const ex = b.actions.find(x => x.kind === id);
+        toast(PC_TRIPS.has(id) ? `${PCA[id][1]} is already added: add another ${id === "chop" ? "vehicle" : "Leader or Champion"} to it` : `${PCA[id][1]} is already added: add more fighters to it`);
+        const card = $(`.pca[data-id="${ex.id}"]`); card?.scrollIntoView({ block: "center" }); (card?.querySelector('[data-act="pcCrewAdd"], .pca-addtrip') || card?.querySelector("select"))?.focus(); return; }
       const a = { id: uid("pca"), kind: id, fighter: "", target: "", note: "" };
       if (id === "medical") Object.assign(a, { pay: true, extra: "", d6: "", d6b: "" });
       if (id === "bionics" || id === "chop") Object.assign(a, { remove: [], extraCount: "" });
@@ -7042,6 +7084,7 @@ function act(a, el) {
       touch(b); render(); $(`#pca-${a.id}-fighter`)?.focus(); return;
     }
     case "pcDel": b.actions = (b.actions || []).filter(x => x.id !== id); touch(b); render(); return;
+    case "pcDelKind": b.actions = (b.actions || []).filter(x => x.kind !== id); touch(b); render(); return;
     case "pcClaimUnreg": {
       const a = (b.actions || []).find(x => x.id === id); if (!a) return;
       a.unreg = !a.unreg;
@@ -7667,7 +7710,7 @@ function reportTextInner(b) {
 }
 
 /* Build date: stamped automatically each time the laptop file is built (build_standalone.py). */
-const APP_BUILD = "2026-12-15";
+const APP_BUILD = "2026-12-16";
 $("#build-tag").textContent = "Version " + fmtDate(APP_BUILD);
 preloadLogos();
 boot();
