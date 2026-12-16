@@ -3617,7 +3617,45 @@ def t_pc_trips():
     out += pg.errors; close(pg)
     return out
 
-TESTS = {'syntax': t_syntax, 'pc-trips': t_pc_trips, 'pc-once': t_pc_once, 'eq-filters': t_eq_filters, 'sidejob-notdone': t_sidejob_notdone, 'report-prio-rounds': t_report_prio_rounds, 'test-actions': t_test_actions, 'rewards-part': t_rewards_part, 'prio-last': t_prio_last, 'equipment': t_equipment, 'every-view': t_every_view, 'injection': t_injection,
+
+def t_pc_recruits():
+    """A fighter or Champion recruited during a post-cycle (Trading Post or a Territory's recruit) can't perform a Post-cycle
+    Action in that post-cycle: not offered for any action, left out of "Everyone else trains", and warned about if already
+    picked. In another post-cycle they can act."""
+    out = []
+    pg = page('claude')
+    pc = pg.evaluate("Object.keys(S.battles).find(id => isPC(S.battles[id]))")
+    pg.evaluate("id => { S.sel = id; render(); const b = cur(); b.actions = []; touch(b); render(); }", pc); pg.wait_for_timeout(300)
+    pg.click('#view .toolbar [data-act=pcAdd][data-id="trade"]'); pg.wait_for_timeout(300)
+    aid = pg.evaluate("() => cur().actions[0].id")
+    pg.click(f'#view [data-act=pcLine][data-id="{aid}"][data-type="recruit"]'); pg.wait_for_timeout(300)
+    lid = pg.evaluate("() => cur().actions[0].lines[0].id")
+    pg.fill(f'#pctl-{aid}-{lid}-name', 'Fresh Blood'); pg.press(f'#pctl-{aid}-{lid}-name', 'Tab'); pg.wait_for_timeout(600)
+    pg.select_option(f'#pctl-{aid}-{lid}-role', 'champion'); pg.wait_for_timeout(300)
+    pg.click(f'#view [data-act=pcRecruit][data-line="{lid}"]'); pg.wait_for_timeout(400)
+    fid = pg.evaluate("() => cur().actions[0].lines[0].added")
+    if not fid or not pg.evaluate(f"() => !!FIDX['{fid}']"): out.append('recruit not added'); close(pg); return out
+    if pg.evaluate(f"() => FIDX['{fid}'].role") != 'champion': out.append('recruit is not a Champion')
+    opts_ = lambda sel: pg.eval_on_selector_all(sel + ' option', 'els => els.map(o => o.value)')
+    if fid in opts_(f'#pca-{aid}-fighter'): out.append('offered for the Trading Post visit')
+    for k in ('work', 'medical', 'tactics', 'bionics'):
+        pg.click(f'#view .toolbar [data-act=pcAdd][data-id="{k}"]'); pg.wait_for_timeout(250)
+        kid = pg.evaluate(f"() => cur().actions.find(a => a.kind === '{k}').id")
+        if fid in opts_(f'#pca-{kid}-fighter'): out.append(f'offered for {k}')
+    if pg.query_selector('#view [data-act=pcTrainAll]'):
+        pg.click('#view [data-act=pcTrainAll]'); pg.wait_for_timeout(300)
+    if fid in pg.evaluate("() => cur().actions.flatMap(a => pcWho(a))"): out.append('"Everyone else trains" took the recruit')
+    # picked anyway (older data): a warning
+    pg.evaluate(f"() => {{ const b = cur(); b.actions.find(a => a.kind === 'work').fighter = '{fid}'; touch(b); render(); }}"); pg.wait_for_timeout(300)
+    w = pg.evaluate("() => [...document.querySelectorAll('#view .pca-warn')].map(e => e.textContent).join(' | ')")
+    if 'Fresh Blood joined the gang during this post-cycle' not in w: out.append(f'no warning: {w!r}')
+    # another post-cycle: free to act
+    other = pg.evaluate(f"() => Object.keys(S.battles).find(id => isPC(S.battles[id]) && id !== '{pc}')")
+    if other and pg.evaluate(f"() => pcRecruits(pcView(S.battles['{other}'], FIDX['{fid}'].gang)).has('{fid}')"): out.append('blocked in another post-cycle too')
+    out += pg.errors; close(pg)
+    return out
+
+TESTS = {'syntax': t_syntax, 'pc-recruits': t_pc_recruits, 'pc-trips': t_pc_trips, 'pc-once': t_pc_once, 'eq-filters': t_eq_filters, 'sidejob-notdone': t_sidejob_notdone, 'report-prio-rounds': t_report_prio_rounds, 'test-actions': t_test_actions, 'rewards-part': t_rewards_part, 'prio-last': t_prio_last, 'equipment': t_equipment, 'every-view': t_every_view, 'injection': t_injection,
          'typing-during-save': t_typing_during_save, 'two-editors': t_two_editors, 'critical-injury': t_critical_injury,
          'map-setup': t_map_setup, 'missing-gang': t_missing_gang, 'log-record-purchases': t_log_record_purchases, 'laptop-build': t_laptop_build,
          'change-back': t_change_back, 'restore-point': t_restore_point, 'munda-same-day': t_munda_same_day,

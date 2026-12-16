@@ -7,7 +7,7 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script>window.FB_CONFIG = {"apiKey": "AIzaSyBzlJ3VWoea5h9DXxR9F1MjSQWxu5GafVA", "authDomain": "necromunda-long-salvage.firebaseapp.com", "projectId": "necromunda-long-salvage", "storageBucket": "necromunda-long-salvage.firebasestorage.app", "messagingSenderId": "130016889877", "appId": "1:130016889877:web:fa20c31d89bb5757cd121c"}; window.HOSTED_BUILD = "20261216172539";</script>
+<script>window.FB_CONFIG = {"apiKey": "AIzaSyBzlJ3VWoea5h9DXxR9F1MjSQWxu5GafVA", "authDomain": "necromunda-long-salvage.firebaseapp.com", "projectId": "necromunda-long-salvage", "storageBucket": "necromunda-long-salvage.firebasestorage.app", "messagingSenderId": "130016889877", "appId": "1:130016889877:web:fa20c31d89bb5757cd121c"}; window.HOSTED_BUILD = "20261216180212";</script>
 <title>Long Salvage Battle Log</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -5208,7 +5208,14 @@ function availText(x, short) {
   return short ? "Dead" : `Dead (${x.why}${where ? ", " + where : ""})`;
 }
 const availKind = x => x.s === "dead" ? "dead" : x.s === "critical" ? "ooa" : x.s === "recovery" ? "si" : "info";
-const pcBlocked = (f, b) => f && (b ? !!unavailIn(b, f.id) : f.status === "convalescing" || f.status === "captured");
+/* Fighters added to the gang during this post-cycle (a Trading Post recruit or a Territory's recruit, "added") can't perform a
+   Post-cycle Action in it. */
+function pcRecruits(b) {
+  const s = new Set(), walk = o => { if (Array.isArray(o)) o.forEach(walk); else if (o && typeof o === "object") for (const [k, v] of Object.entries(o)) { if (k === "added" && typeof v === "string" && FIDX[v]) s.add(v); else walk(v); } };
+  if (b && isPC(pcRaw(b))) walk([b.actions, b.territories]);
+  return s;
+}
+const pcBlocked = (f, b) => f && (b ? !!unavailIn(b, f.id) || pcRecruits(b).has(f.id) : f.status === "convalescing" || f.status === "captured");
 /* Lasting injuries (or damage) a fighter carries now: from logged battles and post-cycles, plus the Munda roster, minus what bionics or the chop shop removed. */
 function lastingList(f, k, withCritical) {
   const keep = x => (PERM_NAMES.has(x.name) || (withCritical && x.name === "Critical Damage")) && x.name !== "Captured";
@@ -5224,7 +5231,8 @@ const pcAtDoc = (b, targeted, fid) => !!targeted[fid] && !(targeted[fid].every(k
 /* Fighters free to take this action: right role, able to act, not already busy or at the Doc. */
 function pcFree(b, a, busy) {
   const roles = PCA[a.kind]?.[3], targeted = pcTargets(b);
-  return (pcGang(b)?.fighters || []).filter(f => canAct(f) && !unavailIn(b, f.id) && !busy[f.id] && !pcAtDoc(b, targeted, f.id) && (a.kind === "claim" ? isClaimJumper(f) : (!roles || roles.includes(f.role))));
+  const fresh = pcRecruits(b);
+  return (pcGang(b)?.fighters || []).filter(f => canAct(f) && !unavailIn(b, f.id) && !fresh.has(f.id) && !busy[f.id] && !pcAtDoc(b, targeted, f.id) && (a.kind === "claim" ? isClaimJumper(f) : (!roles || roles.includes(f.role))));
 }
 function pcActorOptions(b, a, busy, cur = a.fighter) {
   const g = pcGang(b); const def = PCA[a.kind], roles = def?.[3];
@@ -5254,7 +5262,8 @@ function pcWarnings(b, a, busy, targets, workIdx) {
   const w = [], def = PCA[a.kind];
   for (const fid of pcWho(a)) { const f = fighter(fid); if (!f) continue;
     if (busy[f.id] > 1) w.push(`${nameAt(f)} has more than one action. Each model performs one Post-cycle Action.`);
-    if (pcBlocked(f, b)) { const x = unavailIn(b, f.id); w.push(`${nameAt(f)} is ${x ? availText(x, true) : f.status === "captured" ? "captured" : "In Recovery"} and can't perform Post-cycle Actions.`); }
+    if (pcRecruits(b).has(f.id)) w.push(`${nameAt(f)} joined the gang during this post-cycle, so can't perform a Post-cycle Action until the next one.`);
+    else if (pcBlocked(f, b)) { const x = unavailIn(b, f.id); w.push(`${nameAt(f)} is ${x ? availText(x, true) : f.status === "captured" ? "captured" : "In Recovery"} and can't perform Post-cycle Actions.`); }
     if (pcAtDoc(b, targets, f.id)) w.push(pcCritIn(b, f.id) && availability().before[pcRaw(b).id][f.id].missed
       ? `${nameAt(f)} can act only once the Medical Escort has saved them (Full Recovery or Stabilised).`
       : `${nameAt(f)} is being taken to the Doc this post-cycle, so can't perform an action.`);
