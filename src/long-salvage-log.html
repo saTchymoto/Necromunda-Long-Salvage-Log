@@ -471,9 +471,14 @@ section.block { background: var(--panel); border: 1px solid var(--line); border-
 .cs-head { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; }
 .sj-status { display: inline-grid; gap: 2px; }
 .pca-actors { display: grid; gap: 4px; justify-items: start; }
-.pca-actors .pca-trip { margin: 0; }
+.pca-actors .pca-trip { margin: 0; flex-wrap: nowrap; max-width: 100%; }
 .pca-addtrip { font-size: .82rem; min-height: 0; height: auto; padding: 3px 10px; }
-.pca-who-lab { font-weight: 600; }
+.pca-who-lab { font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
+/* Trip cards: every fighter dropdown is the same width (long names are cut short inside it), so the lines line up. */
+.pca-trips .pa-who { max-width: 100%; min-width: 0; flex: 0 1 auto; }
+.pca-trips .pa-who select { flex: 0 1 16rem; width: 16rem; max-width: 100%; min-width: 0; }
+.pca-trips label.check input { flex: none; }
+.pca-gs { display: inline-flex; align-items: center; gap: 6px; flex-wrap: nowrap; }
 .pca-kind-txt { font-weight: 600; padding: 0 4px; }
 /* Every row's label (Deployment, a side job's gang, Crew…) takes the same width, so the D6 boxes and dropdowns line up. */
 .cs-label, .cs-gang { font-weight: 600; flex: 0 0 9.5rem; min-width: 0; box-sizing: border-box; }
@@ -5236,14 +5241,19 @@ function pcCanAddCrew(b, a, busy) {
   if (a.kind === "work" && (b.actions || []).filter(x => x.kind === "work").reduce((s, x) => s + pcUnits(x).length, 0) >= WORK_MAX) return false;
   return pcFree(b, a, busy).length > 0;
 }
+/* Who a Medical Escort or Fit Bionics trip can take: the fighters it fits (Critically Injured for the Doc). "Other" (a.anyTarget)
+   lists the whole gang instead, for the odd case the log doesn't know about; the last option goes back to the short list. */
 function pcTargetOptions(b, a, label) {
   const targeted = pcTargets(b), tracked = !!pcRaw(b)?.avail;
   /* A Medical Escort can only take a Critically Injured fighter (and a Critically Injured fighter can only be its target). */
   const crit = f => pcCritIn(b, f.id);
-  const fs = (pcGang(b)?.fighters || []).filter(f => f.id === a.target || (canAct(f) && f.id !== a.fighter && !targeted[f.id] && !["vehicle", "hazard"].includes(f.role)
-    && (a.kind === "medical" ? crit(f) || (!tracked && !unavailIn(b, f.id)) : !unavailIn(b, f.id))));
-  if (a.kind === "medical" && !fs.length) return `<option value="">No Critically Injured fighters</option>`;
-  return `<option value="">${esc(label)}</option>` + fs.map(f => `<option value="${esc(f.id)}"${f.id === a.target ? " selected" : ""}>${esc(nameAt(f) + (f.status === "convalescing" ? " (in recovery)" : ""))}</option>`).join("");
+  const all = a.anyTarget;
+  const fs = (pcGang(b)?.fighters || []).filter(f => f.id === a.target || (f.id !== a.fighter && !["vehicle", "hazard"].includes(f.role) && (all ? !isGone(f) || f.id === a.target :
+    canAct(f) && !targeted[f.id] && (a.kind === "medical" ? crit(f) || (!tracked && !unavailIn(b, f.id)) : !unavailIn(b, f.id)))));
+  const opt = f => `<option value="${esc(f.id)}"${f.id === a.target ? " selected" : ""}>${esc(nameAt(f) + (f.status === "convalescing" ? " (in recovery)" : ""))}</option>`;
+  const short = a.kind === "medical" ? "Only Critically Injured fighters" : "Only fighters with a Lasting Injury";
+  if (all) return `<option value="">${esc(label)}</option>` + fs.map(opt).join("") + `<option value="__valid">${short}</option>`;
+  return `<option value="">${esc(a.kind === "medical" && !fs.length ? "No Critically Injured fighters" : label)}</option>` + fs.map(opt).join("") + `<option value="__other">Other</option>`;
 }
 function pcWarnings(b, a, busy, targets, workIdx) {
   const w = [], def = PCA[a.kind];
@@ -5364,17 +5374,17 @@ function pcTripParts(b, a, k, who) {
       if (r && r.row[2] === "Stabilised") roll += `<div class="pca-line">${lab(`${who}: second dice (D66 5_)`)}${dice("d6b")}${r.inj ? `${resultTag("5" + a.d6b + " " + r.inj[2], r.inj[3])}` : ""}</div>${r.inj ? `<div class="effect">${esc(r.inj[4])}</div>` : ""}`;
     } else if (r) roll = `<div class="pca-line">${lab(who)}${resultTag(r.row[2], r.row[3])}${r.row[3] === "dead" ? statusBtn("dead", `Mark ${esc(nameAt(tf) || "them")} as dead`) : ""}</div><div class="effect">${esc(r.row[4])}</div>`;
     return {
-      escort: `<div class="pca-line">${lab(`${who} escorts this fighter`)}${target("Critically Injured fighter", `Fighter ${who} takes to the Doc`)}</div>`,
+      escort: `<div class="pca-line">${target("Critically Injured fighter", `Fighter ${who} takes to the Doc`)}${tf ? lab(`Is being escorted by ${who}`) : ""}</div>`,
       pay: `<div class="pca-line"><label class="check"><input type="checkbox" id="pca-${id}-pay" data-bind="${B("pay")}"${a.pay === false ? "" : " checked"}> ${esc(who)} pays the Doc 30 credits</label>
-          ${a.pay === false ? "" : `<span>"I'll Use the Good Stuff"</span>${numIn("extra", "0", 60)}<span class="muted">× 50 credits${ex ? ` (+${ex} to the roll)` : ""}</span>`}</div>`,
+          ${a.pay === false ? "" : `<span class="pca-gs"><span>"I'll Use the Good Stuff"</span>${numIn("extra", "0", 60)}<span class="muted">× 50 credits${ex ? ` (+${ex} to the roll)` : ""}</span></span>`}</div>`,
       roll };
   }
   if (a.kind === "bionics") {
     const tf = fighter(a.target), list = tf ? lastingList(FIDX[tf.id], k[tf.id], false) : [];
     return {
-      escort: `<div class="pca-line">${lab(`${who} escorts this fighter`)}${target("Fighter with a Lasting Injury", `Fighter ${who} takes for bionics`)}</div>`,
-      fix: `${tf ? `<div class="pca-line">${lab(`${who}: remove from ${nameAt(tf)}`)}<span class="chips">${damageChips(a, list, "pcRemove") || `<span class="muted">No Lasting Injuries on record.</span>`}</span></div>` : ""}
-        <div class="pca-line">${lab(`${who}: others not listed`)}${numIn("extraCount", "0", 60)}<span class="muted">50 credits each</span></div>` };
+      escort: `<div class="pca-line">${target("Fighter with a Lasting Injury", `Fighter ${who} takes for bionics`)}${tf ? lab(`Is being escorted by ${who}`) : ""}</div>`,
+      fix: `${tf ? `<div class="pca-line">${lab(`${who} removes`)}<span class="chips">${damageChips(a, list, "pcRemove") || `<span class="muted">no Lasting Injuries on record</span>`}</span>${lab(`from ${nameAt(tf)}`)}</div>` : ""}
+        <div class="pca-line">${lab(`${who} removes other injuries not listed from ${tf ? nameAt(tf) : "this fighter"}`)}${numIn("extraCount", "0", 60)}<span class="muted">50 credits each</span></div>` };
   }
   const vf = fighter(a.fighter), list = vf ? lastingList(FIDX[vf.id], k[vf.id], true) : [];
   return { fix: `${vf ? `<div class="pca-line">${lab(`${who}: repair`)}<span class="chips">${damageChips(a, list, "pcRemove") || `<span class="muted">No Lasting Damage on record.</span>`}</span></div>` : ""}
@@ -6580,7 +6590,9 @@ function setBound(el) {
   }
   if (scope === "pca") {
     const a = (b.actions || []).find(x => x.id === parts[1]); if (!a) return;
-    const fld = parts[2]; a[fld] = val;
+    const fld = parts[2];
+    if (fld === "target" && (val === "__other" || val === "__valid")) { a.anyTarget = val === "__other"; a.target = ""; a.remove = []; touch(b); return "rerender"; }
+    a[fld] = val;
     if (fld === "kind") {
       a.remove = []; a.extraCount = ""; const roles = PCA[val]?.[3], ok = fid => { const f = fighter(fid); return !roles || !f || roles.includes(f.role); };
       if (!ok(a.fighter)) a.fighter = "";

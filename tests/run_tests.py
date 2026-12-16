@@ -3577,19 +3577,39 @@ def t_pc_trips():
     a1 = ids()[0]
     lc = [o for o in pg.eval_on_selector_all(f'#pca-{a1}-fighter option', 'els => els.map(o => [o.value, o.textContent])') if o[0]]
     pg.select_option(f'#pca-{a1}-fighter', lc[0][0]); pg.wait_for_timeout(200)
-    t1 = [o for o in pg.eval_on_selector_all(f'#pca-{a1}-target option', 'els => els.map(o => o.value)') if o and o not in [x[0] for x in lc]][0]
+    t1 = [o for o in pg.eval_on_selector_all(f'#pca-{a1}-target option', 'els => els.map(o => o.value)') if o and not o.startswith('__') and o not in [x[0] for x in lc]][0]
     pg.select_option(f'#pca-{a1}-target', t1); pg.wait_for_timeout(200)
+    first = pg.evaluate(f"() => {{ const l = document.getElementById('pca-{a1}-target').closest('.pca-line'); return l.firstElementChild.contains(document.getElementById('pca-{a1}-target')); }}")
+    if not first: out.append('the fighter dropdown is not first on its line')
+    # "Other": the whole gang, and back
+    short_list = [o for o in pg.eval_on_selector_all(f'#pca-{a1}-target option', 'els => els.map(o => o.value)')]
+    if short_list[-1] != '__other' or pg.evaluate(f"() => document.querySelector('#pca-{a1}-target option[value=__other]').textContent") != 'Other': out.append(f'no Other option: {short_list[-3:]}')
+    pg.select_option(f'#pca-{a1}-target', '__other'); pg.wait_for_timeout(300)
+    whole = pg.eval_on_selector_all(f'#pca-{a1}-target option', 'els => els.map(o => o.value)')
+    gang_n = pg.evaluate(f"() => pcGang(cur()).fighters.filter(f => !isGone(f) && !['vehicle', 'hazard'].includes(f.role) && f.id !== cur().actions[0].fighter).length")
+    if whole[-1] != '__valid' or len([v for v in whole if v and not v.startswith('__')]) != gang_n: out.append(f'Other does not list the whole gang ({len(whole) - 2} of {gang_n})')
+    pg.select_option(f'#pca-{a1}-target', whole[1]); pg.wait_for_timeout(300)
+    if pg.evaluate("() => cur().actions[0].target") != whole[1]: out.append('picking from the whole gang did not stick')
+    pg.select_option(f'#pca-{a1}-target', '__valid'); pg.wait_for_timeout(300)
+    if pg.eval_on_selector_all(f'#pca-{a1}-target option', 'els => els.map(o => o.value)')[-1] != '__other': out.append('could not go back to the short list')
+    pg.select_option(f'#pca-{a1}-target', t1); pg.wait_for_timeout(300)
     pg.click(card + ' .pca-addtrip'); pg.wait_for_timeout(300)
     if len(ids()) != 2 or len(pg.query_selector_all('#view .pca-trips')) != 1: out.append(f'second trip: {len(ids())} trips, {len(pg.query_selector_all("#view .pca-trips"))} cards')
     a2 = ids()[1]
     if pg.evaluate("() => document.activeElement.id") != f'pca-{a2}-fighter': out.append('focus not on the new Leader or Champion')
     pg.select_option(f'#pca-{a2}-fighter', lc[1][0]); pg.wait_for_timeout(200)
-    t2 = [o for o in pg.eval_on_selector_all(f'#pca-{a2}-target option', 'els => els.map(o => o.value)') if o and o not in [x[0] for x in lc] and o != t1][0]
+    t2 = [o for o in pg.eval_on_selector_all(f'#pca-{a2}-target option', 'els => els.map(o => o.value)') if o and not o.startswith('__') and o not in [x[0] for x in lc] and o != t1][0]
     pg.select_option(f'#pca-{a2}-target', t2); pg.wait_for_timeout(200)
     if t1 in pg.eval_on_selector_all(f'#pca-{a2}-target option', 'els => els.map(o => o.value)'): out.append("the second trip can pick the first trip's fighter")
+    # a long name doesn't push the dropdowns out of line
+    pg.evaluate(f"() => {{ FIDX['{lc[0][0]}'].name = 'Archmagos ' + FIDX['{lc[0][0]}'].name + ' the Unyielding of the Deep Sump'; reindex(); render(); }}"); pg.wait_for_timeout(300)
+    lc = [(lc[0][0], pg.evaluate(f"() => nameAt(FIDX['{lc[0][0]}'])")), lc[1]]
+    n1 = lc[0][1]
+    al = pg.evaluate(f"() => ['{a1}', '{a2}'].flatMap(id => ['fighter', 'target'].map(k => document.getElementById(`pca-${{id}}-${{k}}`).getBoundingClientRect())).map(r => [Math.round(r.left), Math.round(r.width)])")
+    if len({tuple(x) for x in al}) != 1: out.append(f'dropdowns not lined up with a long name: {al}')
+    n2 = lc[1][1]
     labs = pg.eval_on_selector_all(card + ' .pca-who-lab', 'els => els.map(e => e.textContent)')
-    n1, n2 = lc[0][1], lc[1][1]
-    for want in (f'{n1} escorts this fighter', f'{n2} escorts this fighter', n1, n2):
+    for want in (f'Is being escorted by {n1}', f'Is being escorted by {n2}', n1, n2):
         if want not in labs: out.append(f'missing line {want!r} in {labs}')
     pays = pg.eval_on_selector_all(card + ' label.check', 'els => els.map(e => e.textContent.trim())')
     if pays != [f'{n1} pays the Doc 30 credits', f'{n2} pays the Doc 30 credits']: out.append(f'pay lines {pays}')
@@ -3610,7 +3630,17 @@ def t_pc_trips():
         pg.click('#view .pca-trips .pca-addtrip'); pg.wait_for_timeout(300)
         n = pg.evaluate(f"() => cur().actions.filter(a => a.kind === '{k}').length")
         if n != 2 or pg.inner_text('#view .pca-trips .pca-addtrip').strip() != add: out.append(f'{k}: {n} trips, button {pg.inner_text("#view .pca-trips .pca-addtrip")!r}')
-        if k == 'bionics' and pg.eval_on_selector_all('#view .pca-trips .pca-who-lab', 'els => els.filter(e => / escorts this fighter$/.test(e.textContent)).length') != 2: out.append('Fit Bionics: no "escorts this fighter" line per trip')
+        if k == 'bionics':
+            b1, b2 = pg.evaluate("() => cur().actions.filter(a => a.kind === 'bionics').map(a => a.id)")
+            bl = [o for o in pg.eval_on_selector_all(f'#pca-{b1}-fighter option', 'els => els.map(o => [o.value, o.textContent])') if o[0]]
+            pg.select_option(f'#pca-{b1}-fighter', bl[0][0]); pg.wait_for_timeout(200)
+            tg = [o for o in pg.eval_on_selector_all(f'#pca-{b1}-target option', 'els => els.map(o => [o.value, o.textContent])') if o[0] and not o[0].startswith('__')]
+            pg.select_option(f'#pca-{b1}-target', tg[0][0]); pg.wait_for_timeout(300)
+            labs_b = pg.eval_on_selector_all('#view .pca-trips .pca-who-lab', 'els => els.map(e => e.textContent)')
+            for want in (f'Is being escorted by {bl[0][1]}', f'{bl[0][1]} removes', f'from {tg[0][1]}', f'{bl[0][1]} removes other injuries not listed from {tg[0][1]}'):
+                if want not in labs_b: out.append(f'Fit Bionics: missing {want!r} in {labs_b}')
+            first = pg.evaluate(f"() => {{ const l = document.getElementById('pca-{b1}-target').closest('.pca-line'); return l.firstElementChild.contains(document.getElementById('pca-{b1}-target')); }}")
+            if not first: out.append('Fit Bionics: the fighter dropdown is not first on its line')
         pg.click('#view .pca-trips [data-act=pcDelKind]'); pg.wait_for_timeout(300)
     pg.set_viewport_size({'width': 390, 'height': 800}); pg.click('#view .toolbar [data-act=pcAdd][data-id="medical"]'); pg.wait_for_timeout(300)
     if pg.evaluate('document.documentElement.scrollWidth') > 390: out.append('overflows a phone')
