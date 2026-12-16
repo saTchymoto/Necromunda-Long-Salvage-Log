@@ -5387,8 +5387,8 @@ function pcTripParts(b, a, k, who) {
         <div class="pca-line">${lab(`${who} removes other injuries not listed from ${tf ? nameAt(tf) : "this fighter"}`)}${numIn("extraCount", "0", 60)}<span class="muted">50 credits each</span></div>` };
   }
   const vf = fighter(a.fighter), list = vf ? lastingList(FIDX[vf.id], k[vf.id], true) : [];
-  return { fix: `${vf ? `<div class="pca-line">${lab(`${who}: repair`)}<span class="chips">${damageChips(a, list, "pcRemove") || `<span class="muted">No Lasting Damage on record.</span>`}</span></div>` : ""}
-      <div class="pca-line">${lab(`${who}: others not listed`)}${numIn("extraCount", "0", 60)}<span class="muted">50 credits each</span></div>` };
+  return { fix: `${vf ? `<div class="pca-line">${lab(`${who} has`)}<span class="chips">${damageChips(a, list, "pcRemove") || `<span class="muted">no Lasting Damage on record</span>`}</span>${lab("repaired")}</div>` : ""}
+      <div class="pca-line">${lab(`${who} has other damage not listed repaired`)}${numIn("extraCount", "0", 60)}<span class="muted">50 credits each</span></div>` };
 }
 /* One card for every trip of a Medical Escort, Fit Bionics or Chop Shop: the Leaders and Champions (or vehicles) one under the
    other with "+ Add …" below; then who escorts whom, who pays, and each trip's rolls, every line named after its fighter. */

@@ -3641,6 +3641,15 @@ def t_pc_trips():
                 if want not in labs_b: out.append(f'Fit Bionics: missing {want!r} in {labs_b}')
             first = pg.evaluate(f"() => {{ const l = document.getElementById('pca-{b1}-target').closest('.pca-line'); return l.firstElementChild.contains(document.getElementById('pca-{b1}-target')); }}")
             if not first: out.append('Fit Bionics: the fighter dropdown is not first on its line')
+        if k == 'chop':
+            c1 = pg.evaluate("() => cur().actions.find(a => a.kind === 'chop').id")
+            vs = [o for o in pg.eval_on_selector_all(f'#pca-{c1}-fighter option', 'els => els.map(o => [o.value, o.textContent])') if o[0]]
+            if vs:
+                pg.select_option(f'#pca-{c1}-fighter', vs[0][0]); pg.wait_for_timeout(300)
+                labs_c = pg.eval_on_selector_all('#view .pca-trips .pca-who-lab', 'els => els.map(e => e.textContent)')
+                for want in (f'{vs[0][1]} has', 'repaired', f'{vs[0][1]} has other damage not listed repaired'):
+                    if want not in labs_c: out.append(f'Chop Shop: missing {want!r} in {labs_c}')
+            else: out.append('Chop Shop: no vehicle to pick in this gang')
         pg.click('#view .pca-trips [data-act=pcDelKind]'); pg.wait_for_timeout(300)
     pg.set_viewport_size({'width': 390, 'height': 800}); pg.click('#view .toolbar [data-act=pcAdd][data-id="medical"]'); pg.wait_for_timeout(300)
     if pg.evaluate('document.documentElement.scrollWidth') > 390: out.append('overflows a phone')
