@@ -3694,7 +3694,36 @@ def t_pc_recruits():
     out += pg.errors; close(pg)
     return out
 
-TESTS = {'syntax': t_syntax, 'pc-recruits': t_pc_recruits, 'pc-trips': t_pc_trips, 'pc-once': t_pc_once, 'eq-filters': t_eq_filters, 'sidejob-notdone': t_sidejob_notdone, 'report-prio-rounds': t_report_prio_rounds, 'test-actions': t_test_actions, 'rewards-part': t_rewards_part, 'prio-last': t_prio_last, 'equipment': t_equipment, 'every-view': t_every_view, 'injection': t_injection,
+
+def t_rules_advance():
+    """Rules reference: an "Advance Models" card with the Post-cycle rules for advancing, the Model Ranks (titles spanning their
+    XP rows), the 2D6 Advancement table with its credit increases, and the Maximum Characteristics; it can be picked on its own."""
+    out = []
+    pg = page('claude')
+    pg.click('[data-tab="rules"]'); pg.wait_for_timeout(300)
+    sec = pg.query_selector('.rules section.adv-rules')
+    if not sec: out.append('no Advance Models card'); close(pg); return out
+    got = pg.evaluate("""() => { const s = document.querySelector('.rules section.adv-rules');
+      return { h: s.querySelector('h2').textContent, ranks: [...s.querySelectorAll('.adv-ranks tbody tr')].map(r => r.firstElementChild.textContent),
+        titles: [...s.querySelectorAll('.adv-ranks td[rowspan]')].map(t => [t.textContent, +t.rowSpan]),
+        adv: [...s.querySelectorAll('.adv-table tbody tr')].map(r => [...r.cells].map(c => c.textContent)),
+        max: [...s.querySelectorAll('.adv-max td')].map(c => c.textContent), text: s.textContent }; }""")
+    if got['h'] != 'Advance Models': out.append(f"heading {got['h']!r}")
+    if len(got['ranks']) != 21 or got['ranks'][0] != '1–3' or got['ranks'][-1] != '229+': out.append(f"ranks {got['ranks']}")
+    if got['titles'] != [['Rookie', 4], ['Gang Member', 4], ['Gang Exemplar', 4], ['Gang Hero', 4], ['Gang Legend', 4], ['Legend of the Underhive', 1]]: out.append(f"titles {got['titles']}")
+    if len(got['adv']) != 9 or got['adv'][0] != ['2', '+1 Leadership, +1 Intelligence or generate a random Primary skill', '+5 credits'] or got['adv'][-1] != ['12', 'Select any skill', '+30 credits']: out.append(f"advancement table {got['adv'][:1]}…{got['adv'][-1:]}")
+    if got['max'][1:] != ['12"', '2+', '2+', '10', '10', '10', '10', '10', '3+', '10', '10', '10', '10']: out.append(f"maximums {got['max']}")
+    for bit in ('starting XP does not generate Advancements', 'Vehicles & Improving Characteristics', 'Unable to Gain an Advancement', 'If an Advancement roll for a model is a 12'):
+        if bit not in got['text']: out.append(f'missing text: {bit}')
+    pg.select_option('#rules-pick', 'Advance Models'); pg.wait_for_timeout(200)
+    shown = pg.evaluate("() => [...document.querySelectorAll('.rules section.block')].filter(s => !s.hidden).map(s => s.querySelector('h2').textContent)")
+    if shown != ['Advance Models']: out.append(f'picked on its own: {shown}')
+    pg.set_viewport_size({'width': 390, 'height': 800}); pg.wait_for_timeout(200)
+    if pg.evaluate('document.documentElement.scrollWidth') > 390: out.append('overflows a phone')
+    out += pg.errors; close(pg)
+    return out
+
+TESTS = {'syntax': t_syntax, 'rules-advance': t_rules_advance, 'pc-recruits': t_pc_recruits, 'pc-trips': t_pc_trips, 'pc-once': t_pc_once, 'eq-filters': t_eq_filters, 'sidejob-notdone': t_sidejob_notdone, 'report-prio-rounds': t_report_prio_rounds, 'test-actions': t_test_actions, 'rewards-part': t_rewards_part, 'prio-last': t_prio_last, 'equipment': t_equipment, 'every-view': t_every_view, 'injection': t_injection,
          'typing-during-save': t_typing_during_save, 'two-editors': t_two_editors, 'critical-injury': t_critical_injury,
          'map-setup': t_map_setup, 'missing-gang': t_missing_gang, 'log-record-purchases': t_log_record_purchases, 'laptop-build': t_laptop_build,
          'change-back': t_change_back, 'restore-point': t_restore_point, 'munda-same-day': t_munda_same_day,

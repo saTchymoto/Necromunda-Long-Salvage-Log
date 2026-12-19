@@ -478,6 +478,11 @@ section.block { background: var(--panel); border: 1px solid var(--line); border-
 .pca-trips .pa-who { max-width: 100%; min-width: 0; flex: 0 1 auto; }
 .pca-trips .pa-who select { flex: 0 1 16rem; width: 16rem; max-width: 100%; min-width: 0; }
 .pca-trips label.check input { flex: none; }
+.adv-ranks { width: auto; min-width: 16rem; }
+.adv-ranks td:first-child { width: 6rem; white-space: nowrap; }
+.adv-ranks td[rowspan] { vertical-align: middle; border-left: 1px solid var(--line); }
+.adv-max th, .adv-max td { padding-left: 4px; padding-right: 4px; }
+@media (max-width: 560px) { .adv-max th, .adv-max td { padding-left: 1px; padding-right: 1px; font-size: .74rem; letter-spacing: 0; } .adv-max th:first-child, .adv-max td:first-child { display: none; } }
 .pca-gs { display: inline-flex; align-items: center; gap: 6px; flex-wrap: nowrap; }
 .pca-kind-txt { font-weight: 600; padding: 0 4px; }
 /* Every row's label (Deployment, a side job's gang, Crew…) takes the same width, so the D6 boxes and dropdowns line up. */
@@ -6373,6 +6378,34 @@ function rulesFilter() {
 }
 document.addEventListener("change", ev => { if (ev.target.id === "mark-out-why") { S.markOutWhy = ev.target.value; return; } });
 document.addEventListener("change", ev => { if (ev.target.id === "rules-pick") { S.rulesView = ev.target.value; rulesFilter(); window.scrollTo({ top: document.querySelector(".rules-top")?.offsetTop - 10 || 0 }); } });
+/* Advance Models (Post-cycle Sequence): ranks by XP, the 2D6 Advancement table and the characteristic maximums. */
+const ADV_RANKS = [["Rookie", ["1-3", "4-6", "7-9", "10-12"]], ["Gang Member", ["13-18", "19-24", "25-30", "31-36"]], ["Gang Exemplar", ["37-48", "49-60", "61-72", "73-84"]],
+  ["Gang Hero", ["85-96", "97-108", "109-120", "121-132"]], ["Gang Legend", ["133-156", "157-180", "181-204", "205-228"]], ["Legend of the Underhive", ["229+"]]];
+const ADV_TABLE = [["2", "+1 Leadership, +1 Intelligence or generate a random Primary skill", "+5 credits"], ["3-4", "+1 Cool or +1 Willpower", "+5 credits"],
+  ["5", "Select a new Primary skill or generate a random Secondary skill", "+10 credits"], ["6", "+1 Initiative or +1 Movement", "+10 credits"],
+  ["7-8", "Select a new Secondary skill", "+15 credits"], ["9", "+1 WS or +1 BS", "+15 credits"], ["10", "+1 Strength or +1 Toughness", "+20 credits"],
+  ["11", "+1 Wounds, +1 Attacks or +1 Save", "+20 credits"], ["12", "Select any skill", "+30 credits"]];
+const ADV_MAX = [["M", '12"'], ["WS", "2+"], ["BS", "2+"], ["S", "10"], ["T", "10"], ["W", "10"], ["I", "10"], ["A", "10"], ["Sv", "3+"], ["Ld", "10"], ["Cl", "10"], ["Wil", "10"], ["Int", "10"]];
+function advanceRulesCard() {
+  const range = r => r.replace("-", "–");
+  return `<section class="block adv-rules"><div class="block-head"><h2>Advance Models</h2><span class="rule-src">Post-cycle Sequence</span></div>
+      <p style="margin:0">At the end of a cycle, during the Post-cycle Sequence, each player checks if any of their models has earned enough XP to advance to the next rank. When a model's XP total moves them onto the next rank, they then roll on the Advancement table. Note that when you add a model to your gang, either when founding the gang or recruiting additional models, their starting XP does not generate Advancements.</p>
+      <h3 style="font-size:1rem;margin:4px 0 0">Vehicles &amp; Improving Characteristics</h3>
+      <p style="margin:0">It may seem counterintuitive that a Vehicle may gain additional Attacks, Toughness or Wounds as a result of earning XP. The Vehicle manages to improve these characteristics as the Vehicle's crew learns how to better aim when colliding with other models, or tinkers and improves their Vehicle.</p>
+      <h3 style="font-size:1rem;margin:4px 0 0">Model Ranks</h3>
+      <div class="table-wrap"><table class="adv-ranks"><thead><tr><th>XP</th><th>Title</th></tr></thead><tbody>${ADV_RANKS.map(([t, rs]) => rs.map((r, i) => `<tr><td class="num mono">${range(r)}</td>${i ? "" : `<td rowspan="${rs.length}"><strong>${esc(t)}</strong></td>`}</tr>`).join("")).join("")}</tbody></table></div>
+      <p style="margin:0"><strong>Gaining Advancements:</strong> When a model has accrued enough XP to move up to the next rank, during this step they roll on the Advancement table. The Advancement table shows what the model has learnt and how they have improved. When rolling on the table, a player may select any result they rolled high enough for (e.g., if a model rolled a 5 they could either improve their Leadership, Intelligence, Cool or Willpower by 1 or gain a new skill). If a model has earned enough XP during a Cycle to move up multiple ranks, then make a roll on the Advancement table for each rank they gained.</p>
+      <p style="margin:0">When a model gains an Advancement, their Credits Value increases by the amount shown on the Advancement table.</p>
+      <p style="margin:0"><strong>Unable to Gain an Advancement:</strong> Very rarely it may happen that a model cannot select any of the Advancements they have available as they would all take a characteristic beyond its maximum. If this happens, the model may select any Advancement from the Advancement table and gain that.</p>
+      <h3 style="font-size:1rem;margin:4px 0 0">Advancement Table</h3>
+      <div class="table-wrap"><table class="adv-table"><thead><tr><th>2D6</th><th>Result</th><th class="num">Credits Value Increase</th></tr></thead><tbody>${ADV_TABLE.map(([d, r, c]) => `<tr><td class="range">${range(d)}</td><td>${esc(r)}</td><td class="num">${esc(c)}</td></tr>`).join("")}</tbody></table></div>
+      <p style="margin:0"><strong>Maximum Characteristics:</strong> Each of a model's characteristics has a maximum value as shown in the table below. No Advancement, equipment or Fit Bionics Post-cycle Action may take a model's characteristics beyond this maximum value unless explicitly stated otherwise.</p>
+      <div class="table-wrap"><table class="adv-max"><thead><tr><th>Characteristic</th>${ADV_MAX.map(([k]) => `<th class="num">${k}</th>`).join("")}</tr></thead><tbody><tr><td><strong>Maximum</strong></td>${ADV_MAX.map(([, v]) => `<td class="num">${esc(v)}</td>`).join("")}</tr></tbody></table></div>
+      <p style="margin:0"><strong>Skills:</strong> The Skills that are available to models are divided into a number of universal Skill Sets, as presented on page 150 (and on the Skills tab).</p>
+      <p style="margin:0">Each gang fights in its own way, and this is reflected by the Skill Sets that are available to the models that make up that gang. All models have different levels of skill access depending upon their Type and the gang to which they belong; for example, a House Goliath Forge-Boss (Champion) can gain Brawn skills more easily than a House Escher Little Sister (Prospect). In each gang list, details are given showing the Skill Sets available to those models. Models have Primary access to some Skill Sets, and Secondary access to others.</p>
+      <p style="margin:0"><strong>Gaining a New Skill:</strong> Whenever a model gains a new skill, it will usually either be from their Primary or Secondary Skill Sets. Selecting a new skill is covered in more detail on page 150. If an Advancement roll for a model is a 12, they may instead select a skill from any Skill Set, even those that are normally exclusive to other gangs or Inherent skills (note: a model may still not select a skill that is unavailable to their Type or Subtype).</p>
+    </section>`;
+}
 function renderRules() {
   const rowsOf = list => list.map(r => `<tr><td class="range">${r[0] === r[1] ? r[0] : r[0] + "–" + r[1]}</td><td>${resultTag(r[2], r[3])}</td><td>${esc(r[4])}</td></tr>`).join("");
   const inj = rowsOf(INJURIES_N26), injOld = rowsOf(INJURIES_N23);
@@ -6476,6 +6509,7 @@ function renderRules() {
       <p class="muted" style="margin:0;font-size:.82rem">NPCs, hired guns, hangers-on, vehicles and hazards never earn XP in this log. Hitting your own gang earns nothing. Override any event with the ± button.</p></section>
     </div>
     <div class="rcol">
+    ${advanceRulesCard()}
     <section class="block"><div class="block-head"><h2>Lasting Damage table (D66)</h2></div>
       <div class="table-wrap"><table><thead><tr><th>D66</th><th>Result</th><th>Effect</th></tr></thead><tbody>${rowsOf(VEHICLE_DAMAGE)}</tbody></table></div>
       <p class="muted" style="margin:0;font-size:.82rem">Used instead of the lasting injury table when a Crew fighter or a Vehicle goes Out of Action, in battles from 24 Oct 2026.</p>
