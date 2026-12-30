@@ -3887,7 +3887,41 @@ def t_card_hovers():
     out += pg.errors; close(pg)
     return out
 
-TESTS = {'syntax': t_syntax, 'card-hovers': t_card_hovers, 'munda-sheets': t_munda_sheets, 'npc-card': t_npc_card, 'rules-advance': t_rules_advance, 'pc-recruits': t_pc_recruits, 'pc-trips': t_pc_trips, 'pc-once': t_pc_once, 'eq-filters': t_eq_filters, 'sidejob-notdone': t_sidejob_notdone, 'report-prio-rounds': t_report_prio_rounds, 'test-actions': t_test_actions, 'rewards-part': t_rewards_part, 'prio-last': t_prio_last, 'equipment': t_equipment, 'every-view': t_every_view, 'injection': t_injection,
+
+def t_conditions():
+    """Rules reference: a "Conditions" card (Core Rulebook 2026 p48-49) with every Condition and the Insanity table; hover cards
+    that name a Condition (the Fearsome skill or special rule, Horrid Scars, Bitter Enmity's Hatred (X)) add its rules."""
+    out = []
+    pg = page('claude')
+    pg.click('[data-tab="rules"]'); pg.wait_for_timeout(300)
+    got = pg.evaluate("""() => { const s = [...document.querySelectorAll('.rules section.block')].find(x => x.querySelector('h2')?.textContent === 'Conditions');
+      return s && { src: s.querySelector('.rule-src').textContent, h3: [...s.querySelectorAll('h3')].map(h => h.textContent),
+        ins: [...s.querySelectorAll('.cond-insanity tbody tr')].map(r => r.cells[0].textContent + ' ' + r.cells[1].textContent), fear: s.textContent.includes("set the attacking model's WS to 6+") }; }""")
+    if not got: out.append('no Conditions card'); close(pg); return out
+    if got['src'] != 'Source: Core Rulebook (2026), p48-49': out.append(f"source {got['src']}")
+    if got['h3'] != ['Fearsome', 'Frenzy', 'Hatred (X)', 'Injured/Damaged', 'Intoxicated', 'Terrifying', 'Webbed', 'Insanity', 'Insanity Table']: out.append(f"headings {got['h3']}")
+    if len(got['ins']) != 6 or got['ins'][0] != '1 "You\'ll never take me alive!"' or got['ins'][5] != '6 "Hide!"': out.append(f"Insanity table {got['ins']}")
+    if not got['fear']: out.append('Fearsome text missing')
+    pg.select_option('#rules-pick', 'Conditions'); pg.wait_for_timeout(200)
+    if pg.evaluate("() => [...document.querySelectorAll('.rules section.block')].filter(s => !s.hidden).map(s => s.querySelector('h2').textContent)") != ['Conditions']: out.append('not pickable on its own')
+    def tip(sel):
+        pg.mouse.move(1, 1); pg.query_selector('#view ' + sel).scroll_into_view_if_needed(); pg.wait_for_timeout(150)
+        pg.hover('#view ' + sel); pg.wait_for_timeout(250)
+        return pg.evaluate("() => document.querySelector('#eq-tip:not([hidden])')?.innerText || ''")
+    pg.click('[data-tab="gangs"]'); pg.wait_for_timeout(200); pg.click('[data-act="gangView"][data-id="gsc"]'); pg.wait_for_timeout(300)
+    t = tip('.fc-rule[data-rule="Fearsome"]')
+    if "Fearsome Condition: If a model subject" not in t or 'WS to 6+' not in t: out.append(f'Fearsome hover {t!r}')
+    t = tip('.fc-inj[data-inj="gsc-gofftrug|0"]')
+    if not t.startswith('Horrid Scars') or 'WS to 6+' not in t: out.append(f'Horrid Scars hover {t!r}')
+    pg.click('[data-act="gangView"][data-id="delaque"]'); pg.wait_for_timeout(300)
+    t = tip('.fc-inj[data-inj="delaque-thomson|0"]')
+    if 'Hatred (X) Condition: When a model' not in t or 're-roll any failed Hit rolls' not in t: out.append(f'Bitter Enmity hover {t!r}')
+    pg.set_viewport_size({'width': 390, 'height': 800}); pg.click('[data-tab="rules"]'); pg.wait_for_timeout(300)
+    if pg.evaluate('document.documentElement.scrollWidth') > 390: out.append('overflows a phone')
+    out += pg.errors; close(pg)
+    return out
+
+TESTS = {'syntax': t_syntax, 'conditions': t_conditions, 'card-hovers': t_card_hovers, 'munda-sheets': t_munda_sheets, 'npc-card': t_npc_card, 'rules-advance': t_rules_advance, 'pc-recruits': t_pc_recruits, 'pc-trips': t_pc_trips, 'pc-once': t_pc_once, 'eq-filters': t_eq_filters, 'sidejob-notdone': t_sidejob_notdone, 'report-prio-rounds': t_report_prio_rounds, 'test-actions': t_test_actions, 'rewards-part': t_rewards_part, 'prio-last': t_prio_last, 'equipment': t_equipment, 'every-view': t_every_view, 'injection': t_injection,
          'typing-during-save': t_typing_during_save, 'two-editors': t_two_editors, 'critical-injury': t_critical_injury,
          'map-setup': t_map_setup, 'missing-gang': t_missing_gang, 'log-record-purchases': t_log_record_purchases, 'laptop-build': t_laptop_build,
          'change-back': t_change_back, 'restore-point': t_restore_point, 'munda-same-day': t_munda_same_day,
