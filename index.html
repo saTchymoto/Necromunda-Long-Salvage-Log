@@ -7,12 +7,12 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script>window.FB_CONFIG = {"apiKey": "AIzaSyBzlJ3VWoea5h9DXxR9F1MjSQWxu5GafVA", "authDomain": "necromunda-long-salvage.firebaseapp.com", "projectId": "necromunda-long-salvage", "storageBucket": "necromunda-long-salvage.firebasestorage.app", "messagingSenderId": "130016889877", "appId": "1:130016889877:web:fa20c31d89bb5757cd121c"}; window.HOSTED_BUILD = "20261219163244";</script>
+<script>window.FB_CONFIG = {"apiKey": "AIzaSyBzlJ3VWoea5h9DXxR9F1MjSQWxu5GafVA", "authDomain": "necromunda-long-salvage.firebaseapp.com", "projectId": "necromunda-long-salvage", "storageBucket": "necromunda-long-salvage.firebasestorage.app", "messagingSenderId": "130016889877", "appId": "1:130016889877:web:fa20c31d89bb5757cd121c"}; window.HOSTED_BUILD = "20261230145114";</script>
 <title>Long Salvage Battle Log</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@600;800&family=Cinzel:wght@700&family=Archivo:wght@400;500;600&family=IBM+Plex+Mono:wght@400;600&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@600;800&family=Cinzel:wght@700&family=Archivo:wght@400;500;600&family=Inter:wght@400;600&family=IBM+Plex+Mono:wght@400;600&display=swap">
 <style>
 /* Layout: a hive-foundry ledger. Thin hazard stripe up top, battle list rail on the left, the battle sheet on the right, read top to bottom in the order of the game (pre-battle, fight, injuries, post-battle). */
 :root {
@@ -775,7 +775,8 @@ td.total { font-weight: 600; color: var(--ok); }
 .prio-last svg { opacity: .9; }
 .prio-last-note { margin: 4px 0 0; font-size: .85rem; }
 #eq-tip.is-trait { max-width: min(460px, calc(100vw - 16px)); }
-.eq-trait { text-decoration: underline dotted; text-underline-offset: 2px; cursor: help; }
+#eq-tip .eq-tip-act { margin: 6px 0 0; }
+.eq-trait, .eq-skill { text-decoration: underline dotted; text-underline-offset: 2px; cursor: help; }
 .tr-list { margin: 0; padding-left: 18px; display: grid; gap: 3px; }
 .tr-users { font-size: .8rem; color: var(--muted); }
 .tr-users summary { cursor: pointer; }
@@ -869,6 +870,52 @@ td.total { font-weight: 600; color: var(--ok); }
   .tag.flash { animation: flash .6s ease-out; }
   @keyframes flash { from { background: var(--accent); color: var(--accent-ink); } }
 }
+/* NPC character cards: drawn like the fighter cards on the Munda Manager roster PDFs (white card, Inter, terracotta Ld-Int block). */
+.fc-line { display: flex; flex-wrap: wrap; gap: 12px 16px; align-items: flex-start; }
+.fcard { position: relative; flex: 0 1 660px; min-width: 0; background: #fff; color: #000; border: 1.6px solid #000; border-radius: 8px; padding: 12px 12px 10px 14px; font-family: Inter, var(--font-body); font-size: 12.5px; line-height: 1.3; }
+.fcard .fc-name { font: 600 21px/1.15 Inter, var(--font-body); margin: 0 64px 0 0; letter-spacing: 0; color: #000; }
+.fcard .fc-sub { margin: 2px 64px 0 0; }
+.fcard .fc-cost { position: absolute; right: 12px; top: 10px; width: 54px; height: 54px; border: 3.5px solid #000; border-radius: 50%; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1; }
+.fcard .fc-cost b { font-size: 20px; font-weight: 600; }
+.fcard .fc-cost span { font-size: 10px; margin-top: 2px; }
+.fcard .fc-wrap { overflow-x: auto; }
+.fcard table { border-collapse: collapse; width: 100%; min-width: 420px; font-size: 12.5px; }
+.fcard th, .fcard td { border: 0; color: #000; font-family: inherit; font-size: inherit; text-transform: none; letter-spacing: 0; vertical-align: middle; }
+.fcard .fc-stats { margin-top: 30px; table-layout: fixed; }
+.fcard .fc-stats th, .fcard .fc-stats td { text-align: center; padding: 3px 0 4px; }
+.fcard .fc-stats th { font-weight: 600; }
+.fcard .fc-stats thead tr { border-bottom: 2px solid #a05236; }
+.fcard .fc-ld { background: #e3cbc2; }
+.fcard .fc-xp, .fcard th.fc-xp { background: #94523c; color: #fff; }
+.fcard .fc-wpn { margin-top: 14px; }
+.fcard .fc-wpn th { font-weight: 600; text-align: center; padding: 2px 4px 6px; }
+.fcard .fc-wpn td { text-align: center; padding: 4px; }
+.fcard .fc-wpn th:first-child, .fcard .fc-wpn td:first-child { text-align: left; padding-left: 2px; }
+.fcard .fc-wpn th:last-child, .fcard .fc-wpn td:last-child { text-align: left; }
+.fcard .fc-wpn th + th, .fcard .fc-wpn td + td { border-left: 1.6px solid #000; }
+.fcard .fc-wpn tbody tr:nth-child(odd) td { background: #efefef; }
+.fcard .fc-extra { display: grid; grid-template-columns: 100px minmax(0, 1fr); gap: 3px 0; margin: 8px 0 0; }
+.fcard .fc-extra dt { font-weight: 600; }
+.fcard .fc-extra dd { margin: 0; }
+.fc-ctrl { flex: 1 1 220px; display: grid; gap: 6px; align-content: start; }
+.fcard .fc-wpn tr.fc-multi td { background: #efefef; }
+.fcard .fc-wpn tr.fc-mode td:first-child { padding-left: 10px; }
+.fcard .fc-why { margin: 30px 0 0; color: #555; font-style: italic; }
+.fcard.fc-empty { min-height: 0; }
+.fcard .fc-src { margin: 8px 0 0; font-size: 10.5px; color: #666; }
+.fcard .inj-list { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+.fcard .inj-list .tag { font-family: Inter, var(--font-body); font-size: 11px; letter-spacing: 0; padding: 1px 6px; }
+/* The card is always white, so its tags keep the light theme's colours in dark mode too. */
+.fcard .tag.ooa { color: #b3352a; } .fcard .tag.si { color: #8f5405; } .fcard .tag.ok { color: #23663d; } .fcard .tag.info { color: #2c64a0; } .fcard .tag.perm { color: #7a3fa8; }
+.fc-mx { display: flex; gap: 14px; flex-wrap: wrap; align-items: flex-start; font-size: .82rem; }
+.fc-mx > div { display: grid; gap: 2px; justify-items: start; }
+.fc-mx .mx-in { width: 4.2rem; }
+.ftable.fc-table { min-width: 0; }
+.ftable tr.fc-row.beast-row > td { padding-left: 34px; }
+.fc-ctrl .fc-nums { font-size: .82rem; }
+.ftable tr.fc-row > td { padding: 10px 8px; }
+.ftable tr.fc-row.dead .fc-name { text-decoration: line-through; }
+@media (max-width: 600px) { .fcard { padding: 10px 8px 8px 10px; } .fcard table { min-width: 0; font-size: 11px; } .fcard .fc-stats { margin-top: 24px; } .fcard .fc-wpn th, .fcard .fc-wpn td { padding-left: 2px; padding-right: 2px; } .fcard .fc-extra { grid-template-columns: 88px minmax(0, 1fr); font-size: 11.5px; } }
 </style>
 </head>
 <body>
@@ -1475,6 +1522,9 @@ let snapshotLocalLater = false;
 /* One-time roster additions for copies of the log kept in a browser. Each runs once (tracked in config.applied),
    adds only fighters that aren't there yet, and slots each one in after the fighter named in `after`. */
 const ROSTER_PATCHES = [
+  /* Munda Manager rosters of 30 Dec 2026: every fighter's full sheet (profile, weapons, wargear, skills, special rules), Munda XP,
+     roster injuries and the gangs' rating, reputation, credits and wealth. New fighters on the rosters are added. */
+  { id: "2026-12-30-munda-rosters", run: () => syncMundaRosters(MUNDA_ROSTERS_1230, "2026-12-30") },
   /* Beasts' owners were written in their notes ("Owned by Renascor", "Rides with Crew on Scout Trike…") (14 Nov 2026): set the owner.
      A note that only said who owns it is cleared; a note with more in it is kept. */
   { id: "2026-11-14-beast-owners", run() {
@@ -1554,6 +1604,54 @@ const ROSTER_PATCHES = [
     if (sfv) sfv.injuryTable = "n26";
   } }
 ];
+/* The Munda Manager roster PDFs of 30 Dec 2026, per gang: "date" is the gang's Last Updated day on Munda Manager (its XP counts
+   battles up to then). Per fighter: n name, t type, c credits, x XP, s stat line (M WS BS S T W I A Sv Ld Cl Wil Int),
+   w weapons [name, SR, LR, Str, AP, L, traits] (a profile-only weapon has empty cells, its profiles follow as "- name"),
+   g wargear, k skills, r special rules, i lasting injuries, o owner (pets), rec: in Recovery, so the roster shows no profile. */
+const MUNDA_ROSTERS_1230 = {"kyn":{"date":"2026-12-18","rating":1660,"rep":3,"credits":175,"wealth":1835,"fighters":[{"n":"Maximus Reps","t":"Charter Master (Leader)","c":"320","x":"65","s":"4\" 3+ 3+ 3 4 3 2 3 5+ 8 8 8 7","w":[["Gem extractor","E","-","S+1","-","1",["Additional Attacks (1)","Melee","Power Pack"]],["Ironhead meltagun","6\"","12\"","8","-4","3",["Ammo (5+)","Damage (3)"]]],"k":["Inspiring","Iron Will","Sharpshooter"]},{"n":"Hypertrophus","t":"Drill Master (Champion)","c":"205","x":"44","s":"4\" 4+ 2+ 3 4 2 2 2 5+ 7 7 7 6","w":[["Ironhead heavy stubber","20\"","40\"","4","-1","1",["Heavy","Rapid Fire (2)","Reliable"]]],"g":["Las-projector"],"k":["Bulging Biceps","Inspiring"],"i":["Bitter Enmity (Sand Fish Cult)"]},{"n":"St. E. Roid","t":"Drill Master (Champion)","c":"155","x":"42","s":"4\" 4+ 3+ 3 4 2 2 2 5+ 7 7 7 6","w":[["Ironhead boltgun","12\"","24\"","4","-1","2",["Ammo (3+)","Rapid Fire (1)","Reliable"]]],"k":["Fast Shot","Inspiring"],"i":["Lesson Learnt"]},{"n":"Le Graise","t":"Drill-Kyn (Ganger, Specialist), Gunner","rec":1},{"n":"Doc","t":"Claim Jumper (Hanger-on)","c":"160","x":"13","s":"4\" 4+ 4+ 3 4 1 3 1 6+ 6 7 6 7","w":[["Gem extractor","E","-","S+1","-","1",["Additional Attacks (1)","Melee","Power Pack"]],["Ironhead autopistol","4\"","12\"","3","-","1",["Light","Rapid Fire (1)","Reliable"]],["Power pick","E","-","S","-2","2",["Breaching (6+)","Melee"]]],"g":["Techmite Exovator (Claim Jumper)"],"k":["Iron Jaw"],"r":["Seize the Prize","Sworn to the Charter"]},{"n":"Techmite Exovator","t":"Techmite Exovator (Beast, Pet)","c":"*","x":"13","s":"4\" 4+ 4+ 2 3 1 3 1 6+ 6 7 6 5","w":[["Drill","E","-","3","-1","1",["Additional Attacks (1)","Melee","Power Pack"]]],"r":["Leash Range (3\")","Bi-arm"],"o":"Doc"},{"n":"B'cepp","t":"Drill-Kyn (Ganger, Specialist), Gunner","c":"90","x":"15","s":"4\" 4+ 4+ 3 4 1 2 1 6+ 6 7 7 6","w":[["Ironhead autogun","8\"","24\"","3","-","1",["Rapid Fire (1)","Reliable"]],["Smoke grenades","-","9\"","-","-","-",["Ammo (4+)","Blast (3\")","Limited","Smoke"]]],"k":["Hip-shooting"]},{"n":"BILKLUMP","t":"BIL (Beast)","c":"400","x":"N/A","s":"1\" 1+ 1+ 1 1 1 1 1 1+ 1 1 4 1"},{"n":"Testo","t":"Drill-Kyn (Ganger, Specialist), Tech","c":"75","x":"16","s":"4\" 4+ 4+ 3 4 1 2 1 6+ 7 7 7 6","w":[["Ironhead autogun","8\"","24\"","3","-","1",["Rapid Fire (1)","Reliable"]]],"k":["Munitioneer"],"i":["Impressive Scars"]},{"n":"Sterone","t":"Drill-Kyn (Ganger, Specialist), Medic","rec":1},{"n":"Whey Watcher","t":"Slopper (Hanger-on, Support)","c":"45","x":"13","s":"4\" 4+ 4+ 3 3 1 4 1 6+ 6 7 7 7","w":[["Fighting knife","E","-","S","-","1",["Backstab","Melee"]]],"r":["\"Grub's Up\"","Well Fed"]},{"n":"Tör-Benn","t":"Hive Watcher (Hanger-on, Support)","c":"30","x":"13","s":"4\" 5+ 5+ 3 3 1 4 1 6+ 6 7 7 8","w":[["Laspistol","8\"","12\"","3","-","1",["Light"]]],"k":["Clamber","Lie Low"],"r":["Eyes on the Hive"]}]},"delaque":{"date":"2026-12-14","rating":2020,"rep":6,"credits":253,"wealth":2273,"fighters":[{"n":"Peter The Leader","t":"Master of Shadow (Leader)","c":"245","x":"65","s":"5\" 3+ 3+ 3 3 3 4 3 5+ 8 8 9 8","w":[["Flechette pistol","4\"","12\"","-","-","1",["Light","Rapid Fire (1)","Toxin (3+)"]],["Web gauntlet","E","-","3","-","-",["Backstab","Melee","Web"]]],"g":["Grapnel launcher","Photo-goggles"],"k":["Inspiring","Overwatch"]},{"n":"Sand Sniper Boy","t":"Phantom (Champion)","c":"190","x":"47","s":"5\" 3+ 3+ 3 3 2 4 2 5+ 7 7 8 7","w":[["Long rifle","24\"","48\"","4","-1","1",["Knockback (6+)"]]],"g":["Photo-goggles"],"k":["Infiltrate","Inspiring"]},{"n":"Lasboy","t":"Phantom (Champion)","c":"200","x":"47","s":"5\" 3+ 3+ 3 3 2 4 2 5+ 7 7 8 7","w":[["Long rifle","24\"","48\"","4","-1","1",["Knockback (6+)"]],["Web gauntlet","E","-","3","-","-",["Backstab","Melee","Web"]]],"g":["Photo-goggles"],"k":["Inspiring","Lie Low"]},{"n":"Silly Boy Two","t":"Nacht-Ghul (Champion, Loner)","c":"230","x":"60","s":"6\" 3+ 4+ 4 3 2 5 3 5+ 6 8 8 7","w":[["Serpent's fangs*","E","-","-","-3","1",["Melee","Paired (2)","Toxin (3+)"]]],"g":["Mesh armour"],"k":["Inspiring","Rain of Blows"],"r":["From the Shadows"]},{"n":"Tim The Ammo Guy","t":"Ghost (Ganger, Specialist), Tech","c":"130","x":"20","s":"5\" 4+ 4+ 3 3 1 4 1 6+ 6 7 7 6","w":[["Shotgun","","","","","",[]],["- scatter ammo","4\"","8\"","3","-","1",["Rapid Fire (2)"]],["- solid ammo","8\"","16\"","4","-","1",["Knockback (5+)"]],["Web gauntlet","E","-","3","-","-",["Backstab","Melee","Web"]]],"g":["Photo-goggles"],"k":["Munitioneer"]},{"n":"Run'N'Gun Thomson","t":"Ghost (Ganger, Specialist), Gunner","c":"155","x":"22","s":"5\" 4+ 4+ 3 3 1 4 1 6+ 6 6 7 6","w":[["Grav gun","9\"","18\"","-","-","2",["Ammo (5+)","Blast (3\")","Graviton Pulse"]],["Smoke grenades","-","9\"","-","-","-",["Ammo (4+)","Blast (3\")","Limited","Smoke"]]],"g":["Photo-goggles"],"k":["Hip-shooting"],"i":["Hobbled","Bitter Enmity (Voice of the Star Father)"]},{"n":"And Thomson, 'The Doc'","t":"Ghost (Ganger, Specialist), Medic","c":"120","x":"19","s":"5\" 4+ 4+ 3 3 1 4 1 6+ 6 6 7 6","w":[["Autogun","8\"","24\"","3","-","1",["Rapid Fire (1)"]],["Smoke grenades","-","9\"","-","-","-",["Ammo (4+)","Blast (3\")","Limited","Smoke"]]],"g":["Photo-goggles"],"k":["Cut-throat","Medicate"]},{"n":"Peterr The Climber","t":"Ghost (Ganger, Specialist), Scout","c":"140","x":"16","s":"5\" 4+ 4+ 3 3 1 4 1 6+ 6 6 7 6","w":[["Shotgun","","","","","",[]],["- scatter ammo","4\"","8\"","3","-","1",["Rapid Fire (2)"]],["- solid ammo","8\"","16\"","4","-","1",["Knockback (5+)"]]],"g":["Grapnel launcher","Photo-goggles"],"k":["Clamber"],"i":["Grievous Wound"]},{"n":"SpringUp HeadButt","t":"Shadow (Prospect)","rec":1},{"n":"Big Punch","t":"Shadow (Prospect)","c":"60","x":"4","s":"6\" 4+ 5+ 3 3 1 4 1 6+ 5 5 6 5","w":[["Autopistol","4\"","12\"","3","-","1",["Light","Rapid Fire (1)"]],["Web gauntlet","E","-","3","-","-",["Backstab","Melee","Web"]]],"k":["Dodge"],"i":["Grievous Wound"]},{"n":"The ShoptyQuick - Ft. Senior","t":"The ShoptyQuick - ft. Senior (Tracked)","c":"155","x":"N/A","s":"1\" 1+ 1+ 1 1 1 1 11 1+ 1 1 1 1","w":[["Archeotech pistol","6\"","12\"","5","-2","2",["Ammo (6+)","Light","Rapid Fire (1)"]]]},{"n":"The 2BoyBuggy - Ft. Junior","t":"The 2BoyBuggy - ft. CrewBoy Junior (Wheeled)","c":"245","x":"N/A","s":"1\" 1+ 1+ 1 1 1 1 1 1+ 1 1 1 1"},{"n":"Sloppy Joe","t":"Slopper (Hanger-on, Support)","c":"45","x":"13","s":"4\" 4+ 4+ 3 3 1 4 1 6+ 6 7 7 7","w":[["Fighting knife","E","-","S","-","1",["Backstab","Melee"]]],"r":["\"Grub's Up\"","Well Fed"]}]},"fangs":{"date":"2026-12-13","rating":2015,"rep":2,"credits":0,"wealth":2015,"fighters":[{"n":"Walter","t":"Prime (Leader)","c":"205","x":"64","s":"4\" 3+ 3+ 3 3 3 3 2 5+ 8 8 7 9","w":[["Bolter/grenade launcher","","","","","",[]],["- bolter","12\"","24\"","4","-1","2",["Ammo (4+)","Combi","Rapid Fire (1)"]],["- grenade launcher","6\"","24\"","3","-","1",["Ammo (5+)","Blast (3\")","Combi","Knockback (5+)"]],["Laspistol","8\"","12\"","3","-1","1",["Light"]]],"g":["Infra-sight"],"k":["Fast Shot","Inspiring","Marksman"]},{"n":"Wilhelmina","t":"Archeotek (Champion, Loner)","rec":1},{"n":"Gerrit","t":"Augmek (Champion, Mounted, Agile, Flying)","c":"365","x":"46","s":"7\" 3+ 3+ 3 3 2 3 2 5+ 7 7 6 8","w":[["'Hystrar' pattern energy shield","E","-","S","-","1",["Knockback (5+)","Melee","Parry","Shield"]],["Combi-laspistol (Infra-sight)","","","","","",[]],["- laspistol (primary)","8\"","12\"","3","-","1",["Combi","Light"]],["- meltagun (secondary)","6\"","12\"","8","-4","3",["Ammo (6+)","Combi","Damage (3)"]]],"g":["Grav Cutter","Infra-sight","Mesh armour"],"k":["Hip-shooting","Hit & Run","Inspiring","Munitioneer","Nerves of Steel"],"r":["Fearsome"],"i":["Horrid Scars"]},{"n":"Miriam","t":"Archeotek (Champion, Loner)","c":"200","x":"49","s":"4\" 4+ 3+ 3 3 2 2 1 4+ 7 8 6 8","w":[["Laspistol","8\"","12\"","3","-1","1",["Light"]],["Plasma gun","12\"","24\"","5","-2","2",["Ammo (6+)","Damage (2)","Rapid Fire (1)","Unstable"]]],"g":["Reflec shroud"],"k":["Inspiring","Marksman"]},{"n":"Martine","t":"Subtek (Prospect)","c":"55","x":"10","s":"6\" 5+ 5+ 2 3 1 3 1 6+ 5 6 4 6","w":[["Laspistol","8\"","12\"","3","-1","1",["Light"]]],"k":["Infiltrate"],"i":["Spinal Injury"]},{"n":"Vincent","t":"Neotek (Prospect, Mounted, Agile, Flying)","c":"110","x":"7","s":"7\" 6+ 5+ 3 3 2 3 1 6+ 5 6 4 6","w":[["Laspistol (x2)","8\"","12\"","3","-1","1",["Light"]],["Photon flash grenades","-","9\"","-","-","-",["Ammo (4+)","Blast (5\")","Flash","Limited"]]],"g":["Grav Cutter"],"k":["Gunfighter","Hit & Run","Nerves of Steel"],"i":["Hand Injury"]},{"n":"Charon","t":"Tek (Ganger, Specialist), Gunner","c":"230","x":"19","s":"4\" 4+ 4+ 3 3 1 1 1 5+ 6 6 5 7","w":[["Flamer/man-catcher","","","","","",[]],["- flamer","T","-","4","-1","1",["Additional Attacks (1)","Ammo (6+)","Blaze (5+)","Light","Template"]],["- man-catcher","E","-","S","-1","1",["Melee","Shock (6+)"]]],"g":["Carapace armour - light"],"k":["Hip-shooting","Overwatch"]},{"n":"Cargo-Hoover X286","t":"Guild of Coin Ridgehauler (Wheeled)","c":"405","x":"13","s":"7\" 6+ 4+ 7 8 6 3 3 3+ 6 6 6 6","w":[["Guild of Coin cab heavy stubber","20\"","40\"","4","-1","1",["Arc (Front, Right)","Rapid Fire (2)"]],["Ridgehauler hull","E","-","S","-1","2",["Melee","Ram"]]],"g":["Armoured container"],"k":["Juggernaut"],"r":["Transport Area","Wheeled"]},{"n":"Günter","t":"Tek (Ganger, Specialist), Medic","rec":1},{"n":"Kruisstuk","t":"Tek (Ganger, Specialist), Scout","c":"70","x":"14","s":"4\" 4+ 4+ 3 3 1 2 1 6+ 6 6 5 7","w":[["Suppression laser","8\"","16\"","4","-1","1",["Knockback (6+)","Rapid Fire (1)"]]],"k":["Clamber"]},{"n":"Joost","t":"Tek (Ganger, Specialist), Sniper","c":"55","x":"13","s":"4\" 4+ 4+ 3 3 1 2 1 6+ 6 6 5 7","w":[["Lasgun (Infra-sight)","16\"","24\"","3","-1","1",[]]],"g":["Infra-sight"],"k":["Precision Shot"]},{"n":"Bo","t":"Tek (Ganger, Specialist), Heavy","c":"95","x":"16","s":"4\" 4+ 4+ 3 3 1 2 1 6+ 6 6 5 7","w":[["Rad cannon* (Infra-sight)","16\"","32\"","3","-1","1",["Ammo (4+)","Blast (3\")","Rad-phage","Heavy"]]],"g":["Infra-sight"],"k":["Bulging Biceps"]}]},"gsc":{"date":"2026-12-13","rating":2420,"rep":5,"credits":27,"wealth":2447,"fighters":[{"n":"Renascor","t":"Alpha (Leader)","c":"460","x":"72","s":"5\" 3+ 2+ 4 3 3 4 2 5+ 9 8 8 7","w":[["Clawed arm (Third Arm)","E","-","S","-","1",["Additional Attacks (1)","Melee","Rending (6+)"]],["Mining laser*","10\"","14\"","9","-3","3",["Ammo (5+)","Damage (2)","Heavy"]]],"g":["Hazard suit","Photo-goggles","Psychic Familiar"],"k":["Bulging Biceps","Inspiring"],"r":["Early Gen Hybrid","Extra Arm","Fearsome"],"i":["Horrid Scars"]},{"n":"Renmiliar","t":"Psychic Familiar (Beast, Pet)","c":"*","x":"21","s":"5\" 4+ 6+ 2 2 1 5 1 6+ 5 6 6 6","k":["Catfall","Clamber","Cut-throat"],"r":["Leash Range (3\")","Omen of Fortune","Precognition"],"i":["Eternal Enmity (House Van Saar)"],"o":"Renascor"},{"n":"Araneum","t":"Hybrid Acolyte (Champion)","c":"340","x":"43","s":"5\" 3+ 3+ 3 3 2 4 1 5+ 7 7 6 7","w":[["Shotgun","","","","","",[]],["- scatter ammo","4\"","8\"","3","-","1",["Rapid Fire (2)"]],["- solid ammo","8\"","16\"","4","-","1",["Knockback (5+)"]],["Web gun","T","-","5","-","-",["Ammo (6+)","Template","Web"]]],"g":["Hazard suit","Psychic Familiar"],"k":["Infiltrate","Inspiring","Nerves of Steel"]},{"n":"Aramiliar","t":"Psychic Familiar (Beast, Pet)","c":"*","x":"20","s":"5\" 4+ 6+ 2 2 1 5 1 6+ 5 6 6 6","k":["Catfall","Clamber","Dodge"],"r":["Leash Range (3\")","Omen of Fortune","Precognition"],"o":"Araneum"},{"n":"Accipiter","t":"Hybrid Acolyte (Champion)","c":"185","x":"48","s":"4\" 3+ 2+ 3 3 2 4 1 5+ 7 7 6 7","w":[["Long las","18\"","36\"","4","-","1",[]]],"g":["Hazard suit","Photo-goggles"],"k":["Inspiring","Overwatch"],"r":["Long las has \"Toxin (3+)\" trait"]},{"n":"Squalus","t":"Aberrant (Ganger)","c":"215","x":"26","s":"6\" 3+ 6+ 5 5 2 2 2 6+ 5 8 7 4","w":[["Power hammer","E","-","S","-2","2",["Breaching (6+)","Concussive (6+)","Melee"]],["Power pick","E","-","S","-2","2",["Breaching (6+)","Melee"]]],"k":["Fearsome","Rain of Blows","Unstoppable"]},{"n":"Sulfuris","t":"Neophyte Hybrid (Ganger, Specialist), Gunner","c":"150","x":"16","s":"4\" 4+ 4+ 3 4 1 3 1 6+ 6 7 6 5","w":[["Grenade launcher","","","","","",[]],["- frag grenades","6\"","24\"","3","-","1",["Ammo (4+)","Blast (3\")","Knockback (5+)"]],["- krak grenades","6\"","24\"","6","-2","1",["Ammo (4+)"]]],"g":["Hazard suit"],"k":["Hip-shooting"],"r":["Frag grenades have \"Toxin (3+)\" trait"]},{"n":"Rupturis","t":"Neophyte Hybrid (Ganger, Specialist), Gunner","rec":1},{"n":"Brutus","t":"Neophyte Hybrid (Ganger, Specialist), Gunner","c":"70","x":"22","s":"4\" 4+ 4+ 3 3 1 3 1 6+ 6 7 6 5","w":[["Lasgun","16\"","24\"","3","-","1",[]]],"g":["Hazard suit"],"k":["Counter-attack","Hip-shooting"]},{"n":"Vindice","t":"Neophyte Hybrid (Ganger, Specialist), Gunner","c":"90","x":"20","s":"4\" 4+ 4+ 3 3 1 3 1 6+ 6 7 6 5","w":[["Shotgun","","","","","",[]],["- scatter ammo","4\"","8\"","3","-","1",["Rapid Fire (2)"]],["- solid ammo","8\"","16\"","4","-","1",["Knockback (5+)"]]],"g":["Hazard suit"],"k":["Counter-attack","Hip-shooting"]},{"n":"Equitem","t":"Guild of Coin Ridgehauler (Wheeled)","c":"400","x":"17","s":"7\" 6+ 4+ 7 8 6 3 3 3+ 6 6 6 6","w":[["Guild of Coin cab grenade launcher","","","","","",[]],["- frag grenades","6\"","24\"","3","-","1",["Ammo (4+)","Arc (Front, Right)","Blast (3\")","Knockback (5+)"]],["- krak grenades","6\"","24\"","6","-2","1",["Ammo (4+)","Arc (Front, Right)"]],["Ridgehauler hull","E","-","S","-1","2",["Melee","Ram"]]],"g":["Armoured container"],"k":["Juggernaut"],"r":["Transport Area","Wheeled"]},{"n":"Serratus","t":"Neophyte Hybrid (Ganger, Specialist), Heavy","c":"80","x":"15","s":"4\" 4+ 4+ 3 3 1 3 1 6+ 6 7 6 5","w":[["Autogun","8\"","24\"","3","-","1",["Rapid Fire (1)"]],["Clawed arm (Third Arm)","E","-","S","-","1",["Additional Attacks (1)","Melee","Rending (6+)"]]],"k":["Bulging Biceps"],"r":["Extra Arm"]},{"n":"Certamen","t":"Aberrant (Ganger)","c":"180","x":"19","s":"5\" 3+ 6+ 4 4 2 2 2 6+ 5 8 7 4","w":[["Power maul","E","-","S+1","-2","1",["Breaching (6+)","Concussive (6+)","Melee"]],["Power pick","E","-","S","-2","2",["Breaching (6+)","Melee"]]],"k":["Nerves of Steel","Unstoppable"]},{"n":"Esuriens","t":"Slopper (Hanger-on, Support)","c":"45","x":"13","s":"4\" 4+ 4+ 3 3 1 4 1 6+ 6 7 7 7","w":[["Fighting knife","E","-","S","-","1",["Backstab","Melee"]]],"r":["\"Grub's Up\"","Well Fed"]},{"n":"Seismos","t":"Hybrid Acolyte (Champion)","c":"205","x":"39","s":"4\" 3+ 3+ 3 3 2 4 1 5+ 7 7 6 7","w":[["Clawed arm (Third Arm)","E","-","S","-","1",["Additional Attacks (1)","Melee","Rending (6+)"]],["Seismic cannon*","12\"","24\"","4","-1","2",["Breaching (5+)","Concussive (6+)","Heavy","Knockback (6+)","Rapid Fire (1)"]]],"g":["Photo-goggles"],"k":["Inspiring","Marksman"],"r":["Extra Arm"]}]}};
+const SHEET_STATS = ["M", "WS", "BS", "S", "T", "W", "I", "A", "Sv", "Ld", "Cl", "Wil", "Int"];
+/* Munda Manager has no vehicle profiles yet: it shows those as 1" 1+ 1+ 1 1 1… placeholders. */
+const isPlaceholderLine = s => /^1" 1\+ 1\+ 1 1 1 /.test(s || "");
+const roleOfType = t => /\(Leader/.test(t) ? "leader" : /\(Champion/.test(t) ? "champion" : /\(Prospect/.test(t) ? "prospect" : /\(Hanger-on/.test(t) ? "hired"
+  : /\(Beast/.test(t) ? "beast" : /\(Brute/.test(t) ? "brute" : /\((Wheeled|Tracked)/.test(t) ? "crew" : "ganger";
+/* Brings each gang up to a Munda Manager roster. Fighters are matched by name (or a former name); dead, sold and retired fighters
+   are left alone; fighters that aren't in the log yet are added after the fighter before them on the roster (not placeholder
+   entries with no profile and no weapons). The Munda XP is dated the gang's Last Updated day, and checked like a typed one. */
+function syncMundaRosters(R, day) {
+  reindex();
+  const c = career(), refs = fighterRefs(), key = s => String(s || "").trim().toLowerCase();
+  const slug = s => String(s).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+  for (const [gid, d] of Object.entries(R)) {
+    const g = S.gangs[gid]; if (!g || (g.rosterSynced && g.rosterSynced >= day)) continue;
+    g.fighters ||= []; let prev = null;
+    const find = n => g.fighters.find(x => key(x.name) === key(n)) || g.fighters.find(x => (x.formerNames || []).some(e => key(e.name) === key(n)));
+    for (const r of d.fighters) {
+      let f = find(r.n);
+      if (f && isGone(f)) { prev = f; continue; }
+      if (!f) {
+        if (!r.rec && !r.w && isPlaceholderLine(r.s)) continue;
+        let id = `${gid}-${slug(r.n)}`, i = 2; while (FIDX[id] || refs.has(id) || g.fighters.some(x => x.id === id)) id = `${gid}-${slug(r.n)}-${i++}`;
+        f = { id, name: r.n, role: roleOfType(r.t), status: "active", type: r.t, note: "", injuries: [] };
+        if (r.o) { const o = find(r.o); if (o) f.owner = o.id; }
+        normalizeRole(f);
+        const at = prev ? g.fighters.indexOf(prev) : -1; g.fighters.splice(at >= 0 ? at + 1 : g.fighters.length, 0, f);
+        FIDX[id] = { ...f, gang: gid };
+      }
+      prev = f; f.type = r.t;
+      f.sheet = { date: day, credits: r.c ?? null, stats: r.s && !isPlaceholderLine(r.s) ? Object.fromEntries(r.s.split(" ").map((v, i) => [SHEET_STATS[i], v])) : null,
+        weapons: r.w || [], wargear: r.g || [], skills: r.k || [], rules: r.r || [], ...(r.rec ? { recovery: true } : {}), ...(r.s && isPlaceholderLine(r.s) ? { noProfile: true } : {}) };
+      if (r.rec) continue;
+      f.injuries = [...(r.i || []), ...(f.injuries || []).filter(n => n === "Captured")];
+      if (/^\d+$/.test(r.x || "")) {
+        const before = mundaXpOf(f, c[f.id]);
+        f.mundaXp = +r.x; f.mundaDate = d.date; f.mundaAt = new Date(d.date + "T23:59:59").toISOString();
+        if (before.now !== undefined && before.now !== +r.x) f.mundaCheck = { expected: before.now, date: d.date }; else delete f.mundaCheck;
+      }
+    }
+    Object.assign(g, { rating: d.rating, rep: d.rep, credits: d.credits, wealth: d.wealth, rosterSynced: day });
+  }
+  reindex();
+}
 /* Sand Fish roster of 17 Oct 2026 (renames keep the old name for earlier battles) and Gofftrug → Renascor everywhere. */
 const SAND_FISH_RENAMES = [
   ["delaque-tim", "Tim", "Tim The Ammo Guy", "prospect", "Ghost (Ganger, Specialist), Tech", []],
@@ -5230,8 +5328,14 @@ const pcBlocked = (f, b) => f && (b ? !!unavailIn(b, f.id) || pcRecruits(b).has(
 function lastingList(f, k, withCritical) {
   const keep = x => (PERM_NAMES.has(x.name) || (withCritical && x.name === "Critical Damage")) && x.name !== "Captured";
   const lasting = (k?.injuries || []).filter(keep);
-  for (const nm of f.injuries || []) if (nm !== "Captured" && !lasting.some(x => x.name === nm)) lasting.push({ name: nm, kind: INJ_BY_NAME[nm]?.[3] || "perm", src: "Munda Manager roster" });
-  for (const nm of k?.removed || []) { const i = lasting.findIndex(x => x.name === nm); if (i >= 0) lasting.splice(i, 1); }
+  for (const nm of f.injuries || []) {
+    const base = String(nm).replace(/\s*\(.*\)$/, ""), at = lasting.findIndex(x => x.name === nm || x.name === base);
+    if (nm === "Captured") continue;
+    /* The roster's name can say more ("Bitter Enmity (Sand Fish Cult)"): show that on the logged injury. */
+    if (at >= 0) { if (lasting[at].name === base && nm !== base) lasting[at] = { ...lasting[at], name: nm }; continue; }
+    lasting.push({ name: nm, kind: (INJ_BY_NAME[nm] || INJ_BY_NAME[base])?.[3] || "perm", src: "Munda Manager roster" });
+  }
+  for (const nm of k?.removed || []) { const i = lasting.findIndex(x => x.name === nm || x.name.replace(/\s*\(.*\)$/, "") === nm); if (i >= 0) lasting.splice(i, 1); }
   return lasting;
 }
 function pcBusy(b) { const m = {}; for (const a of b.actions || []) for (const fid of pcWho(a)) m[fid] = (m[fid] || 0) + 1; return m; }
@@ -5966,6 +6070,53 @@ function rosterGroups(list) {
 /* In the Graveyard: fighters no longer in the gang's roster (dead, sold or retired), and anyone the injury tracking has as dead. */
 const inGraveyard = f => isGone(f) || f.status === "retired" || availability().now[f.id]?.s === "dead";
 /* The players' gangs (Gangs & fighters tab) or the NPC sides (NPCs tab): the gang's "NPC side" box decides which tab it's on. */
+/* Stat profiles for NPC fighters, by fighter type. An NPC fighter with a profile shows it as a character card on the NPCs tab. */
+const NPC_PROFILES = {
+  "Corpse Horror": { credits: "*",
+    stats: { M: '4"', WS: "4+", BS: "6+", S: "7", T: "6", W: "8", I: "3", A: "4", Sv: "4+", Ld: "12", Cl: "8", Wil: "10", Int: "12" },
+    weapons: [["Monstrous appendages", "E", "-", "S", "-3", "2", ["Melee"]]],
+    skills: ["Nerves of Steel", "Spring Up"], rules: ["Thick Hide (Sv 4+)"] }
+};
+const npcProfile = f => (f && NPC_PROFILES[f.type]) || null;
+/* A fighter's sheet: an NPC's profile by type, or the sheet from the gang's last Munda Manager roster (f.sheet). */
+const fighterSheet = (g, f) => (g?.npc ? npcProfile(f) : null) || f?.sheet || null;
+const FC_STATS = ["M", "WS", "BS", "S", "T", "W", "I", "A", "Sv"], FC_PSY = ["Ld", "Cl", "Wil", "Int"];
+/* A character card, drawn like the Munda Manager roster cards. p: the sheet (null: none yet); o.xp: the XP to show;
+   o.lasting: the fighter's lasting injuries as tags. Without a profile the card says why. */
+function fighterCard(f, p, o = {}) {
+  /* Munda Manager types already say the role ("Phantom (Champion)"); a plain type gets it added: "Corpse Horror (Brute)". */
+  const role = ROLE_SHORT[roleVal(f)] || "", sub = !f.type ? role : /\(/.test(f.type) || !role ? f.type : `${f.type} (${role})`;
+  const why = !p ? "No sheet yet: this fighter isn't on the last Munda Manager roster."
+    : p.recovery ? `In Recovery on the ${fmtDate(p.date)} Munda Manager roster, so it shows no profile.`
+    : p.noProfile ? "Munda Manager has no profile for this vehicle yet." : "";
+  const dash = v => v === undefined || v === null || v === "" ? "-" : v;
+  const cr = p && !p.recovery ? dash(p.credits ?? "*") : "–";
+  const stats = p?.stats ? `<div class="fc-wrap"><table class="fc-stats"><thead><tr>${FC_STATS.map(k => `<th>${k}</th>`).join("")}${FC_PSY.map(k => `<th class="fc-ld">${k}</th>`).join("")}<th class="fc-xp">XP</th></tr></thead>
+      <tbody><tr>${FC_STATS.map(k => `<td>${esc(dash(p.stats[k]))}</td>`).join("")}${FC_PSY.map(k => `<td class="fc-ld">${esc(dash(p.stats[k]))}</td>`).join("")}<td class="fc-xp">${esc(dash(o.xp))}</td></tr></tbody></table></div>` : "";
+  const wrow = w => !w[1] && !w[2] && !w[3] && !w[4] && !w[5] ? `<tr class="fc-multi"><td colspan="7">${esc(w[0])}</td></tr>`
+    : `<tr${/^- /.test(w[0]) ? ' class="fc-mode"' : ""}><td>${esc(w[0])}</td>${w.slice(1, 6).map(v => `<td>${esc(dash(v))}</td>`).join("")}<td>${(w[6] || []).length ? eqTraitsHtml(w[6]) : "-"}</td></tr>`;
+  const ws = p?.weapons || [];
+  const wpn = ws.length ? `<div class="fc-wrap"><table class="fc-wpn"><colgroup><col style="width:30%"><col style="width:7%"><col style="width:7%"><col style="width:7%"><col style="width:7%"><col style="width:6%"><col></colgroup>
+      <thead><tr><th>Weapon</th><th>SR</th><th>LR</th><th>Str</th><th>AP</th><th>L</th><th>Traits</th></tr></thead>
+      <tbody>${ws.map(wrow).join("")}</tbody></table></div>` : "";
+  const dd = (t, v) => v ? `<dt>${t}</dt><dd>${v}</dd>` : "";
+  const extra = dd("Wargear", (p?.wargear || []).map(esc).join(", ")) + dd("Skills", (p?.skills || []).length ? skillsHtml(p.skills) : "")
+    + dd("Special Rules", (p?.rules || []).map(esc).join(", ")) + dd("Lasting Injuries", o.lasting || "");
+  return `<article class="fcard${p?.stats ? "" : " fc-empty"}" aria-label="${esc(f.name)}: profile">
+    <div class="fc-cost"><b>${esc(cr)}</b><span>Credits</span></div>
+    <h3 class="fc-name">${esc(f.name)}</h3><p class="fc-sub">${esc(sub)}</p>
+    ${stats}${why ? `<p class="fc-why">${esc(why)}</p>` : ""}${wpn}
+    ${extra ? `<dl class="fc-extra">${extra}</dl>` : ""}
+    ${p?.date ? `<p class="fc-src">Munda Manager roster, ${esc(fmtDate(p.date))}</p>` : ""}
+  </article>`;
+}
+/* The three XP figures beside a card: Munda XP (typed in, with its date), XP logged since and what Munda should show. */
+function mundaBox(f, k) {
+  const cells = mundaCells(f, k).match(/<td[^>]*>[\s\S]*?<\/td>/g) || [];
+  const inner = c => c.replace(/^<td[^>]*>/, "").replace(/<\/td>$/, "");
+  return `<div class="fc-mx">${["Munda XP", "Since", "Should show"].map((t, i) => `<div><span class="muted">${t}</span><span class="num">${inner(cells[i] || "") || "–"}</span></div>`).join("")}</div>`;
+}
+
 function renderGangs(npc) {
   const c = career(), refs = fighterRefs(), all = gangList().filter(g => !!g.npc === npc && g.id !== ENV), key = npc ? "npcView" : "gangView";
   if (S[key] === undefined) { try { S[key] = localStorage.getItem(LS_KEY + (npc ? "-npc-view" : "-gang-view")) || "all"; } catch (e) { S[key] = "all"; } }
@@ -5976,12 +6127,33 @@ function renderGangs(npc) {
     ${all.map(g => `<button class="chip" data-act="gangView" data-id="${esc(g.id)}" aria-pressed="${view === g.id}">${gdot(g)}${esc(g.name)}</button>`).join("")}</div>`;
   const shown = view === "all" ? all : [S.gangs[view]];
   const thead = `<thead><tr><th>Fighter</th><th>Role</th><th>Status</th><th class="num">Battles</th><th class="num" title="XP on the last Munda Manager roster">Munda XP</th><th class="num" title="XP logged here after that roster">Since</th><th class="num" title="Munda XP plus XP since: what Munda Manager should show now">Should show</th><th class="num">OOA dealt</th><th class="num">Taken OOA</th><th>Lasting injuries</th><th>Note</th><th></th></tr></thead>`;
+  const NCOLS = (thead.match(/<th/g) || []).length;
   return `${nav}<div class="roster">${shown.map(g => {
+    /* A gang with sheets shows every fighter on its roster as a character card (the Graveyard keeps its table). */
+    const cards = (g.fighters || []).some(f => !inGraveyard(f) && fighterSheet(g, f));
     const row = f => {
       const k = c[f.id] || { battles: 0, xp: 0, ooa: 0, downed: 0, injuries: [], removed: [] };
       const lasting = lastingList(f, k, false);
       if (f.status === "captured") lasting.push({ name: "Captured", kind: "info", src: f.note || "Currently captured" });
       const used = k.battles > 0 || refs.has(f.id);
+      if (cards && !inGraveyard(f)) {
+        const m = mundaXpOf(f, k), sh = fighterSheet(g, f);
+        const xp = m.now ?? (m.snap !== undefined ? m.snap : sh?.stats ? (f.mundaXp ?? (f.role === "hired" || g.npc ? "-" : k.xp)) : "-");
+        const tags = lasting.map(x => `<span class="tag ${x.kind}" title="${esc(x.src || fmtDate(x.date))}">${esc(x.name)}</span>`).join("");
+        return `<tr class="fc-row${isBeast(f) ? " beast-row" : ""}"><td colspan="${NCOLS}"><div class="fc-line">${fighterCard(f, sh, { xp, lasting: tags ? `<div class="inj-list">${tags}</div>` : "" })}
+        <div class="fc-ctrl">
+          <label class="field">Name<input type="text" id="f-${f.id}-name" data-bind="f.${g.id}.${f.id}.name" value="${esc(f.name)}"></label>
+          ${(f.formerNames || []).length ? `<div class="muted" style="font-size:.76rem">Formerly ${f.formerNames.map(e => `${esc(e.name)} (until ${esc(fmtDate(e.until))})`).join(", ")}</div>` : ""}
+          <div class="toolbar" style="gap:8px;margin:0"><label class="field">Role<select id="f-${f.id}-role" data-bind="f.${g.id}.${f.id}.role">${opts(ROLE_OPTS(), roleVal(f))}</select></label>
+            <label class="field">Status<select id="f-${f.id}-status" data-bind="f.${g.id}.${f.id}.status">${opts(STATUSES, f.status)}</select></label></div>
+          ${isBeast(f) ? `<div>${beastOwnerPicker(g, f)}</div>` : ""}
+          ${(() => { const x = availability().now[f.id]; return x && !isGone(f) ? `<div class="avail-tag" title="${esc(availText(x))}">${resultTag(availText(x, true), availKind(x))}</div>` : ""; })()}
+          ${g.npc ? "" : mundaBox(f, k)}
+          <div class="muted fc-nums">Battles ${k.battles} · OOA dealt ${k.ooa} · Taken OOA ${k.downed}</div>
+          <textarea class="grow" rows="1" id="f-${f.id}-note" data-bind="f.${g.id}.${f.id}.note" placeholder="Note" aria-label="Note">${esc(f.note)}</textarea>
+          ${used ? "" : `<div><button class="ghost danger" data-act="delFighter" data-gang="${esc(g.id)}" data-id="${esc(f.id)}">Remove fighter</button></div>`}
+        </div></div></td></tr>`;
+      }
       return `<tr class="${isGone(f) ? "dead" : ""}${isBeast(f) ? " beast-row" : ""}">
         <td>${isBeast(f) ? `<span class="beast-mark" aria-hidden="true">↳</span>` : ""}<input type="text" id="f-${f.id}-name" data-bind="f.${g.id}.${f.id}.name" value="${esc(f.name)}" aria-label="Name">${(f.formerNames || []).length ? `<div class="muted" style="font-size:.76rem;margin-top:2px">Formerly ${f.formerNames.map(e => `${esc(e.name)} (until ${esc(fmtDate(e.until))})`).join(", ")}</div>` : ""}${f.type ? `<div class="muted" style="font-size:.76rem;margin-top:2px">${esc(f.type)}</div>` : ""}</td>
         <td><select id="f-${f.id}-role" data-bind="f.${g.id}.${f.id}.role" aria-label="Role">${opts(ROLE_OPTS(), roleVal(f))}</select>${isBeast(f) ? beastOwnerPicker(g, f) : ""}</td>
@@ -6007,7 +6179,7 @@ function renderGangs(npc) {
         <label class="check" style="padding-bottom:6px" title="NPC sides are listed on the NPCs tab and don't gain XP"><input type="checkbox" id="g-${g.id}-npc" data-bind="g.${g.id}.npc"${g.npc ? " checked" : ""}> NPC side (no XP)</label>
       </div>
       <div class="muted" style="font-size:.82rem">${esc(g.type || "")}${heldBy(g.id).length ? ` · holds ${esc(heldBy(g.id).map(t => t.name).join(", "))}` : ""}${g.munda ? ` · Munda Manager: rating ${g.rating}, rep ${g.rep}, ${g.credits} credits · <a href="https://www.mundamanager.com/gang/${esc(g.munda)}" target="_blank" rel="noopener">Open gang</a>` : ""}</div>
-      <div class="table-wrap"><table class="ftable">${thead}
+      <div class="table-wrap"><table class="ftable${cards ? " fc-table" : ""}">${cards ? "" : thead}
       ${trs}</table></div>
       <div class="toolbar"><input type="text" id="add-${g.id}" aria-label="New fighter name" placeholder="New fighter name" data-enter="addFighter" data-gang="${esc(g.id)}" style="flex:0 1 220px">${fighterTypePicker(g)}<select id="addrole-${g.id}" aria-label="Role">${opts(ROLE_OPTS(), "ganger")}</select><button data-act="addFighter" data-gang="${esc(g.id)}">Add fighter</button></div>
     </section>
@@ -6131,16 +6303,25 @@ function traitTipHtml(tr) {
   return `<div class="eq-tip-name">${esc(tr.text)}</div><div class="eq-tip-sub">Weapon trait${t.param ? ` · ${esc(t.name)} (${esc(t.param)})` : ""}</div>
     ${t.rules.map(p => `<p>${esc(p)}</p>`).join("")}${t.list ? `<ul>${t.list.map(li => `<li>${esc(li)}</li>`).join("")}</ul>` : ""}${x}`;
 }
+/* A skill's hover card: the same pop-up as weapon traits, with the skill's set, who may take it, its rules, actions and weapon. */
+function skillTipHtml(sk) {
+  const acts = (sk.actions || []).map(a => `<p class="eq-tip-act"><strong>${esc(a.name)} (${esc(a.type)}):</strong> ${esc(a.text)}</p>`).join("");
+  const w = sk.weapon ? `<table class="eq-tip-tab"><thead><tr><th>Weapon</th><th>SR</th><th>LR</th><th>Str</th><th>AP</th><th>L</th><th>Traits</th></tr></thead><tbody><tr><th scope="row">${esc(sk.weapon.name)}</th><td>${esc(sk.weapon.sr)}</td><td>${esc(sk.weapon.lr)}</td><td>${esc(sk.weapon.str)}</td><td>${esc(sk.weapon.ap)}</td><td>${esc(sk.weapon.l)}</td><td class="tr">${esc(sk.weapon.traits)}</td></tr></tbody></table>` : "";
+  return `<div class="eq-tip-name">${esc(sk.name)}</div><div class="eq-tip-sub">${sk.setName ? `${esc(sk.setName)} skill` : "Skill"} · ${esc(sk.who)}</div>${sk.rules.map(p => `<p>${esc(p)}</p>`).join("")}${acts}${w}`;
+}
+/* Skill names that open their hover card; names not in the Skills list stay plain text. */
+const skillsHtml = names => names.map(n => skill(n) ? `<span class="eq-skill" tabindex="0" data-skill="${esc(n)}">${esc(n)}</span>` : esc(n)).join(", ");
 function eqTipShow(el) {
-  const tr = el.dataset.trait ? traitOf(el.dataset.trait) : null, it = tr ? null : eqItem(el.dataset.tip); if (!tr && !it) return;
+  const sk = el.dataset.skill ? skill(el.dataset.skill) : null;
+  const tr = !sk && el.dataset.trait ? traitOf(el.dataset.trait) : null, it = sk || tr ? null : eqItem(el.dataset.tip); if (!sk && !tr && !it) return;
   let tip = $("#eq-tip"); if (!tip) { tip = document.createElement("div"); tip.id = "eq-tip"; tip.setAttribute("role", "tooltip"); document.body.append(tip); }
-  tip.innerHTML = tr ? traitTipHtml(tr) : eqTipHtml(it, el.textContent, !!el.dataset.lite); tip.classList.toggle("is-trait", !!tr); tip.hidden = false; el.setAttribute("aria-describedby", "eq-tip");
+  tip.innerHTML = sk ? skillTipHtml(sk) : tr ? traitTipHtml(tr) : eqTipHtml(it, el.textContent, !!el.dataset.lite); tip.classList.toggle("is-trait", !!(tr || sk)); tip.hidden = false; el.setAttribute("aria-describedby", "eq-tip");
   const r = el.getBoundingClientRect(), w = tip.offsetWidth, h = tip.offsetHeight;
   const left = Math.max(8, Math.min(r.left, innerWidth - w - 8)), below = r.bottom + 6 + h <= innerHeight - 8;
   tip.style.left = left + "px"; tip.style.top = (below ? r.bottom + 6 : Math.max(8, r.top - h - 6)) + "px";
 }
 function eqTipHide(el) { const tip = $("#eq-tip"); if (tip) tip.hidden = true; el?.removeAttribute?.("aria-describedby"); }
-const TIP_SEL = ".eq-has[data-tip], .eq-trait[data-trait], .eq-trf-chips .chip[data-trait]";
+const TIP_SEL = ".eq-has[data-tip], .eq-trait[data-trait], .eq-trf-chips .chip[data-trait], .eq-skill[data-skill]";
 document.addEventListener("mouseover", ev => { const el = ev.target.closest?.(TIP_SEL); if (el) eqTipShow(el); });
 document.addEventListener("mouseout", ev => { const el = ev.target.closest?.(TIP_SEL); if (el && !el.contains(ev.relatedTarget)) eqTipHide(el); });
 document.addEventListener("focusin", ev => { if (ev.target.matches?.(TIP_SEL)) eqTipShow(ev.target); });
@@ -6790,6 +6971,7 @@ function setBound(el) {
     if (parts[2] === "npc") setTimeout(() => toast(`${g.name} moved to ${val ? "the NPCs tab" : "Gangs & fighters"}`), 0);
     return el.type === "checkbox" || el.type === "color" ? "rerender" : "strip"; }
   if (scope === "f") { const g = S.gangs[parts[1]]; const f = g.fighters.find(x => x.id === parts[2]); const was = f[parts[3]]; if (parts[3] === "role") setRole(f, val); else f[parts[3]] = val;
+    if (parts[3] === "name") { const cn = el.closest(".fc-line")?.querySelector(".fc-name"); if (cn) cn.textContent = val; }
     if (parts[3] === "status" && was !== val) { reindex(); refreshRosterOut(); } save("gangs", g.id);
     if (parts[3] === "role" && !g.npc && (val === "champion" || val === "leader") && was !== val) setTimeout(() => toast(`New ${val === "leader" ? "Leader: roll 2 Gang Tactics" : "Champion: roll 1 Gang Tactic"} below`), 50); return el.tagName === "SELECT" ? "rerender" : "none"; }
 }
@@ -7765,7 +7947,7 @@ function reportTextInner(b) {
 }
 
 /* Build date: stamped automatically each time the laptop file is built (build_standalone.py). */
-const APP_BUILD = "2026-12-19";
+const APP_BUILD = "2026-12-30";
 $("#build-tag").textContent = "Version " + fmtDate(APP_BUILD);
 preloadLogos();
 boot();

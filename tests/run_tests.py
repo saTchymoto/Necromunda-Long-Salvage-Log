@@ -828,7 +828,7 @@ def t_panels_keyboard():
         if pg.evaluate(focused) != btn[1:]: out.append(f'{label}: focus went to {pg.evaluate(focused)!r}, not back to its button')
     # backup compare: Escape is Cancel; Apply puts focus back too
     bk = copy.deepcopy(DATA); bk['app'] = 'long-salvage-log'; bk['version'] = 1; bk['saved'] = '2026-11-20T10:00:00Z'
-    bk['gangs']['kyn']['credits'] = 999; bk['gangs']['kyn']['updated'] = '2099-01-01T00:00:00Z'
+    bk['gangs']['kyn']['player'] = 'Someone else'; bk['gangs']['kyn']['updated'] = '2099-01-01T00:00:00Z'
     path = '/tmp/kb-backup.json'; open(path, 'w').write(json.dumps(bk))
     for how in ('Escape', 'apply'):
         # Enter on Load backup must ask for the file picker; the file is then handed to it directly (headless Chromium
@@ -3723,7 +3723,103 @@ def t_rules_advance():
     out += pg.errors; close(pg)
     return out
 
-TESTS = {'syntax': t_syntax, 'rules-advance': t_rules_advance, 'pc-recruits': t_pc_recruits, 'pc-trips': t_pc_trips, 'pc-once': t_pc_once, 'eq-filters': t_eq_filters, 'sidejob-notdone': t_sidejob_notdone, 'report-prio-rounds': t_report_prio_rounds, 'test-actions': t_test_actions, 'rewards-part': t_rewards_part, 'prio-last': t_prio_last, 'equipment': t_equipment, 'every-view': t_every_view, 'injection': t_injection,
+def t_npc_card():
+    """NPCs tab: an NPC fighter whose type has a stat profile (the Corpse Horror) is shown as a Munda Manager style character
+    card in place of its table row (stat line with the terracotta Ld-Int block, weapon table, Skills and Special Rules), with
+    skill and trait hover cards; name, role, status and note stay editable beside it; player gangs keep their rows."""
+    import copy
+    out = []
+    data = copy.deepcopy(DATA)
+    data['gangs']['g-mon'] = {'id': 'g-mon', 'name': 'Monsters', 'short': 'Monsters', 'npc': True, 'color': '#556b2f', 'type': 'NPC', 'player': '-', 'order': 9,
+                              'fighters': [{'id': 'g-mon-ch', 'name': 'The Corpse Horror', 'type': 'Corpse Horror', 'role': 'brute', 'status': 'active', 'note': ''}]}
+    pg = page('local', data=data)
+    pg.click('[data-tab="npcs"]'); pg.wait_for_timeout(200)
+    pg.click('[data-act="gangView"][data-id="g-mon"]'); pg.wait_for_timeout(200)
+    c = pg.query_selector('#view .fcard')
+    if not c: out.append('no character card'); close(pg); return out
+    got = pg.evaluate("""() => { const c = document.querySelector('#view .fcard'), cs = e => getComputedStyle(e);
+      return { name: c.querySelector('.fc-name').textContent, sub: c.querySelector('.fc-sub').textContent,
+        td: [...c.querySelectorAll('.fc-stats td')].map(e => e.textContent), ld: cs(c.querySelector('td.fc-ld')).backgroundColor,
+        wpn: [...c.querySelectorAll('.fc-wpn tbody td')].map(e => e.textContent), trait: !!c.querySelector('.fc-wpn .eq-trait[data-trait="Melee"]'),
+        skills: [...c.querySelectorAll('.fc-extra .eq-skill')].map(e => e.dataset.skill), head: !!c.closest('table.ftable').querySelector(':scope > thead') }; }""")
+    want = {'name': 'The Corpse Horror', 'sub': 'Corpse Horror (Brute)', 'td': ['4"', '4+', '6+', '7', '6', '8', '3', '4', '4+', '12', '8', '10', '12', '-'],
+            'ld': 'rgb(227, 203, 194)', 'wpn': ['Monstrous appendages', 'E', '-', 'S', '-3', '2', 'Melee'], 'trait': True, 'skills': ['Nerves of Steel', 'Spring Up'], 'head': False}
+    for k, v in want.items():
+        if got.get(k) != v: out.append(f'{k}: {got.get(k)!r} (want {v!r})')
+    pg.hover('#view .fcard .eq-skill[data-skill="Spring Up"]'); pg.wait_for_timeout(250)
+    if pg.evaluate("() => document.querySelector('#eq-tip .eq-tip-name')?.textContent") != 'Spring Up': out.append('no skill hover card')
+    for sel in ('#f-g-mon-ch-name', '#f-g-mon-ch-role', '#f-g-mon-ch-status', '#f-g-mon-ch-note'):
+        if not pg.query_selector('#view .fc-ctrl ' + sel): out.append(f'{sel} missing beside the card')
+    pg.fill('#f-g-mon-ch-name', 'Old Rotgut'); pg.press('#f-g-mon-ch-name', 'Tab'); pg.wait_for_timeout(300)
+    if pg.evaluate("() => document.querySelector('#view .fcard .fc-name')?.textContent") != 'Old Rotgut': out.append('card name does not follow a rename')
+    pg.click('[data-act="gangView"][data-id="escher"]'); pg.wait_for_timeout(200)
+    if pg.query_selector('#view .fcard') or not pg.query_selector('#view table.ftable thead'): out.append('an NPC side with no profiles lost its table')
+    pg.set_viewport_size({'width': 390, 'height': 800}); pg.click('[data-tab="npcs"]'); pg.wait_for_timeout(300)
+    if pg.evaluate('document.documentElement.scrollWidth') > 390: out.append('overflows a phone')
+    out += pg.errors; close(pg)
+    return out
+
+
+
+def t_munda_sheets():
+    """30 Dec 2026 Munda Manager rosters: every fighter gets a full sheet (profile, weapons, wargear, skills, rules) shown as a
+    character card on Gangs & fighters, with Munda XP dated the gang's Last Updated day, roster injuries, and the gangs' rating,
+    reputation, credits and wealth. Fighters missing from the log are added; dead ones and placeholder entries are left out."""
+    out = []
+    pg = page('claude')
+    got = pg.evaluate("""() => { const F = (g, n) => S.gangs[g].fighters.find(f => f.name === n), ids = g => S.gangs[g].fighters.map(f => f.name);
+      const h = F('kyn', 'Hypertrophus'), lg = F('kyn', 'Le Graise'), th = F('delaque', "Run'N'Gun Thomson");
+      return { kyn: [S.gangs.kyn.rosterSynced, S.gangs.kyn.rating, S.gangs.kyn.rep, S.gangs.kyn.credits, S.gangs.kyn.wealth],
+        h: [h.sheet.stats.WS, h.sheet.stats.BS, h.sheet.credits, h.sheet.weapons[0][0], h.sheet.weapons[0][6], h.sheet.wargear, h.sheet.skills, h.mundaXp, h.mundaDate, h.injuries],
+        lg: [!!lg.sheet.recovery, lg.sheet.stats, lg.mundaXp, lg.mundaDate], th: th.injuries,
+        rup: !!F('gsc', 'Rupturis').sheet, bil: ids('kyn').includes('BILKLUMP'),
+        added: [['fangs', 'Miriam'], ['fangs', 'Cargo-Hoover X286'], ['gsc', 'Esuriens'], ['gsc', 'Seismos']].map(([g, n]) => { const f = F(g, n); return f && [f.role, f.type, f.mundaXp]; }),
+        order: ids('gsc').indexOf('Seismos') === ids('gsc').indexOf('Esuriens') + 1,
+        veh: F('delaque', 'The ShoptyQuick - Ft. Senior').sheet, applied: (S.territories._meta.applied || []).includes('2026-12-30-munda-rosters') }; }""")
+    if got['kyn'] != ['2026-12-30', 1660, 3, 175, 1835]: out.append(f"Kyn gang numbers {got['kyn']}")
+    if got['h'] != ['4+', '2+', '205', 'Ironhead heavy stubber', ['Heavy', 'Rapid Fire (2)', 'Reliable'], ['Las-projector'], ['Bulging Biceps', 'Inspiring'], 44, '2026-12-18', ['Bitter Enmity (Sand Fish Cult)']]: out.append(f"Hypertrophus {got['h']}")
+    if got['lg'][0] is not True or got['lg'][1] is not None or got['lg'][3] == '2026-12-18': out.append(f"Le Graise (in Recovery) {got['lg']}")
+    if got['th'] != ['Hobbled', 'Bitter Enmity (Voice of the Star Father)']: out.append(f"Thomson injuries {got['th']}")
+    if got['rup']: out.append('dead Rupturis got a sheet')
+    if got['bil']: out.append('placeholder BILKLUMP was added')
+    if got['added'] != [['champion', 'Archeotek (Champion, Loner)', 49], ['crew', 'Guild of Coin Ridgehauler (Wheeled)', 13], ['hired', 'Slopper (Hanger-on, Support)', 13], ['champion', 'Hybrid Acolyte (Champion)', 39]]: out.append(f"added {got['added']}")
+    if not got['order']: out.append('new fighters not in roster order')
+    if not got['veh'] or not got['veh'].get('noProfile') or got['veh']['weapons'][0][0] != 'Archeotech pistol': out.append(f"vehicle placeholder sheet {got['veh']}")
+    if not got['applied']: out.append('patch not recorded as applied')
+    pg.click('[data-tab="gangs"]'); pg.wait_for_timeout(200)
+    pg.click('[data-act="gangView"][data-id="gsc"]'); pg.wait_for_timeout(300)
+    ui = pg.evaluate("""() => { const card = n => [...document.querySelectorAll('#view .fcard')].find(c => c.querySelector('.fc-name').textContent === n);
+      const r = card('Renascor'), live = S.gangs.gsc.fighters.filter(f => !inGraveyard(f)).length;
+      return { cards: document.querySelectorAll('#view .gang-cards > section.block:first-child .fcard').length, live,
+        stats: [...r.querySelectorAll('.fc-stats td')].map(e => e.textContent), cr: r.querySelector('.fc-cost b').textContent,
+        rend: !!r.querySelector('.fc-wpn .eq-trait[data-trait="Rending (6+)"]'), dl: [...r.querySelectorAll('.fc-extra dt')].map(e => e.textContent),
+        inj: [...r.querySelectorAll('.fc-extra .tag')].map(e => e.textContent), mx: document.querySelector('#mx-gsc-gofftrug')?.value,
+        multi: [...card('Araneum').querySelectorAll('.fc-wpn tbody tr')].map(t => t.className + ':' + t.cells[0].textContent),
+        gy: !!document.querySelector('#view .graveyard table.ftable thead') }; }""")
+    if ui['cards'] != ui['live']: out.append(f"{ui['cards']} cards for {ui['live']} fighters")
+    if ui['stats'] != ['5"', '3+', '2+', '4', '3', '3', '4', '2', '5+', '9', '8', '8', '7', '72']: out.append(f"Renascor stat line {ui['stats']}")
+    if ui['cr'] != '460': out.append(f"credits {ui['cr']}")
+    if not ui['rend']: out.append('no trait hover card on the weapon')
+    if ui['dl'] != ['Wargear', 'Skills', 'Special Rules', 'Lasting Injuries']: out.append(f"card rows {ui['dl']}")
+    if ui['inj'] != ['Horrid Scars']: out.append(f"card injuries {ui['inj']}")
+    if ui['mx'] != '72': out.append(f"Munda XP box {ui['mx']}")
+    if ui['multi'][:3] != ['fc-multi:Shotgun', 'fc-mode:- scatter ammo', 'fc-mode:- solid ammo']: out.append(f"multi-profile weapon {ui['multi']}")
+    if not ui['gy']: out.append('Graveyard lost its table')
+    pg.hover('#view .fcard .eq-skill[data-skill="Inspiring"]'); pg.wait_for_timeout(250)
+    if pg.evaluate("() => document.querySelector('#eq-tip .eq-tip-name')?.textContent") != 'Inspiring': out.append('no skill hover card')
+    pg.click('[data-act="gangView"][data-id="kyn"]'); pg.wait_for_timeout(300)
+    why = pg.evaluate("() => [...document.querySelectorAll('#view .fcard')].map(c => [c.querySelector('.fc-name').textContent, c.querySelector('.fc-why')?.textContent || ''])")
+    w = dict(why)
+    if 'In Recovery' not in w.get('Le Graise', ''): out.append(f"Le Graise card {w.get('Le Graise')!r}")
+    if "isn't on the last Munda Manager roster" not in w.get('Crew', ''): out.append(f"Crew card {w.get('Crew')!r}")
+    pg.fill('#f-kyn-hypertrophus-name', 'Hyper'); pg.press('#f-kyn-hypertrophus-name', 'Tab'); pg.wait_for_timeout(300)
+    if 'Hyper' not in pg.evaluate("() => [...document.querySelectorAll('#view .fcard .fc-name')].map(e => e.textContent)"): out.append('card name does not follow a rename')
+    pg.set_viewport_size({'width': 390, 'height': 800}); pg.wait_for_timeout(300)
+    if pg.evaluate('document.documentElement.scrollWidth') > 390: out.append('overflows a phone')
+    out += pg.errors; close(pg)
+    return out
+
+TESTS = {'syntax': t_syntax, 'munda-sheets': t_munda_sheets, 'npc-card': t_npc_card, 'rules-advance': t_rules_advance, 'pc-recruits': t_pc_recruits, 'pc-trips': t_pc_trips, 'pc-once': t_pc_once, 'eq-filters': t_eq_filters, 'sidejob-notdone': t_sidejob_notdone, 'report-prio-rounds': t_report_prio_rounds, 'test-actions': t_test_actions, 'rewards-part': t_rewards_part, 'prio-last': t_prio_last, 'equipment': t_equipment, 'every-view': t_every_view, 'injection': t_injection,
          'typing-during-save': t_typing_during_save, 'two-editors': t_two_editors, 'critical-injury': t_critical_injury,
          'map-setup': t_map_setup, 'missing-gang': t_missing_gang, 'log-record-purchases': t_log_record_purchases, 'laptop-build': t_laptop_build,
          'change-back': t_change_back, 'restore-point': t_restore_point, 'munda-same-day': t_munda_same_day,
