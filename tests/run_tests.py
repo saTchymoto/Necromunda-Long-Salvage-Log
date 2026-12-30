@@ -3830,10 +3830,11 @@ def t_card_hovers():
     pg.click('[data-act="gangView"][data-id="gsc"]'); pg.wait_for_timeout(300)
     got = pg.evaluate("""() => { const rows = [...document.querySelectorAll('#view tr.fc-row')], a = rows[0].querySelector('.fcard'), b = rows[1].querySelector('.fcard');
       const ra = a.getBoundingClientRect(), rb = b.getBoundingClientRect(), ln = getComputedStyle(b, '::before'), inj = a.querySelector('.fc-inj'), cs = getComputedStyle(inj);
-      return { left: [ra.left, rb.left], gap: rb.top - ra.bottom, line: [ln.borderLeftStyle, parseFloat(ln.height)], t: b.querySelector('.fc-name').textContent,
+      return { left: [ra.left, rb.left], gap: rb.top - ra.bottom, line: [ln.borderLeftStyle, parseFloat(ln.height)], mid: rb.left + 1.6 + parseFloat(ln.left) + 1.5 - (rb.left + rb.width / 2), widths: [ra.width, rb.width], t: b.querySelector('.fc-name').textContent,
         inj: [inj.textContent, cs.color, cs.borderTopStyle, inj.closest('dd').getBoundingClientRect().top - inj.closest('dd').previousElementSibling.getBoundingClientRect().top] }; }""")
     if abs(got['left'][0] - got['left'][1]) > 0.5: out.append(f"beast card not under its owner {got['left']}")
     if got['line'][0] != 'solid' or abs(got['line'][1] - got['gap']) > 1.5: out.append(f"no solid line joining the cards {got['line']} gap {got['gap']}")
+    if abs(got['mid']) > 2 or abs(got['widths'][0] - got['widths'][1]) > 0.5: out.append(f"joining line not in the middle of the cards ({got['mid']:.1f}px off, widths {got['widths']})")
     if got['t'] != 'Renmiliar (Owner: Renascor)': out.append(f"beast title {got['t']!r}")
     if got['inj'][:3] != ['Horrid Scars', 'rgb(179, 53, 42)', 'none'] or abs(got['inj'][3]) > 1: out.append(f"lasting injury style {got['inj']}")
     def tip(sel):
