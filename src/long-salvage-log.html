@@ -902,6 +902,7 @@ td.total { font-weight: 600; color: var(--ok); }
 .ftable tbody.fpair > tr.fc-row.beast-row > td { padding-top: 22px; }
 .ftable tr.fc-row.beast-row > td:first-child { padding-left: 8px; }
 .ftable tr.fc-row.beast-row .fcard::before { content: ""; position: absolute; left: 46px; top: -23.6px; height: 22px; border-left: 3px solid #000; }
+.eq-restr-line { margin: -2px 0 0; font-size: .82rem; font-style: italic; }
 .fcard .fc-owner { font-size: 14px; font-weight: 500; color: #444; }
 .fcard .fc-gear, .fcard .fc-rule, .fcard .fc-inj { text-decoration: underline dotted; text-underline-offset: 2px; cursor: help; }
 .fcard .fc-inj { color: #b3352a; font-weight: 600; }
@@ -6449,8 +6450,8 @@ function eqGroup(g, ctx, secId) {
   const price = (c, t) => `${c === "-" || c == null ? "" : `<span class="tag ok">${esc(String(c))}${typeof c === "number" ? " credits" : ""}</span>`}${t === "E" ? `<span class="tag perm">Exclusive</span>` : t === "-" || t == null ? "" : `<span class="tag info">TP ${esc(String(t))}</span>`}`;
   return `<div class="eq-group" data-eqgroup${gid}>${g.title && g.title !== "Core Trading Post" && g.title !== "Exclusive" ? `<h3>${esc(g.title)}</h3>` : ""}
     <div class="eq-gear">${its.map(it => `<div class="eq-item${(it.rules || []).join(" ").length > 700 ? " wide" : ""}" data-q="${eqQ(it)}">
-      <div class="eq-item-head"><strong title="${esc(eqWhere(it))}">${esc(eqName(it))}</strong>${it.restriction ? ` <span class="muted eq-restr">(${esc(it.restriction)})</span>` : ""}${ctx === "ref" ? price(it.exclusiveCredits ?? "-", "E") : price(it.tradingPost?.credits, it.tradingPost?.tp)}</div>
-      ${(it.rules || []).map(r => `<p>${esc(r)}</p>`).join("")}
+      <div class="eq-item-head"><strong title="${esc(eqWhere(it))}">${esc(eqName(it))}</strong>${ctx === "ref" ? price(it.exclusiveCredits ?? "-", "E") : price(it.tradingPost?.credits, it.tradingPost?.tp)}</div>
+      ${it.restriction ? `<p class="muted eq-restr-line">${esc(it.restriction)}</p>` : ""}${(it.rules || []).map(r => `<p>${esc(r)}</p>`).join("")}
       ${(it.variants || []).map(v => `<div class="eq-variant"><div class="eq-item-head"><span>${esc(v.name)}</span>${price(v.credits, v.tp)}</div>${v.rules.map(r => `<p>${esc(r)}</p>`).join("")}</div>`).join("")}
     </div>`).join("")}</div></div>`;
 }

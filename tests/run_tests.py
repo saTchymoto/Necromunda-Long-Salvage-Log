@@ -3878,9 +3878,9 @@ def t_card_hovers():
     if "within the weapon's Short Range" not in t: out.append(f'Las-projector hover {t[:80]!r}')
     pg.click('[data-tab="equipment"]'); pg.wait_for_timeout(300); pg.click('[data-act=eqView][data-id=tp]'); pg.wait_for_timeout(300)
     acc = pg.evaluate("""() => { const s = document.querySelector('#eq-accessories'); return s && { src: s.querySelector('.rule-src')?.textContent, rule: s.querySelector('.eq-rule')?.textContent,
-      items: [...s.querySelectorAll('.eq-item')].map(i => i.querySelector('.eq-item-head').textContent.replace(/\\s+/g, ' ').trim()), jump: !!document.querySelector('.eq-jtab [data-id=eq-accessories]') }; }""")
-    want = ['Focusing crystal (Las Weapons Only)25 creditsTP 1', 'Hotshot las pack (Las Weapons Only)25 creditsTP 1', 'Infra-sight10 creditsTP 0', 'Las-projector20 creditsTP 1', 'Mono-sight20 creditsTP 0', 'Suspensors (Weapons Marked With * Only)40 creditsTP 0', 'Telescopic sight20 creditsTP 1']
-    if not acc or acc['src'] != 'Core Rulebook (2026), p161' or acc['rule'] != 'Each weapon may only have one weapon accessory attached.' or acc['items'] != want or not acc['jump']: out.append(f'Trading Post accessories {acc}')
+      items: [...s.querySelectorAll('.eq-item')].map(i => i.querySelector('.eq-item-head').textContent.replace(/\\s+/g, ' ').trim()), restr: [...s.querySelectorAll('.eq-restr-line')].map(e => e.textContent), jump: !!document.querySelector('.eq-jtab [data-id=eq-accessories]') }; }""")
+    want = ['Focusing crystal25 creditsTP 1', 'Hotshot las pack25 creditsTP 1', 'Infra-sight10 creditsTP 0', 'Las-projector20 creditsTP 1', 'Mono-sight20 creditsTP 0', 'Suspensors40 creditsTP 0', 'Telescopic sight20 creditsTP 1']
+    if not acc or acc['src'] != 'Core Rulebook (2026), p161' or acc['rule'] != 'Each weapon may only have one weapon accessory attached.' or acc['items'] != want or acc['restr'] != ['Las Weapons Only', 'Las Weapons Only', 'Weapons Marked With * Only'] or not acc['jump']: out.append(f'Trading Post accessories {acc}')
     if not pg.evaluate("() => buyOptions('fangs', 'tp').some(o => o.item === 'focusing-crystal' && o.credits === 25 && o.tp === 1)"): out.append('accessories not buyable at the Trading Post')
     il = pg.evaluate("() => { const fs = S.gangs.fangs.fighters, i = fs.find(f => f.name === 'Ilse'); return [i.vehicle, i.type, i.sheet?.stats?.T, i.mundaXp, fs.some(f => f.name === 'Cargo-Hoover X286')]; }")
     if il != ['Cargo-Hoover X286', 'Guild of Coin Ridgehauler (Wheeled)', '8', 13, False]: out.append(f'Ilse {il}')
