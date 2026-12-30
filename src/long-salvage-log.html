@@ -893,15 +893,19 @@ td.total { font-weight: 600; color: var(--ok); }
 .fcard .fc-why { margin: 30px 0 0; color: #555; font-style: italic; }
 .fcard.fc-empty { min-height: 0; }
 .fcard .fc-src { margin: 8px 0 0; font-size: 10.5px; color: #666; }
-.fcard .inj-list { display: inline-flex; flex-wrap: wrap; gap: 4px; }
-.fcard .inj-list .tag { font-family: Inter, var(--font-body); font-size: 11px; letter-spacing: 0; padding: 1px 6px; }
-/* The card is always white, so its tags keep the light theme's colours in dark mode too. */
-.fcard .tag.ooa { color: #b3352a; } .fcard .tag.si { color: #8f5405; } .fcard .tag.ok { color: #23663d; } .fcard .tag.info { color: #2c64a0; } .fcard .tag.perm { color: #7a3fa8; }
 .fc-mx { display: flex; gap: 14px; flex-wrap: wrap; align-items: flex-start; font-size: .82rem; }
 .fc-mx > div { display: grid; gap: 2px; justify-items: start; }
 .fc-mx .mx-in { width: 4.2rem; }
 .ftable.fc-table { min-width: 0; }
-.ftable tr.fc-row.beast-row > td { padding-left: 34px; }
+/* A beast's card sits right under its owner's, joined to it by a solid line. */
+.ftable tbody.fpair > tr.fc-row:not(:last-child) > td { border-bottom: 0; padding-bottom: 0; }
+.ftable tbody.fpair > tr.fc-row.beast-row > td { padding-top: 22px; }
+.ftable tr.fc-row.beast-row > td:first-child { padding-left: 8px; }
+.ftable tr.fc-row.beast-row .fcard::before { content: ""; position: absolute; left: 46px; top: -23.6px; height: 22px; border-left: 3px solid #000; }
+.fcard .fc-owner { font-size: 14px; font-weight: 500; color: #444; }
+.fcard .fc-gear, .fcard .fc-rule, .fcard .fc-inj { text-decoration: underline dotted; text-underline-offset: 2px; cursor: help; }
+.fcard .fc-inj { color: #b3352a; font-weight: 600; }
+.eq-tip-how { font-size: .86em; }
 .fc-ctrl .fc-nums { font-size: .82rem; }
 .ftable tr.fc-row > td { padding: 10px 8px; }
 .ftable tr.fc-row.dead .fc-name { text-decoration: line-through; }
@@ -1512,6 +1516,17 @@ const ROSTER_PATCHES = [
   /* Munda Manager rosters of 30 Dec 2026: every fighter's full sheet (profile, weapons, wargear, skills, special rules), Munda XP,
      roster injuries and the gangs' rating, reputation, credits and wealth. New fighters on the rosters are added. */
   { id: "2026-12-30-munda-rosters", run: () => syncMundaRosters(MUNDA_ROSTERS_1230, "2026-12-30") },
+  /* Ilse is the crew of the Fangs' Cargo-Hoover X286 (30 Dec 2026): she takes its sheet, and the Cargo-Hoover added from the
+     roster is removed if nothing in the log uses it yet. */
+  { id: "2026-12-30-ilse-cargo-hoover", run() {
+    const g = S.gangs.fangs, fs = g?.fighters || [], ilse = fs.find(f => f.id === "fangs-ilse") || fs.find(f => /^ilse$/i.test(String(f.name).trim())); if (!ilse) return;
+    const ch = fs.find(f => f !== ilse && /^cargo-hoover x286$/i.test(String(f.name).trim()));
+    const r = MUNDA_ROSTERS_1230.fangs.fighters.find(x => x.n === "Cargo-Hoover X286");
+    ilse.vehicle = "Cargo-Hoover X286"; ilse.type = r.t;
+    if (ch) { for (const k of ["sheet", "mundaXp", "mundaDate", "mundaAt", "mundaCheck", "injuries"]) if (ch[k] !== undefined) ilse[k] = ch[k]; }
+    if (ch && !fighterRefs().has(ch.id)) g.fighters = fs.filter(f => f !== ch);
+    reindex();
+  } },
   /* Beasts' owners were written in their notes ("Owned by Renascor", "Rides with Crew on Scout Trike…") (14 Nov 2026): set the owner.
      A note that only said who owns it is cleared; a note with more in it is kept. */
   { id: "2026-11-14-beast-owners", run() {
@@ -5935,7 +5950,7 @@ function career(skipId) {
       for (const v of pcViews(b)) {
       for (const [id, x] of Object.entries(pcXp(v))) { row(id).xp += x; row(id).xpLog.push([b.date || "", x, idTime(b.id)]); }
       for (const a of v.actions || []) {
-        if (a.kind === "medical" && a.target) { const r = medResult(a); if (r?.inj) row(a.target).injuries.push({ name: r.inj[2], kind: r.inj[3], date: b.date }); }
+        if (a.kind === "medical" && a.target) { const r = medResult(a); if (r?.inj) row(a.target).injuries.push({ name: r.inj[2], kind: r.inj[3], date: b.date, battle: b.id, med: a.d6, effect: r.inj[4] }); }
         const who = a.kind === "bionics" ? a.target : a.kind === "chop" ? a.fighter : null;
         if (who) row(who).removed.push(...(a.remove || []));
       }
@@ -5946,8 +5961,8 @@ function career(skipId) {
     for (const r of Object.values(battleXp(b))) { row(r.id).xp += r.total; if (r.total) row(r.id).xpLog.push([b.date || "", r.total, idTime(b.id)]); }
     /* Out of Action or Wrecked: whoever took the action dealt it (not for a fall: the faller is the one who went down). */
     for (const e of b.events || []) { if (!isDown(e)) continue; const v = injVictim(e); if (e.by && !isFall(e)) row(e.by).ooa++; if (v) row(v).downed++; }
-    for (const i of b.injuries || []) { const r = injuryResult(i, b); if (r && i.victim) row(i.victim).injuries.push({ name: r[2], kind: r[3], date: b.date });
-      const m = r?.[2] === "Critical Injury" && !isConflict(b) && medResult(injMed(i)); if (m?.inj && i.victim) row(i.victim).injuries.push({ name: m.inj[2], kind: m.inj[3], date: b.date }); }
+    for (const i of b.injuries || []) { const r = injuryResult(i, b); if (r && i.victim) row(i.victim).injuries.push({ name: r[2], kind: r[3], date: b.date, battle: b.id, cause: i.cause, roll: i.roll, effect: r[4] });
+      const m = r?.[2] === "Critical Injury" && !isConflict(b) && medResult(injMed(i)); if (m?.inj && i.victim) row(i.victim).injuries.push({ name: m.inj[2], kind: m.inj[3], date: b.date, battle: b.id, med: injMed(i)?.d6, effect: m.inj[4] }); }
   }
   return c;
 }
@@ -6072,7 +6087,9 @@ const FC_STATS = ["M", "WS", "BS", "S", "T", "W", "I", "A", "Sv"], FC_PSY = ["Ld
    o.lasting: the fighter's lasting injuries as tags. Without a profile the card says why. */
 function fighterCard(f, p, o = {}) {
   /* Munda Manager types already say the role ("Phantom (Champion)"); a plain type gets it added: "Corpse Horror (Brute)". */
-  const role = ROLE_SHORT[roleVal(f)] || "", sub = !f.type ? role : /\(/.test(f.type) || !role ? f.type : `${f.type} (${role})`;
+  const role = ROLE_SHORT[roleVal(f)] || "", type = !f.type ? role : /\(/.test(f.type) || !role ? f.type : `${f.type} (${role})`;
+  const sub = f.vehicle ? `Crew of ${f.vehicle} · ${type}` : type;
+  const owner = isBeast(f) && f.owner && FIDX[f.owner] ? ` <span class="fc-owner">(Owner: ${esc(fname(f.owner))})</span>` : "";
   const why = !p ? "No sheet yet: this fighter isn't on the last Munda Manager roster."
     : p.recovery ? `In Recovery on the ${fmtDate(p.date)} Munda Manager roster, so it shows no profile.`
     : p.noProfile ? "Munda Manager has no profile for this vehicle yet." : "";
@@ -6087,15 +6104,61 @@ function fighterCard(f, p, o = {}) {
       <thead><tr><th>Weapon</th><th>SR</th><th>LR</th><th>Str</th><th>AP</th><th>L</th><th>Traits</th></tr></thead>
       <tbody>${ws.map(wrow).join("")}</tbody></table></div>` : "";
   const dd = (t, v) => v ? `<dt>${t}</dt><dd>${v}</dd>` : "";
-  const extra = dd("Wargear", (p?.wargear || []).map(esc).join(", ")) + dd("Skills", (p?.skills || []).length ? skillsHtml(p.skills) : "")
-    + dd("Special Rules", (p?.rules || []).map(esc).join(", ")) + dd("Lasting Injuries", o.lasting || "");
+  const hov = (cls, key, n) => `<span class="${cls}" tabindex="0" data-${key}="${esc(n)}">${esc(n)}</span>`;
+  const extra = dd("Wargear", (p?.wargear || []).map(n => hov("fc-gear", "gear", n)).join(", ")) + dd("Skills", (p?.skills || []).length ? skillsHtml(p.skills) : "")
+    + dd("Special Rules", (p?.rules || []).map(n => hov("fc-rule", "rule", n)).join(", ")) + dd("Lasting Injuries", o.lasting || "");
   return `<article class="fcard${p?.stats ? "" : " fc-empty"}" aria-label="${esc(f.name)}: profile">
     <div class="fc-cost"><b>${esc(cr)}</b><span>Credits</span></div>
-    <h3 class="fc-name">${esc(f.name)}</h3><p class="fc-sub">${esc(sub)}</p>
+    <h3 class="fc-name"><span class="fc-nm">${esc(f.name)}</span>${owner}</h3><p class="fc-sub">${esc(sub)}</p>
     ${stats}${why ? `<p class="fc-why">${esc(why)}</p>` : ""}${wpn}
     ${extra ? `<dl class="fc-extra">${extra}</dl>` : ""}
     ${p?.date ? `<p class="fc-src">Munda Manager roster, ${esc(fmtDate(p.date))}</p>` : ""}
   </article>`;
+}
+/* A fighter's lasting injuries as the roster shows them (Captured too). */
+function rosterLasting(f, k) {
+  const lasting = lastingList(f, k, false);
+  if (f.status === "captured") lasting.push({ name: "Captured", kind: "info", src: f.note || "Currently captured" });
+  return lasting;
+}
+/* Hover cards on a character card. Wargear: its rules from the equipment lists. Special rules: the rules text where the log
+   has it (a skill of that name, or a weapon trait a rule gives). Lasting injuries: the injury's effect, and when and how the
+   fighter got it. */
+let EQ_BY_NAME = null;
+function gearOf(n) {
+  if (!EQ_BY_NAME) { EQ_BY_NAME = {}; for (const it of Object.values(EQUIPMENT.items)) EQ_BY_NAME[it.name.toLowerCase()] = it; }
+  const raw = String(n || "").trim(), base = raw.replace(/\s*\([^)]*\)\s*$/, ""), m = base.match(/^(.*?)\s+-\s+(light|heavy)$/i);
+  const it = EQ_BY_NAME[raw.toLowerCase()] || EQ_BY_NAME[base.toLowerCase()] || (m && EQ_BY_NAME[m[1].toLowerCase()]) || null;
+  return it ? { it, variant: m ? m[2].toLowerCase() : null } : null;
+}
+const tipHead = (name, sub) => `<div class="eq-tip-name">${esc(name)}</div><div class="eq-tip-sub">${esc(sub)}</div>`;
+const NO_RULES = `<p class="muted">The rules text for this isn't in the log yet.</p>`;
+function gearTipHtml(n) {
+  const g = gearOf(n); if (!g) return tipHead(n, "Wargear") + NO_RULES;
+  const { it, variant } = g, vs = (it.variants || []).filter(v => !variant || v.name.toLowerCase() === variant);
+  const rules = [...(it.rules || []).map(r => `<p>${esc(r)}</p>`), ...vs.map(v => `<p>${variant ? "" : `<strong>${esc(v.name)}:</strong> `}${esc((v.rules || []).join(" "))}</p>`)].join("");
+  if (!rules && (it.profile || it.modes || it.parts)) return eqTipHtml(it, n);
+  return tipHead(n, `Wargear · ${it.category || it.kind || ""}`) + (rules || NO_RULES);
+}
+function ruleTipHtml(n) {
+  const sk = skill(n); if (sk) return skillTipHtml(sk);
+  const m = String(n).match(/^(.*?) (has|have) "(.+)" trait$/), tr = m && traitOf(m[3]);
+  if (tr) return tipHead(n, "Special rule") + `<p>${esc(m[1])} ${m[2]} the ${esc(m[3])} trait:</p>` + traitTipHtml(tr).replace(/^<div class="eq-tip-name">.*?<\/div>/, "");
+  return tipHead(n, "Special rule") + NO_RULES;
+}
+function injTipHtml(key) {
+  const [fid, i] = String(key).split("|"), F = FIDX[fid], g = F && S.gangs[F.gang], f = g?.fighters?.find(x => x.id === fid); if (!f) return "";
+  const k = career()[fid]; let x = rosterLasting(f, k)[+i]; if (!x) return "";
+  /* An injury that came from the roster: the battle in the log that gave it, if there is one ("Lesson Learnt" isn't kept as lasting). */
+  if (!x.battle) { const base0 = x.name.replace(/\s*\(.*\)$/, ""), y = (k?.injuries || []).filter(v => v.battle && (v.name === x.name || v.name === base0)).pop(); if (y) x = { ...y, name: x.name }; }
+  const base = x.name.replace(/\s*\(.*\)$/, ""), effect = x.effect || (INJ_BY_NAME[x.name] || INJ_BY_NAME[base])?.[4] || "";
+  const b = x.battle && S.battles[x.battle], e = b && x.cause && (b.events || []).find(v => v.id === x.cause);
+  let how = "";
+  if (x.name === "Captured") how = x.src || "Currently captured.";
+  else if (b && x.med !== undefined && !x.cause) how = `From the Medical Escort${x.med ? ` (D6: ${esc(x.med)})` : ""} in ${esc(battleTitle(b))}, ${esc(fmtDate(b.date))}.`;
+  else if (b) how = `${esc(battleTitle(b))}, ${esc(fmtDate(b.date))}${e ? `: ${esc(e.result || "Out of Action")} by ${esc(fname(e.by))}${e.action ? ` (${esc(actName(e.action))})` : ""}${e.round ? `, round ${esc(e.round)}` : ""}` : ""}.${x.roll ? ` Lasting injury roll ${esc(x.roll)}.` : ""}`;
+  else how = `On the Munda Manager roster${f.sheet?.date ? ` of ${esc(fmtDate(f.sheet.date))}` : ""}. No battle in the log gives it.`;
+  return tipHead(x.name, "Lasting injury") + (effect ? `<p>${esc(effect)}</p>` : "") + `<p class="eq-tip-how"><strong>How:</strong> ${how}</p>`;
 }
 /* The three XP figures beside a card: Munda XP (typed in, with its date), XP logged since and what Munda should show. */
 function mundaBox(f, k) {
@@ -6120,14 +6183,13 @@ function renderGangs(npc) {
     const cards = (g.fighters || []).some(f => !inGraveyard(f) && fighterSheet(g, f));
     const row = f => {
       const k = c[f.id] || { battles: 0, xp: 0, ooa: 0, downed: 0, injuries: [], removed: [] };
-      const lasting = lastingList(f, k, false);
-      if (f.status === "captured") lasting.push({ name: "Captured", kind: "info", src: f.note || "Currently captured" });
+      const lasting = rosterLasting(f, k);
       const used = k.battles > 0 || refs.has(f.id);
       if (cards && !inGraveyard(f)) {
         const m = mundaXpOf(f, k), sh = fighterSheet(g, f);
         const xp = m.now ?? (m.snap !== undefined ? m.snap : sh?.stats ? (f.mundaXp ?? (f.role === "hired" || g.npc ? "-" : k.xp)) : "-");
-        const tags = lasting.map(x => `<span class="tag ${x.kind}" title="${esc(x.src || fmtDate(x.date))}">${esc(x.name)}</span>`).join("");
-        return `<tr class="fc-row${isBeast(f) ? " beast-row" : ""}"><td colspan="${NCOLS}"><div class="fc-line">${fighterCard(f, sh, { xp, lasting: tags ? `<div class="inj-list">${tags}</div>` : "" })}
+        const inj = lasting.map((x, i) => `<span class="fc-inj" tabindex="0" data-inj="${esc(f.id)}|${i}">${esc(x.name)}</span>`).join(", ");
+        return `<tr class="fc-row${isBeast(f) ? " beast-row" : ""}"><td colspan="${NCOLS}"><div class="fc-line">${fighterCard(f, sh, { xp, lasting: inj })}
         <div class="fc-ctrl">
           <label class="field">Name<input type="text" id="f-${f.id}-name" data-bind="f.${g.id}.${f.id}.name" value="${esc(f.name)}"></label>
           ${(f.formerNames || []).length ? `<div class="muted" style="font-size:.76rem">Formerly ${f.formerNames.map(e => `${esc(e.name)} (until ${esc(fmtDate(e.until))})`).join(", ")}</div>` : ""}
@@ -6299,16 +6361,23 @@ function skillTipHtml(sk) {
 /* Skill names that open their hover card; names not in the Skills list stay plain text. */
 const skillsHtml = names => names.map(n => skill(n) ? `<span class="eq-skill" tabindex="0" data-skill="${esc(n)}">${esc(n)}</span>` : esc(n)).join(", ");
 function eqTipShow(el) {
+  const own = el.dataset.gear ? gearTipHtml(el.dataset.gear) : el.dataset.rule ? ruleTipHtml(el.dataset.rule) : el.dataset.inj ? injTipHtml(el.dataset.inj) : "";
+  if (own) { let tip = $("#eq-tip"); if (!tip) { tip = document.createElement("div"); tip.id = "eq-tip"; tip.setAttribute("role", "tooltip"); document.body.append(tip); }
+    tip.innerHTML = own; tip.classList.add("is-trait"); tip.hidden = false; el.setAttribute("aria-describedby", "eq-tip"); eqTipPlace(el, tip); return; }
   const sk = el.dataset.skill ? skill(el.dataset.skill) : null;
   const tr = !sk && el.dataset.trait ? traitOf(el.dataset.trait) : null, it = sk || tr ? null : eqItem(el.dataset.tip); if (!sk && !tr && !it) return;
   let tip = $("#eq-tip"); if (!tip) { tip = document.createElement("div"); tip.id = "eq-tip"; tip.setAttribute("role", "tooltip"); document.body.append(tip); }
   tip.innerHTML = sk ? skillTipHtml(sk) : tr ? traitTipHtml(tr) : eqTipHtml(it, el.textContent, !!el.dataset.lite); tip.classList.toggle("is-trait", !!(tr || sk)); tip.hidden = false; el.setAttribute("aria-describedby", "eq-tip");
+  eqTipPlace(el, tip);
+}
+/* Below the hovered name, or above it when there's no room below. */
+function eqTipPlace(el, tip) {
   const r = el.getBoundingClientRect(), w = tip.offsetWidth, h = tip.offsetHeight;
   const left = Math.max(8, Math.min(r.left, innerWidth - w - 8)), below = r.bottom + 6 + h <= innerHeight - 8;
   tip.style.left = left + "px"; tip.style.top = (below ? r.bottom + 6 : Math.max(8, r.top - h - 6)) + "px";
 }
 function eqTipHide(el) { const tip = $("#eq-tip"); if (tip) tip.hidden = true; el?.removeAttribute?.("aria-describedby"); }
-const TIP_SEL = ".eq-has[data-tip], .eq-trait[data-trait], .eq-trf-chips .chip[data-trait], .eq-skill[data-skill]";
+const TIP_SEL = ".eq-has[data-tip], .eq-trait[data-trait], .eq-trf-chips .chip[data-trait], .eq-skill[data-skill], .fc-gear[data-gear], .fc-rule[data-rule], .fc-inj[data-inj]";
 document.addEventListener("mouseover", ev => { const el = ev.target.closest?.(TIP_SEL); if (el) eqTipShow(el); });
 document.addEventListener("mouseout", ev => { const el = ev.target.closest?.(TIP_SEL); if (el && !el.contains(ev.relatedTarget)) eqTipHide(el); });
 document.addEventListener("focusin", ev => { if (ev.target.matches?.(TIP_SEL)) eqTipShow(ev.target); });
@@ -6958,7 +7027,7 @@ function setBound(el) {
     if (parts[2] === "npc") setTimeout(() => toast(`${g.name} moved to ${val ? "the NPCs tab" : "Gangs & fighters"}`), 0);
     return el.type === "checkbox" || el.type === "color" ? "rerender" : "strip"; }
   if (scope === "f") { const g = S.gangs[parts[1]]; const f = g.fighters.find(x => x.id === parts[2]); const was = f[parts[3]]; if (parts[3] === "role") setRole(f, val); else f[parts[3]] = val;
-    if (parts[3] === "name") { const cn = el.closest(".fc-line")?.querySelector(".fc-name"); if (cn) cn.textContent = val; }
+    if (parts[3] === "name") { const cn = el.closest(".fc-line")?.querySelector(".fc-name .fc-nm"); if (cn) cn.textContent = val; }
     if (parts[3] === "status" && was !== val) { reindex(); refreshRosterOut(); } save("gangs", g.id);
     if (parts[3] === "role" && !g.npc && (val === "champion" || val === "leader") && was !== val) setTimeout(() => toast(`New ${val === "leader" ? "Leader: roll 2 Gang Tactics" : "Champion: roll 1 Gang Tactic"} below`), 50); return el.tagName === "SELECT" ? "rerender" : "none"; }
 }

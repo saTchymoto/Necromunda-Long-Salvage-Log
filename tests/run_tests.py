@@ -3773,7 +3773,7 @@ def t_munda_sheets():
         h: [h.sheet.stats.WS, h.sheet.stats.BS, h.sheet.credits, h.sheet.weapons[0][0], h.sheet.weapons[0][6], h.sheet.wargear, h.sheet.skills, h.mundaXp, h.mundaDate, h.injuries],
         lg: [!!lg.sheet.recovery, lg.sheet.stats, lg.mundaXp, lg.mundaDate], th: th.injuries,
         rup: !!F('gsc', 'Rupturis').sheet, bil: ids('kyn').includes('BILKLUMP'),
-        added: [['fangs', 'Miriam'], ['fangs', 'Cargo-Hoover X286'], ['gsc', 'Esuriens'], ['gsc', 'Seismos']].map(([g, n]) => { const f = F(g, n); return f && [f.role, f.type, f.mundaXp]; }),
+        added: [['fangs', 'Miriam'], ['gsc', 'Esuriens'], ['gsc', 'Seismos']].map(([g, n]) => { const f = F(g, n); return f && [f.role, f.type, f.mundaXp]; }),
         order: ids('gsc').indexOf('Seismos') === ids('gsc').indexOf('Esuriens') + 1,
         veh: F('delaque', 'The ShoptyQuick - Ft. Senior').sheet, applied: (S.territories._meta.applied || []).includes('2026-12-30-munda-rosters') }; }""")
     if got['kyn'] != ['2026-12-30', 1660, 3, 175, 1835]: out.append(f"Kyn gang numbers {got['kyn']}")
@@ -3782,7 +3782,7 @@ def t_munda_sheets():
     if got['th'] != ['Hobbled', 'Bitter Enmity (Voice of the Star Father)']: out.append(f"Thomson injuries {got['th']}")
     if got['rup']: out.append('dead Rupturis got a sheet')
     if got['bil']: out.append('placeholder BILKLUMP was added')
-    if got['added'] != [['champion', 'Archeotek (Champion, Loner)', 49], ['crew', 'Guild of Coin Ridgehauler (Wheeled)', 13], ['hired', 'Slopper (Hanger-on, Support)', 13], ['champion', 'Hybrid Acolyte (Champion)', 39]]: out.append(f"added {got['added']}")
+    if got['added'] != [['champion', 'Archeotek (Champion, Loner)', 49], ['hired', 'Slopper (Hanger-on, Support)', 13], ['champion', 'Hybrid Acolyte (Champion)', 39]]: out.append(f"added {got['added']}")
     if not got['order']: out.append('new fighters not in roster order')
     if not got['veh'] or not got['veh'].get('noProfile') or got['veh']['weapons'][0][0] != 'Archeotech pistol': out.append(f"vehicle placeholder sheet {got['veh']}")
     if not got['applied']: out.append('patch not recorded as applied')
@@ -3793,7 +3793,7 @@ def t_munda_sheets():
       return { cards: document.querySelectorAll('#view .gang-cards > section.block:first-child .fcard').length, live,
         stats: [...r.querySelectorAll('.fc-stats td')].map(e => e.textContent), cr: r.querySelector('.fc-cost b').textContent,
         rend: !!r.querySelector('.fc-wpn .eq-trait[data-trait="Rending (6+)"]'), dl: [...r.querySelectorAll('.fc-extra dt')].map(e => e.textContent),
-        inj: [...r.querySelectorAll('.fc-extra .tag')].map(e => e.textContent), mx: document.querySelector('#mx-gsc-gofftrug')?.value,
+        inj: [...r.querySelectorAll('.fc-extra .fc-inj')].map(e => e.textContent), mx: document.querySelector('#mx-gsc-gofftrug')?.value,
         multi: [...card('Araneum').querySelectorAll('.fc-wpn tbody tr')].map(t => t.className + ':' + t.cells[0].textContent),
         gy: !!document.querySelector('#view .graveyard table.ftable thead') }; }""")
     if ui['cards'] != ui['live']: out.append(f"{ui['cards']} cards for {ui['live']} fighters")
@@ -3819,7 +3819,50 @@ def t_munda_sheets():
     out += pg.errors; close(pg)
     return out
 
-TESTS = {'syntax': t_syntax, 'munda-sheets': t_munda_sheets, 'npc-card': t_npc_card, 'rules-advance': t_rules_advance, 'pc-recruits': t_pc_recruits, 'pc-trips': t_pc_trips, 'pc-once': t_pc_once, 'eq-filters': t_eq_filters, 'sidejob-notdone': t_sidejob_notdone, 'report-prio-rounds': t_report_prio_rounds, 'test-actions': t_test_actions, 'rewards-part': t_rewards_part, 'prio-last': t_prio_last, 'equipment': t_equipment, 'every-view': t_every_view, 'injection': t_injection,
+
+def t_card_hovers():
+    """Character cards: a beast's card lines up under its owner's, joined by a solid line, and says "(Owner: X)"; lasting
+    injuries are plain red names (no tag border) with a hover card of the injury's rules and when and how it was got; wargear
+    and special rules have hover cards too. Ilse, the crew of the Cargo-Hoover X286, takes its sheet."""
+    out = []
+    pg = page('claude')
+    pg.click('[data-tab="gangs"]'); pg.wait_for_timeout(200)
+    pg.click('[data-act="gangView"][data-id="gsc"]'); pg.wait_for_timeout(300)
+    got = pg.evaluate("""() => { const rows = [...document.querySelectorAll('#view tr.fc-row')], a = rows[0].querySelector('.fcard'), b = rows[1].querySelector('.fcard');
+      const ra = a.getBoundingClientRect(), rb = b.getBoundingClientRect(), ln = getComputedStyle(b, '::before'), inj = a.querySelector('.fc-inj'), cs = getComputedStyle(inj);
+      return { left: [ra.left, rb.left], gap: rb.top - ra.bottom, line: [ln.borderLeftStyle, parseFloat(ln.height)], t: b.querySelector('.fc-name').textContent,
+        inj: [inj.textContent, cs.color, cs.borderTopStyle, inj.closest('dd').getBoundingClientRect().top - inj.closest('dd').previousElementSibling.getBoundingClientRect().top] }; }""")
+    if abs(got['left'][0] - got['left'][1]) > 0.5: out.append(f"beast card not under its owner {got['left']}")
+    if got['line'][0] != 'solid' or abs(got['line'][1] - got['gap']) > 1.5: out.append(f"no solid line joining the cards {got['line']} gap {got['gap']}")
+    if got['t'] != 'Renmiliar (Owner: Renascor)': out.append(f"beast title {got['t']!r}")
+    if got['inj'][:3] != ['Horrid Scars', 'rgb(179, 53, 42)', 'none'] or abs(got['inj'][3]) > 1: out.append(f"lasting injury style {got['inj']}")
+    def tip(sel):
+        pg.mouse.move(1, 1); pg.query_selector('#view ' + sel).scroll_into_view_if_needed(); pg.wait_for_timeout(150)
+        pg.hover('#view ' + sel); pg.wait_for_timeout(250)
+        return pg.evaluate("() => document.querySelector('#eq-tip:not([hidden])')?.innerText || ''")
+    t = tip('.fc-gear[data-gear="Hazard suit"]')
+    if 'immune to the Blaze' not in t: out.append(f'wargear hover {t[:80]!r}')
+    t = tip('.fc-rule[data-rule="Fearsome"]')
+    if 'Fearsome Condition' not in t: out.append(f'special rule hover {t[:80]!r}')
+    t = tip('.fc-rule[data-rule^="Long las"]')
+    if 'Long las has the Toxin (3+) trait' not in t: out.append(f'weapon-trait rule hover {t[:120]!r}')
+    t = tip('.fc-rule[data-rule="Extra Arm"]')
+    if "isn't in the log yet" not in t: out.append(f'unknown rule hover {t[:80]!r}')
+    pg.click('[data-act="gangView"][data-id="delaque"]'); pg.wait_for_timeout(300)
+    t = tip('.fc-inj[data-inj="delaque-thomson|0"]')
+    if not t.startswith('Bitter Enmity (Voice of the Star Father)') or 'Hatred' not in t or 'Turf War at Mess Shack, 25 Oct 2026: Out of Action by Squalus (Fight)' not in t or 'Lasting injury roll 13' not in t: out.append(f'injury hover {t!r}')
+    t = tip('.fc-inj[data-inj="delaque-thomson|1"]')
+    if 'No battle in the log gives it' not in t: out.append(f'roster-only injury hover {t!r}')
+    pg.click('[data-act="gangView"][data-id="gsc"]'); pg.wait_for_timeout(300)
+    pg.fill('#f-gsc-gofftrugs-psychic-familiar-name', 'Renny'); pg.press('#f-gsc-gofftrugs-psychic-familiar-name', 'Tab'); pg.wait_for_timeout(300)
+    t = pg.evaluate("() => [...document.querySelectorAll('#view .fc-name')].map(e => e.textContent).find(x => x.startsWith('Renny'))")
+    if t != 'Renny (Owner: Renascor)': out.append(f'rename lost the owner {t!r}')
+    il = pg.evaluate("() => { const fs = S.gangs.fangs.fighters, i = fs.find(f => f.name === 'Ilse'); return [i.vehicle, i.type, i.sheet?.stats?.T, i.mundaXp, fs.some(f => f.name === 'Cargo-Hoover X286')]; }")
+    if il != ['Cargo-Hoover X286', 'Guild of Coin Ridgehauler (Wheeled)', '8', 13, False]: out.append(f'Ilse {il}')
+    out += pg.errors; close(pg)
+    return out
+
+TESTS = {'syntax': t_syntax, 'card-hovers': t_card_hovers, 'munda-sheets': t_munda_sheets, 'npc-card': t_npc_card, 'rules-advance': t_rules_advance, 'pc-recruits': t_pc_recruits, 'pc-trips': t_pc_trips, 'pc-once': t_pc_once, 'eq-filters': t_eq_filters, 'sidejob-notdone': t_sidejob_notdone, 'report-prio-rounds': t_report_prio_rounds, 'test-actions': t_test_actions, 'rewards-part': t_rewards_part, 'prio-last': t_prio_last, 'equipment': t_equipment, 'every-view': t_every_view, 'injection': t_injection,
          'typing-during-save': t_typing_during_save, 'two-editors': t_two_editors, 'critical-injury': t_critical_injury,
          'map-setup': t_map_setup, 'missing-gang': t_missing_gang, 'log-record-purchases': t_log_record_purchases, 'laptop-build': t_laptop_build,
          'change-back': t_change_back, 'restore-point': t_restore_point, 'munda-same-day': t_munda_same_day,
