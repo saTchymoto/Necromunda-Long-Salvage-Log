@@ -379,6 +379,27 @@
      "itemKind": "mount"
     }
    ]
+  },
+  {
+   "id": "accessories",
+   "title": "Weapon Accessories",
+   "source": "Core Rulebook (2026), p161",
+   "rule": "Each weapon may only have one weapon accessory attached.",
+   "groups": [
+    {
+     "title": "Core Trading Post",
+     "kind": "wargear",
+     "items": [
+      "focusing-crystal",
+      "hotshot-las-pack",
+      "infra-sight",
+      "las-projector",
+      "mono-sight",
+      "suspensors",
+      "telescopic-sight"
+     ]
+    }
+   ]
   }
  ],
  "gangLists": [
@@ -4064,7 +4085,15 @@
    "id": "infra-sight",
    "name": "Infra-sight",
    "kind": "accessory",
-   "category": "Weapon Accessories"
+   "category": "Weapon Accessories",
+   "rules": [
+    "A weapon fitted with an infra-sight can be fired at targets hidden behind markers created by the Smoke trait. Additionally, the value of X in the Visibility (X\") rule is increased by 9\" when using a weapon equipped with an infra-sight."
+   ],
+   "definedIn": "Trading Post – Weapon Accessories",
+   "tradingPost": {
+    "credits": 10,
+    "tp": 0
+   }
   },
   "ironhead-arc-welder": {
    "id": "ironhead-arc-welder",
@@ -4580,7 +4609,15 @@
    "id": "las-projector",
    "name": "Las-projector",
    "kind": "accessory",
-   "category": "Weapon Accessories"
+   "category": "Weapon Accessories",
+   "rules": [
+    "A weapon fitted with a las-projector reduces the benefit a model gains to their Armour save for being in cover by 1 while within the weapon's Short Range."
+   ],
+   "definedIn": "Trading Post – Weapon Accessories",
+   "tradingPost": {
+    "credits": 20,
+    "tp": 1
+   }
   },
   "long-las": {
    "id": "long-las",
@@ -4744,7 +4781,15 @@
    "id": "mono-sight",
    "name": "Mono-sight",
    "kind": "accessory",
-   "category": "Weapon Accessories"
+   "category": "Weapon Accessories",
+   "rules": [
+    "When a model performs an Aimed Shot action with a weapon equipped with a mono-sight, they apply a +2 modifier to the Hit roll instead of +1."
+   ],
+   "definedIn": "Trading Post – Weapon Accessories",
+   "tradingPost": {
+    "credits": 20,
+    "tp": 0
+   }
   },
   "multi-melta": {
    "id": "multi-melta",
@@ -6194,7 +6239,15 @@
    "id": "telescopic-sight",
    "name": "Telescopic sight",
    "kind": "accessory",
-   "category": "Weapon Accessories"
+   "category": "Weapon Accessories",
+   "rules": [
+    "A weapon fitted with a telescopic sight reduces the benefit a model gains to their Armour save for being in cover by 1 while within the weapon's Long Range."
+   ],
+   "definedIn": "Trading Post – Weapon Accessories",
+   "tradingPost": {
+    "credits": 20,
+    "tp": 1
+   }
   },
   "throwing-knives": {
    "id": "throwing-knives",
@@ -6592,6 +6645,51 @@
    "referenceIn": [
     "vansaar"
    ]
+  },
+  "focusing-crystal": {
+   "id": "focusing-crystal",
+   "name": "Focusing crystal",
+   "kind": "accessory",
+   "category": "Weapon Accessories",
+   "rules": [
+    "A weapon fitted with a focusing crystal increases its AP characteristic by 1 (i.e., AP - becomes AP -1). Additionally, the weapon gains the Unstable trait."
+   ],
+   "definedIn": "Trading Post – Weapon Accessories",
+   "tradingPost": {
+    "credits": 25,
+    "tp": 1
+   },
+   "restriction": "Las Weapons Only"
+  },
+  "hotshot-las-pack": {
+   "id": "hotshot-las-pack",
+   "name": "Hotshot las pack",
+   "kind": "accessory",
+   "category": "Weapon Accessories",
+   "rules": [
+    "A weapon fitted with a hotshot las pack increases its Strength characteristic by 1."
+   ],
+   "definedIn": "Trading Post – Weapon Accessories",
+   "tradingPost": {
+    "credits": 25,
+    "tp": 1
+   },
+   "restriction": "Las Weapons Only"
+  },
+  "suspensors": {
+   "id": "suspensors",
+   "name": "Suspensors",
+   "kind": "accessory",
+   "category": "Weapon Accessories",
+   "rules": [
+    "A weapon fitted with suspensors only counts as one weapon when calculating how many weapons a Fighter may carry, instead of the normal two."
+   ],
+   "definedIn": "Trading Post – Weapon Accessories",
+   "tradingPost": {
+    "credits": 40,
+    "tp": 0
+   },
+   "restriction": "Weapons Marked With * Only"
   }
  }
 }
