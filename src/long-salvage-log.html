@@ -1518,7 +1518,9 @@ let snapshotLocalLater = false;
 const ROSTER_PATCHES = [
   /* Munda Manager rosters of 30 Dec 2026: every fighter's full sheet (profile, weapons, wargear, skills, special rules), Munda XP,
      roster injuries and the gangs' rating, reputation, credits and wealth. New fighters on the rosters are added. */
-  { id: "2026-12-30-munda-rosters", run: () => syncMundaRosters(MUNDA_ROSTERS_1230, "2026-12-30") },
+  /* Runs on every load, not once: on the live site the first run's gang saves were lost while "done" was kept (30 Dec 2026),
+     so it checks each gang itself and syncs any that aren't on the 30 Dec rosters yet. Changes nothing once all are. */
+  { id: "2026-12-30-munda-rosters", always: true, run: () => syncMundaRosters(MUNDA_ROSTERS_1230, "2026-12-30") },
   /* Ilse is the crew of the Fangs' Cargo-Hoover X286 (30 Dec 2026): she takes its sheet, and the Cargo-Hoover added from the
      roster is removed if nothing in the log uses it yet. */
   { id: "2026-12-30-ilse-cargo-hoover", run() {
@@ -1623,13 +1625,15 @@ const roleOfType = t => /\(Leader/.test(t) ? "leader" : /\(Champion/.test(t) ? "
    are left alone; fighters that aren't in the log yet are added after the fighter before them on the roster (not placeholder
    entries with no profile and no weapons). The Munda XP is dated the gang's Last Updated day, and checked like a typed one. */
 function syncMundaRosters(R, day) {
+  if (!Object.keys(R).some(gid => S.gangs[gid] && !(S.gangs[gid].rosterSynced >= day))) return false;
   reindex();
   const c = career(), refs = fighterRefs(), key = s => String(s || "").trim().toLowerCase();
   const slug = s => String(s).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
   for (const [gid, d] of Object.entries(R)) {
     const g = S.gangs[gid]; if (!g || (g.rosterSynced && g.rosterSynced >= day)) continue;
     g.fighters ||= []; let prev = null;
-    const find = n => g.fighters.find(x => key(x.name) === key(n)) || g.fighters.find(x => (x.formerNames || []).some(e => key(e.name) === key(n)));
+    const find = n => g.fighters.find(x => key(x.name) === key(n)) || g.fighters.find(x => key(x.vehicle) === key(n))
+      || g.fighters.find(x => (x.formerNames || []).some(e => key(e.name) === key(n)));
     for (const r of d.fighters) {
       let f = find(r.n);
       if (f && isGone(f)) { prev = f; continue; }
@@ -1642,7 +1646,7 @@ function syncMundaRosters(R, day) {
         const at = prev ? g.fighters.indexOf(prev) : -1; g.fighters.splice(at >= 0 ? at + 1 : g.fighters.length, 0, f);
         FIDX[id] = { ...f, gang: gid };
       }
-      prev = f; f.type = r.t;
+      prev = f; if (!f.vehicle) f.type = r.t;
       f.sheet = { date: day, credits: r.c ?? null, stats: r.s && !isPlaceholderLine(r.s) ? Object.fromEntries(r.s.split(" ").map((v, i) => [SHEET_STATS[i], v])) : null,
         weapons: r.w || [], wargear: r.g || [], skills: r.k || [], rules: r.r || [], ...(r.rec ? { recovery: true } : {}), ...(r.s && isPlaceholderLine(r.s) ? { noProfile: true } : {}) };
       if (r.rec) continue;
@@ -1656,6 +1660,7 @@ function syncMundaRosters(R, day) {
     Object.assign(g, { rating: d.rating, rep: d.rep, credits: d.credits, wealth: d.wealth, rosterSynced: day });
   }
   reindex();
+  return true;
 }
 /* Sand Fish roster of 17 Oct 2026 (renames keep the old name for earlier battles) and Gofftrug → Renascor everywhere. */
 const SAND_FISH_RENAMES = [
@@ -1700,6 +1705,8 @@ const PATCH_ORDER = ROSTER_PATCHES.map((p, i) => [p, i]).sort((a, c) => a[0].id.
 function applyRosterPatches() {
   S.config ||= {}; const done = new Set(S.config.applied || []); let changed = false;
   for (const p of PATCH_ORDER) {
+    /* A check that runs on every load is still listed as applied, like the others (restore points and backups go by the list). */
+    if (p.always) { if (p.run()) changed = true; if (!done.has(p.id)) { done.add(p.id); changed = true; } continue; }
     if (done.has(p.id)) continue;
     if (p.run) { p.run(); done.add(p.id); changed = true; continue; }
     const g = S.gangs[p.gang];

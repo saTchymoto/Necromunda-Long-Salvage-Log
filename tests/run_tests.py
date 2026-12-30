@@ -3922,7 +3922,36 @@ def t_conditions():
     out += pg.errors; close(pg)
     return out
 
-TESTS = {'syntax': t_syntax, 'conditions': t_conditions, 'card-hovers': t_card_hovers, 'munda-sheets': t_munda_sheets, 'npc-card': t_npc_card, 'rules-advance': t_rules_advance, 'pc-recruits': t_pc_recruits, 'pc-trips': t_pc_trips, 'pc-once': t_pc_once, 'eq-filters': t_eq_filters, 'sidejob-notdone': t_sidejob_notdone, 'report-prio-rounds': t_report_prio_rounds, 'test-actions': t_test_actions, 'rewards-part': t_rewards_part, 'prio-last': t_prio_last, 'equipment': t_equipment, 'every-view': t_every_view, 'injection': t_injection,
+
+def t_roster_resync():
+    """Live site, 30 Dec 2026: the roster update was recorded as done but its gang saves never arrived. On the next load the
+    gangs that aren't on the 30 Dec rosters are synced anyway (and saved); Ilse, crew of the Cargo-Hoover X286, takes its
+    sheet; once everything is synced, loading again changes nothing."""
+    import copy
+    out = []
+    data = copy.deepcopy(DATA)
+    ids = ['2026-12-30-munda-rosters', '2026-12-30-ilse-cargo-hoover']
+    data['territories'].setdefault('_meta', {'id': '_meta'})
+    for holder in (data['territories']['_meta'], data.setdefault('config', {})):
+        holder['applied'] = list(dict.fromkeys((holder.get('applied') or []) + ids))
+    il = next(f for f in data['gangs']['fangs']['fighters'] if f['name'] == 'Ilse')
+    il.update({'vehicle': 'Cargo-Hoover X286', 'type': 'Guild of Coin Ridgehauler (Wheeled)'})
+    pg = page('hosted', data=data); pg.wait_for_timeout(3500)
+    got = pg.evaluate("""() => ({ synced: ['kyn', 'delaque', 'fangs', 'gsc'].map(g => S.gangs[g].rosterSynced),
+      sheets: ['kyn', 'delaque', 'fangs', 'gsc'].map(g => S.gangs[g].fighters.filter(f => f.sheet).length),
+      stored: ['kyn', 'delaque', 'fangs', 'gsc'].map(g => (window.__store['gangs/' + g]?.fighters || []).filter(f => f.sheet).length),
+      ilse: (f => [f.type, f.sheet?.stats?.T, f.mundaXp])(S.gangs.fangs.fighters.find(f => f.name === 'Ilse')),
+      cargo: S.gangs.fangs.fighters.filter(f => /cargo/i.test(f.name)).length, again: applyRosterPatches() })""")
+    if got['synced'] != ['2026-12-30'] * 4: out.append(f"gangs not synced {got['synced']}")
+    if got['sheets'] != [11, 13, 11, 14] and min(got['sheets']) < 10: out.append(f"sheets {got['sheets']}")
+    if got['stored'] != got['sheets']: out.append(f"sheets not saved to the database {got['stored']} vs {got['sheets']}")
+    if got['ilse'] != ['Guild of Coin Ridgehauler (Wheeled)', '8', 13]: out.append(f"Ilse {got['ilse']}")
+    if got['cargo']: out.append('a separate Cargo-Hoover fighter was added')
+    if got['again']: out.append('a second run still changes things')
+    out += pg.errors; close(pg)
+    return out
+
+TESTS = {'syntax': t_syntax, 'roster-resync': t_roster_resync, 'conditions': t_conditions, 'card-hovers': t_card_hovers, 'munda-sheets': t_munda_sheets, 'npc-card': t_npc_card, 'rules-advance': t_rules_advance, 'pc-recruits': t_pc_recruits, 'pc-trips': t_pc_trips, 'pc-once': t_pc_once, 'eq-filters': t_eq_filters, 'sidejob-notdone': t_sidejob_notdone, 'report-prio-rounds': t_report_prio_rounds, 'test-actions': t_test_actions, 'rewards-part': t_rewards_part, 'prio-last': t_prio_last, 'equipment': t_equipment, 'every-view': t_every_view, 'injection': t_injection,
          'typing-during-save': t_typing_during_save, 'two-editors': t_two_editors, 'critical-injury': t_critical_injury,
          'map-setup': t_map_setup, 'missing-gang': t_missing_gang, 'log-record-purchases': t_log_record_purchases, 'laptop-build': t_laptop_build,
          'change-back': t_change_back, 'restore-point': t_restore_point, 'munda-same-day': t_munda_same_day,
